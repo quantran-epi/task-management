@@ -195,7 +195,7 @@ export const TaskFilterBar: React.FC<TaskFilterBarProps> = ({
               trigger="click"
               placement="bottomRight"
               widthScale="lg"
-              overlayStyle={{ maxWidth: 'min(560px, calc(100vw - 32px))', maxHeight: 'min(70vh, 520px)', overflowY: 'auto' }}
+              overlayStyle={{ maxWidth: 'min(560px, calc(100vw - 32px))', maxHeight: 'min(80vh, 620px)', overflowY: 'auto' }}
               content={
                 <div className="tm-tasklist__filter-advanced">
                   <div className="tm-tasklist__filter-advanced-row">
@@ -254,7 +254,7 @@ export const TaskFilterBar: React.FC<TaskFilterBarProps> = ({
                     </Checkbox>
                   </div>
                   <Row gutter={[12, 12]}>
-                    <Col xs={24} sm={12} lg={6}>
+                    <Col span={24}>
                       <div className="tm-tasklist__filter-field">
                         <span className="tm-tasklist__filter-label">Thời gian kế hoạch:</span>
                         <DateRangePicker
@@ -283,7 +283,7 @@ export const TaskFilterBar: React.FC<TaskFilterBarProps> = ({
                         />
                       </div>
                     </Col>
-                    <Col xs={24} sm={12} lg={6}>
+                    <Col span={24}>
                       <div className="tm-tasklist__filter-field">
                         <span className="tm-tasklist__filter-label">Ngày có worklog:</span>
                         <DateRangePicker
@@ -312,7 +312,7 @@ export const TaskFilterBar: React.FC<TaskFilterBarProps> = ({
                         />
                       </div>
                     </Col>
-                    <Col xs={24} sm={12} lg={6}>
+                    <Col span={24}>
                       <div className="tm-tasklist__filter-field">
                         <span className="tm-tasklist__filter-label">Hạn chót:</span>
                         <DateRangePicker
@@ -341,7 +341,7 @@ export const TaskFilterBar: React.FC<TaskFilterBarProps> = ({
                         />
                       </div>
                     </Col>
-                    <Col xs={24} sm={12} lg={6}>
+                    <Col xs={24} sm={12}>
                       <div className="tm-tasklist__filter-field">
                         <span className="tm-tasklist__filter-label">Loại việc:</span>
                         <Select
@@ -377,7 +377,7 @@ export const TaskFilterBar: React.FC<TaskFilterBarProps> = ({
                         />
                       </div>
                     </Col>
-                    <Col xs={24} sm={12} lg={6}>
+                    <Col xs={24} sm={12}>
                       <div className="tm-tasklist__filter-field">
                         <span className="tm-tasklist__filter-label">Ops Owner:</span>
                         <Select
@@ -394,7 +394,7 @@ export const TaskFilterBar: React.FC<TaskFilterBarProps> = ({
                         />
                       </div>
                     </Col>
-                    <Col xs={24} sm={12} lg={6}>
+                    <Col xs={24} sm={12}>
                       <div className="tm-tasklist__filter-field">
                         <span className="tm-tasklist__filter-label">BA:</span>
                         <Select
@@ -411,7 +411,7 @@ export const TaskFilterBar: React.FC<TaskFilterBarProps> = ({
                         />
                       </div>
                     </Col>
-                    <Col xs={24} sm={12} lg={6}>
+                    <Col xs={24} sm={12}>
                       <div className="tm-tasklist__filter-field">
                         <span className="tm-tasklist__filter-label">Trạng thái Jira:</span>
                         <Select

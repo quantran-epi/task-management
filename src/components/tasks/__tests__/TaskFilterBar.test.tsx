@@ -57,7 +57,7 @@ describe('TaskFilterBar advanced filter grid', () => {
     }
 
     for (const label of RANGE_LABELS) {
-      expect(screen.getByLabelText(label)).toBeTruthy();
+      expect(advanced.querySelector(`[aria-label="${label}"]`)).not.toBeNull();
     }
     expect(onFilterChange).not.toHaveBeenCalled();
   });
