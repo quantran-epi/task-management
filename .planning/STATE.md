@@ -216,6 +216,7 @@ Progress: [██████████] 100%
 | 261128-kl5 | Căn giữa nội dung badge CR trong ô tên tác vụ task list | 2026-11-28 | 5cac8953 | Verified (Chrome 1280/768/375 light/dark + scoped test) | [261128-kl5-c-n-ch-nh-badge-cr-trong-t-n-t-c-v-task-](./quick/261128-kl5-c-n-ch-nh-badge-cr-trong-t-n-t-c-v-task-/) |
 | 261128-ism | Task detail Notes: title dài 120 ký tự wrap trọn, header không bị nút "Thêm ghi chú" che | 2026-11-28 | 95ffef2a | Verified (Chrome light/dark 1280/768/375 + 11 scoped tests) | [261128-ism-s-a-task-detail-notes-ti-u-d-i-b-n-t-th-](./quick/261128-ism-s-a-task-detail-notes-ti-u-d-i-b-n-t-th-/) |
 | 261128-kji | Bỏ danh sách tài liệu khỏi modal cấu hình bộ, chuyển sửa/xoá/thêm/sắp xếp sang màn hình bộ tài liệu | 2026-11-28 | 3f59d7c9, dc798952, d1820272 | Verified (Chrome 1280/768/390 light/dark + 11 scoped tests) | [261128-kji-b-danh-s-ch-t-i-li-u-kh-i-modal-c-u-h-nh](./quick/261128-kji-b-danh-s-ch-t-i-li-u-kh-i-modal-c-u-h-nh/) |
+| 261128-om1 | 4 bảng màu suy từ accent khoá, đổi realtime ở TitleBar, đồng bộ wrapper/root/AntD/4 popout; classic giữ nguyên token | 2026-11-28 | 269123de, 98b3ea44 | Verified (Chrome 4×2 light/dark + 36 scoped tests) | [261128-om1-dynamic-color-palette-theme-switch](./quick/261128-om1-dynamic-color-palette-theme-switch/) |
 
 ## Accumulated Context
 
