@@ -153,7 +153,7 @@ describe('documentImageResolver', () => {
     expect(image.extension).toBe('png');
     expect(image.width).toBe(120);
     expect(image.height).toBe(60);
-    expect(rasterize).toHaveBeenCalledWith(svg, 120, 60);
+    expect(rasterize).toHaveBeenCalledWith(expect.stringContaining('<rect'), 120, 60);
     expect(prepared.markdown).not.toContain('```svg');
     expect(prepared.markdown).toContain('![SVG](data:image/png;base64,');
   });
@@ -165,7 +165,7 @@ describe('documentImageResolver', () => {
     expect(image?.extension).toBe('png');
     expect(image?.width).toBe(100);
     expect(image?.height).toBe(50);
-    expect(rasterize).toHaveBeenCalledWith(svg, 100, 50);
+    expect(rasterize).toHaveBeenCalledWith(expect.stringContaining('<rect'), 100, 50);
 
     rasterize.mockResolvedValueOnce(null);
     expect(await renderSvgToPng(svg, { rasterize })).toBeNull();

@@ -81,6 +81,8 @@ export function sanitizeSvgForRaster(svg: string): string | null {
       if (SVG_FORBIDDEN_VALUE_RE.test(attr.value.toLowerCase())) return null;
     }
   }
+  // Image decoder requires the SVG namespace; DOMParser leaves it null when omitted.
+  if (!root.hasAttribute('xmlns')) root.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   // XMLSerializer owns escaping; re-parse would be redundant.
   return new XMLSerializer().serializeToString(root);
 }
@@ -385,8 +387,9 @@ export async function prepareDocumentImages(
   }
   for (const { block, code } of svgFences) {
     const image = await renderSvgToPng(code, deps);
-    if (!image || !addImage(`svg:${code}`, image)) continue;
+    if (!image) continue;
     const dataUrl = `data:image/png;base64,${base64FromBytes(image.data)}`;
+    if (!addImage(dataUrl, image)) continue;
     prepared = prepared.replace(block, `![SVG](${dataUrl})`);
   }
 
