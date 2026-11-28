@@ -159,14 +159,12 @@ export function closeWorkerSession({
   assertCloseAllowed(session, workers, coordinator);
 
   const needle = asAppleScriptString(session);
+  // Terminal chỉ cho đóng window — đóng tab bằng AppleScript gây -1700/-1708.
+  // name của window chứa `claude --name <session>`, nên chọn theo name rồi close window.
   const script = [
     'tell application "Terminal"',
-    '  repeat with t in tabs of front window',
-    `    if (custom title of t) contains ${needle} or (contents of t) contains ${needle} then`,
-    '      close t',
-    '      exit repeat',
-    '    end if',
-    '  end repeat',
+    '  set target to first window whose name contains "claude --name " & ' + needle,
+    '  close target',
     'end tell',
   ].join('\n');
 
