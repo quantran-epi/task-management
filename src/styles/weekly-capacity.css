@@ -1,0 +1,28 @@
+/* 261128-udz / SKETCH-019: fixed chip grid — 7 columns desktop, intentional 4+3 at phone width. */
+.weekly-capacity-chips {
+  display: grid;
+  grid-template-columns: repeat(7,minmax(0,1fr));
+  gap: 4px;
+  min-width: 0;
+}
+
+.weekly-capacity-chips .ant-btn {
+  min-width: 0;
+  padding-inline: 0;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+}
+
+.weekly-capacity-chips .ant-btn.on {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  font-weight: 600;
+}
+
+@media (max-width: 599px) {
+  .weekly-capacity-chips {
+    grid-template-columns: repeat(4,minmax(0,1fr));
+  }
+}

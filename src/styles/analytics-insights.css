@@ -1,0 +1,240 @@
+/* 261128-udz / SKETCH-021: insight-first analytics with 7 independently toggleable charts. */
+:root {
+  --cat-1: #2f62d8;
+  --cat-2: #13c2c2;
+  --cat-3: #7a52c7;
+  --cat-4: #2f9e6e;
+  --bias-under: var(--cat-3);
+  --bias-over: var(--cat-2);
+  --seq-1: #eef3fc;
+  --seq-2: #dbe6fb;
+  --seq-3: #b6cdf7;
+  --seq-4: #8fb0f2;
+  --seq-5: #5f87e8;
+  --seq-6: #2f62d8;
+}
+
+:root[n='dark'] {
+  --cat-1: #5b8def;
+  --cat-2: #17a5a5;
+  --cat-3: #8964d4;
+  --cat-4: #3fb389;
+  --seq-1: #16233a;
+  --seq-2: #223761;
+  --seq-3: #30518f;
+  --seq-4: #4470c4;
+  --seq-5: #5b8def;
+  --seq-6: #9bbaff;
+}
+
+.udz-analytics {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.udz-hero {
+  display: grid;
+  grid-template-columns: minmax(0,1.2fr) repeat(3,minmax(0,1fr));
+  gap: 10px;
+}
+
+.udz-hero-main,
+.udz-insight {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+}
+
+.udz-hero-main {
+  border-left: 3px solid var(--accent);
+}
+
+.udz-eyebrow {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--fg-muted);
+}
+
+.udz-hero-main strong {
+  font-family: var(--font-mono);
+  font-size: 32px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.udz-insight span {
+  font-size: var(--font-size-xs);
+  color: var(--fg-secondary);
+}
+
+.udz-insight strong {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  overflow-wrap: anywhere;
+}
+
+.udz-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.udz-opt-chip {
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--fg-secondary);
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+
+.udz-opt-chip:hover,
+.udz-opt-chip.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.udz-opt-chip.on {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.udz-chart-grid {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+.udz-insight-card {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.udz-insight-card .ant-card-body {
+  min-width: 0;
+}
+
+.udz-card-sub {
+  font-size: var(--font-size-xs);
+}
+
+.why-note {
+  margin: 0 0 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+  color: var(--fg-secondary);
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+}
+
+.udz-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 4px 0 8px;
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+}
+
+.udz-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 2px;
+  vertical-align: -1px;
+  background: var(--cat-1);
+}
+
+.udz-legend i.udz-ramp {
+  background: linear-gradient(90deg, var(--seq-1), var(--seq-6));
+}
+
+.udz-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  overflow: visible;
+}
+
+.udz-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.udz-axis {
+  fill: var(--fg-muted);
+  font: 10px var(--font-mono);
+}
+
+.udz-empty {
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--fg-muted);
+  font-size: var(--font-size-small);
+}
+
+.udz-skip-note {
+  margin: 6px 0 0;
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+}
+
+.udz-focus-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.udz-focus-bar-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0,1fr) 60px;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-size-small);
+}
+
+.udz-focus-bar-row strong {
+  font-family: var(--font-mono);
+  text-align: right;
+}
+
+.udz-focus-track {
+  height: 12px;
+  min-width: 0;
+  border-radius: 6px;
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+
+.udz-focus-track i {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 6px;
+}
+
+@media (max-width: 767px) {
+  .udz-hero {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  .udz-hero-main {
+    grid-column: 1 / -1;
+  }
+  .udz-chart-grid {
+    grid-template-columns: 1fr;
+  }
+}

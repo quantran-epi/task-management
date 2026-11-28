@@ -62,6 +62,7 @@ Last activity: 2026-11-28 - Completed quick task 261128-kl5: căn giữa nội d
 Last activity: 2026-11-28 - Completed quick task 261128-k1q: bỏ subtitle thừa và mở rộng dropdown filter task list.
 Last activity: 2026-11-28 - Completed quick tasks 261128-suc/261128-t09: gradient được thử trên TitleBar/Stripe rồi đảo về nền tổng app liền mạch (local attachment), 15 scoped tests + Chrome 4 palette × 2 mode verified.
 Last activity: 2026-11-28 - Completed quick task 261128-tfv: chỉ wrapper theme ngoài cùng vẽ gradient, 2 wrapper lồng transparent; gate + Chrome 4 palette × 2 mode gradientCount=1.
+Last activity: 2026-11-28 - Completed quick task 261128-udz: implement sketch 019 chip grid 7 giá trị, 020 command center, 021 insight-first + 7 chart (chart 7 = 2 thanh ngang, mỗi chart có why-note). Telegram 951666404/951666405 ("Làm hết đi, thừa hơn thiếu") override dòng "mockup throwaway — KHÔNG sửa src/" trong cả 3 README sketch; hệ quả: bật cả 7 chart thay vì 4. 29 scoped tests, tsc, ESLint, Chrome 3 màn × 375/768/1280 × light/dark 18/18 pass.
 
 ## Session Continuity: Phase 28 replan (isolated worktree, 2026-11-17)
 

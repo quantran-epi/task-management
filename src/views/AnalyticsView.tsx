@@ -1,19 +1,14 @@
 import React, { useState } from 'react';
-import { Card, Col, Row, Spin, RadioButton, RadioGroup } from '../components/ui';
+import { Spin, RadioButton, RadioGroup } from '../components/ui';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db as defaultDb, type TaskPlannerDatabase } from '../db';
 import type { AnalyticsPeriod } from '../types/analytics';
 import {
-  aggregateEstimateVsActual,
-  aggregateWorkTypeBreakdown,
-  aggregateProductivityHeatmap,
-  calculateWorkTypeAccuracy,
   filterSessionsByPeriod,
+  calculateWorkTypeAccuracy,
+  aggregateWorkTypeBreakdown,
 } from '../utils/analytics';
-import { EstimateVsActualChart } from '../components/analytics/EstimateVsActualChart';
-import { WorkTypeBreakdownChart } from '../components/analytics/WorkTypeBreakdownChart';
-import { ProductivityHeatmapChart } from '../components/analytics/ProductivityHeatmapChart';
-import { WorkTypeAccuracyCard } from '../components/analytics/WorkTypeAccuracyCard';
+import { AnalyticsInsights } from '../components/analytics/AnalyticsInsights';
 import { PageHeader } from '../components/common/PageHeader';
 
 export interface AnalyticsViewProps {
@@ -25,6 +20,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ db = defaultDb }) 
 
   const tasks = useLiveQuery(() => db.tasks.toArray(), [db]);
   const sessions = useLiveQuery(() => db.workSessions.toArray(), [db]);
+  const rules = useLiveQuery(() => db.capacityRules.toArray(), [db]);
 
   if (!tasks || !sessions) {
     return (
@@ -35,10 +31,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ db = defaultDb }) 
   }
 
   const filteredSessions = filterSessionsByPeriod(sessions, period);
-
-  const estimateVsActualData = aggregateEstimateVsActual(tasks, filteredSessions);
   const workTypeData = aggregateWorkTypeBreakdown(tasks, filteredSessions);
-  const heatmapData = aggregateProductivityHeatmap(filteredSessions);
   const accuracySummary = calculateWorkTypeAccuracy(tasks, filteredSessions, period);
 
   return (
@@ -60,32 +53,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ db = defaultDb }) 
         }
       />
 
-      <Row gutter={[16, 16]}>
-        <Col xs={24} lg={14}>
-          <Card title="Ước tính vs Thực tế (giờ)">
-            <EstimateVsActualChart data={estimateVsActualData} />
-          </Card>
-        </Col>
-        <Col xs={24} lg={10}>
-          <Card title="Phân bố theo Loại công việc">
-            <WorkTypeBreakdownChart data={workTypeData} />
-          </Card>
-        </Col>
-      </Row>
-
-      <Row gutter={[16, 16]}>
-        <Col span={24}>
-          <WorkTypeAccuracyCard summary={accuracySummary} />
-        </Col>
-      </Row>
-
-      <Row gutter={[16, 16]}>
-        <Col span={24}>
-          <Card title="Bản đồ nhiệt năng suất (Thứ trong tuần × Khung giờ)">
-            <ProductivityHeatmapChart data={heatmapData} />
-          </Card>
-        </Col>
-      </Row>
+      <AnalyticsInsights
+        period={period}
+        tasks={tasks}
+        sessions={filteredSessions}
+        accuracySummary={accuracySummary}
+        workTypeData={workTypeData}
+        rules={rules ?? []}
+      />
     </div>
   );
 };

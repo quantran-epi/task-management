@@ -5,8 +5,10 @@ import { db as defaultDb, type TaskPlannerDatabase } from '../../db';
 import { updateCapacityRule } from '../../db/repositories/capacityRepo';
 import { formatMinutes } from '../../utils/time';
 import type { CapacityRule } from '../../types/models';
+import '../../styles/weekly-capacity.css';
 
 const { Text, Title } = Typography;
+const PRESET_HOURS = [0, 2, 4, 6, 8, 10, 12];
 
 interface WeekdayConfig {
   dayOfWeek: number;
@@ -113,30 +115,24 @@ export const WeeklyCapacityForm: React.FC<WeeklyCapacityFormProps> = ({ db = def
                 </Space>
               </Col>
 
-              <Col xs={10} sm={8}>
-                <Space size={4}>
-                  <Button
-                    size="small"
-                    onClick={() => handlePreset(day.dayOfWeek, 0)}
-                    aria-label={`Set ${day.label} to 0h`}
-                  >
-                    0h
-                  </Button>
-                  <Button
-                    size="small"
-                    onClick={() => handlePreset(day.dayOfWeek, 4)}
-                    aria-label={`Set ${day.label} to 4h`}
-                  >
-                    4h
-                  </Button>
-                  <Button
-                    size="small"
-                    onClick={() => handlePreset(day.dayOfWeek, 8)}
-                    aria-label={`Set ${day.label} to 8h`}
-                  >
-                    8h
-                  </Button>
-                </Space>
+              <Col xs={24} sm={10}>
+                <div
+                  className="weekly-capacity-chips"
+                  role="group"
+                  aria-label={`Chọn nhanh giờ ${day.label}`}
+                >
+                  {PRESET_HOURS.map((h) => (
+                    <Button
+                      key={h}
+                      size="small"
+                      className={hours === h && minutes === 0 ? 'on' : ''}
+                      onClick={() => handlePreset(day.dayOfWeek, h)}
+                      aria-label={`Set ${day.label} to ${h}h`}
+                    >
+                      {h}
+                    </Button>
+                  ))}
+                </div>
               </Col>
             </Row>
           );
