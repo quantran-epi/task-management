@@ -29,8 +29,8 @@ describe('CR target validation (D-25)', () => {
   });
 
   it('repo rejects a LOGICAL_GROUP id and accepts a subsystem id', async () => {
-    const parent = await createSystem({ name: 'Parent', code: 'PAR', type: 'LOGICAL_GROUP' }, db);
-    const child = await createSystem({ name: 'Web', code: 'WEB', type: 'SERVICE' }, db);
+    const parent = await createSystem({ name: 'Parent', code: 'PAR', parentId: null, type: 'LOGICAL_GROUP' }, db);
+    const child = await createSystem({ name: 'Web', code: 'WEB', parentId: null, type: 'SERVICE' }, db);
 
     await expect(assertTargetsAreSubsystems([{ systemId: parent.id }], db)).rejects.toThrow(
       SUBSYSTEM_ONLY
@@ -59,7 +59,7 @@ describe('CR target validation (D-25)', () => {
   });
 
   it('keeps the modal open with input and the exact save error when onSave rejects', async () => {
-    const child = await createSystem({ name: 'Web', code: 'WEB', type: 'SERVICE' }, db);
+    const child = await createSystem({ name: 'Web', code: 'WEB', parentId: null, type: 'SERVICE' }, db);
     const onSave = vi.fn().mockRejectedValue(new Error(SUBSYSTEM_ONLY));
 
     render(
