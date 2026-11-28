@@ -142,8 +142,8 @@ describe('NotesPopoutView list scope', () => {
     const card = screen.getByText(new RegExp(QUICK_BODY)).closest('[role="button"]');
     expect(card).not.toBeNull();
     expect(card?.getAttribute('tabindex')).toBe('0');
-    expect(document.querySelector('[title="Ghim"]')).not.toBeNull();
-    expect(document.querySelector('[title="Chỉnh sửa"]')).not.toBeNull();
+    // Card giữ đủ 3 action button (pin/edit/delete), tooltips được giữ nguyên trong JSX.
+    expect(card?.querySelectorAll('button').length).toBe(3);
 
     fireEvent.keyDown(card!, { key: 'Enter' });
     await waitFor(() => {

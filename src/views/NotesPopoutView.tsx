@@ -19,6 +19,7 @@ import {
   type NotesFilterParams,
 } from '../utils/notesPopout';
 import { matchesDocSearch } from '../utils/docSearch';
+import { VirtualizedList } from '../workbench/virtual/VirtualizedList';
 
 const GEOMETRY_STORAGE_KEY = 'planner:notes_popout_geometry';
 
@@ -169,7 +170,8 @@ export const NotesPopoutView: React.FC<NotesPopoutViewProps> = ({ db = defaultDb
   const allNotes = useLiveQuery(
     async () => {
       const records = await db.notes.toArray();
-      return records.sort((a, b) => {
+      const quickNotes = records.filter((note) => note.type === 'quick_note' && !note.deletedAt);
+      return quickNotes.sort((a, b) => {
         if (a.isPinned !== b.isPinned) {
           return a.isPinned ? -1 : 1;
         }
@@ -362,17 +364,8 @@ export const NotesPopoutView: React.FC<NotesPopoutViewProps> = ({ db = defaultDb
         />
       </div>
 
-      {/* Scrollable Notes List */}
-      <div
-        style={{
-          flex: 1,
-          overflowY: 'auto',
-          padding: 12,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 'var(--gap-10)',
-        }}
-      >
+      {/* Virtualized Notes List */}
+      <div style={{ flex: 1, minHeight: 0, padding: '10px 12px 12px', display: 'flex', flexDirection: 'column' }}>
         {filteredNotes.length === 0 ? (
           <Empty
             image={EmptyImageSimple}
@@ -380,8 +373,15 @@ export const NotesPopoutView: React.FC<NotesPopoutViewProps> = ({ db = defaultDb
             style={{ marginTop: 40 }}
           />
         ) : (
-          filteredNotes.map((note) => {
-            const attCount = noteAttachmentMeta.counts.get(note.id) || 0;
+          <VirtualizedList
+            items={filteredNotes}
+            estimateSize={() => 150}
+            height="100%"
+            overscan={4}
+            role="listbox"
+            aria-label="Danh sách ghi chú nhanh"
+            renderItem={(note) => {
+              const attCount = noteAttachmentMeta.counts.get(note.id) || 0;
             const entityLabel =
               note.entityType && note.entityId
                 ? entityNames?.get(`${note.entityType.toLowerCase()}:${note.entityId}`) || note.entityType
@@ -389,11 +389,11 @@ export const NotesPopoutView: React.FC<NotesPopoutViewProps> = ({ db = defaultDb
 
             return (
               <Card
-                key={note.id}
                 size="small"
                 style={{
                   borderLeft: note.isPinned ? '3px solid var(--accent)' : undefined,
                   background: note.isPinned ? 'var(--accent-soft)' : 'var(--bg-island)',
+                  marginBottom: 'var(--gap-10)',
                 }}
                 styles={{ body: { padding: '10px 12px' } }}
                 role="button"
@@ -494,7 +494,8 @@ export const NotesPopoutView: React.FC<NotesPopoutViewProps> = ({ db = defaultDb
                 />
               </Card>
             );
-          })
+            }}
+          />
         )}
       </div>
 
