@@ -1,3 +1,6 @@
+// Break the pre-existing tokens.ts -> antdTheme.ts -> tokens.contract.ts -> tokens.ts
+// init cycle when this file runs on its own (same guard as tokens.test.ts).
+import '../../components/ui/tokens.contract';
 import { createElement } from 'react';
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,9 +25,16 @@ vi.mock('@tauri-apps/api/event', () => ({ emitTo: tauri.emitTo, listen: tauri.li
 
 import { useThemeMode } from '../useThemeMode';
 import {
+  broadcastThemePalette,
+  isValidPalettePayload,
   isValidThemeModePayload,
   subscribeToThemeBroadcast,
+  subscribeToThemePalette,
+  THEME_LOCAL_EVENT,
   THEME_MODE_EVENT,
+  THEME_PALETTE_EVENT,
+  THEME_PALETTE_LOCAL_EVENT,
+  THEME_PALETTE_STORAGE_KEY,
   THEME_STORAGE_KEY,
 } from '../../workbench/themeBroadcast';
 import {
@@ -194,5 +204,68 @@ describe('theme broadcast + useThemeMode', () => {
     const { result } = renderHook(() => useThemeMode());
     expect(result.current.mode).toBe('dark');
     expect(document.documentElement.outerHTML).not.toContain('malicious<script>');
+  });
+});
+
+describe('theme palette broadcast', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    setTauri(false);
+    setOsPreference(false);
+    tauri.reset();
+  });
+
+  afterEach(() => {
+    setTauri(false);
+    vi.restoreAllMocks();
+  });
+
+  it('validates only the exact { palette: enum } payload shape', () => {
+    expect(isValidPalettePayload({ palette: 'ocean' })).toBe(true);
+    expect(isValidPalettePayload({ palette: 'classic' })).toBe(true);
+    expect(isValidPalettePayload({ palette: 'neon' })).toBe(false);
+    expect(isValidPalettePayload({ palette: 'ocean', extra: 1 })).toBe(false);
+    expect(isValidPalettePayload(null)).toBe(false);
+    expect(isValidPalettePayload('ocean')).toBe(false);
+    expect(isValidPalettePayload([])).toBe(false);
+    expect(isValidPalettePayload({ palette: 'neon<script>' })).toBe(false);
+  });
+
+  it('emits once per popout label, stores and delivers locally', () => {
+    setTauri(true);
+    const onPalette = vi.fn();
+    const unsubscribe = subscribeToThemePalette(onPalette);
+    act(() => { broadcastThemePalette('ocean'); });
+
+    expect(window.localStorage.getItem(THEME_PALETTE_STORAGE_KEY)).toBe('ocean');
+    expect(onPalette).toHaveBeenCalledExactlyOnceWith('ocean');
+
+    for (const label of [TIMER_POPOUT_LABEL, NOTES_POPOUT_LABEL, AI_POPOUT_LABEL, CODING_ZONE_LABEL]) {
+      expect(tauri.emitTo).toHaveBeenCalledWith(label, THEME_PALETTE_EVENT, { palette: 'ocean' });
+    }
+    unsubscribe();
+  });
+
+  it('ignores invalid Tauri payloads, tampered storage and unrelated events', async () => {
+    setTauri(true);
+    const onPalette = vi.fn();
+    const unsubscribe = subscribeToThemePalette(onPalette);
+    await waitFor(() => expect(tauri.listen).toHaveBeenCalledWith(THEME_PALETTE_EVENT, expect.any(Function)));
+
+    const handler = tauri.handler()!;
+    act(() => { handler({ payload: { palette: 'violet' } }); });
+    handler({ payload: { palette: 'neon<script>' } });
+    handler({ payload: { palette: 'ocean', extra: 1 } });
+    handler({ payload: null });
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: THEME_PALETTE_STORAGE_KEY, newValue: 'neon<script>' }));
+      window.dispatchEvent(new StorageEvent('storage', { key: THEME_STORAGE_KEY, newValue: 'dark' }));
+      window.dispatchEvent(new CustomEvent(THEME_LOCAL_EVENT, { detail: { mode: 'dark' } }));
+    });
+    expect(onPalette).toHaveBeenCalledExactlyOnceWith('violet');
+
+    unsubscribe();
+    act(() => { handler({ payload: { palette: 'forest' } }); });
+    expect(onPalette).toHaveBeenCalledTimes(1);
   });
 });

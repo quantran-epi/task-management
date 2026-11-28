@@ -8,6 +8,111 @@ import { getAntdAlgorithms, type ThemeConfig } from '../components/ui/antdTheme'
 
 export type ThemeMode = 'light' | 'dark';
 
+/**
+ * Palettes are hue rotations of the locked accent, not replacement hex sets.
+ * Luminance matching preserves the UI-SPEC-approved contrast of every accent pair.
+ */
+export type PaletteId = 'classic' | 'ocean' | 'forest' | 'violet';
+export const PALETTE_IDS = ['classic', 'ocean', 'forest', 'violet'] as const;
+export const PALETTE_META: Record<PaletteId, { label: string; hueOffset: number }> = {
+  classic: { label: 'Mặc định', hueOffset: 0 },
+  ocean: { label: 'Biển', hueOffset: -22 },
+  forest: { label: 'Rừng', hueOffset: -82 },
+  violet: { label: 'Tím', hueOffset: 58 },
+};
+
+export function isValidPaletteId(value: unknown): value is PaletteId {
+  return typeof value === 'string' && (PALETTE_IDS as readonly string[]).includes(value);
+}
+
+type PaletteTokens = typeof lightTokens | typeof darkTokens;
+
+function hexToHsl(hex: string): { h: number; s: number; l: number } {
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  const l = (max + min) / 2;
+  if (delta === 0) return { h: 0, s: 0, l };
+  const s = delta / (1 - Math.abs(2 * l - 1));
+  let h: number;
+  if (max === r) h = ((g - b) / delta) % 6;
+  else if (max === g) h = (b - r) / delta + 2;
+  else h = (r - g) / delta + 4;
+  return { h: ((h * 60) + 360) % 360, s, l };
+}
+
+function hslToHex(h: number, s: number, l: number): string {
+  const chroma = (1 - Math.abs(2 * l - 1)) * s;
+  const hp = (((h % 360) + 360) % 360) / 60;
+  const x = chroma * (1 - Math.abs((hp % 2) - 1));
+  const m = l - chroma / 2;
+  const [r, g, b] = hp < 1 ? [chroma, x, 0]
+    : hp < 2 ? [x, chroma, 0]
+    : hp < 3 ? [0, chroma, x]
+    : hp < 4 ? [0, x, chroma]
+    : hp < 5 ? [x, 0, chroma]
+    : [chroma, 0, x];
+  return '#' + [r, g, b]
+    .map((channel) => Math.round((channel + m) * 255).toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function relativeLuminance(hex: string): number {
+  const channels = [1, 3, 5].map((index) => {
+    const value = parseInt(hex.slice(index, index + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!;
+}
+
+function rotateHue(lockedHex: string, offset: number, matchLuminance: boolean): string {
+  if (offset === 0) return lockedHex;
+  const { h, s, l } = hexToHsl(lockedHex);
+  const hue = (h + offset + 360) % 360;
+  if (!matchLuminance) return hslToHex(hue, s, l);
+  const target = relativeLuminance(lockedHex);
+  let low = 0;
+  let high = 1;
+  let result = hslToHex(hue, s, l);
+  for (let i = 0; i < 24; i += 1) {
+    const mid = (low + high) / 2;
+    result = hslToHex(hue, s, mid);
+    if (relativeLuminance(result) < target) low = mid;
+    else high = mid;
+  }
+  return result;
+}
+
+/**
+ * `classic` returns the locked object by identity so every parity gate stays intact.
+ * Variants override only the accent family; status, file-status, metrics and info stay locked.
+ */
+export function getPaletteTokens(mode: ThemeMode, palette: PaletteId = 'classic'): PaletteTokens {
+  const base: PaletteTokens = mode === 'dark' ? darkTokens : lightTokens;
+  if (!isValidPaletteId(palette) || palette === 'classic') return base;
+  const offset = PALETTE_META[palette].hueOffset;
+  const rotate = (hex: string) => rotateHue(hex, offset, true);
+  return {
+    ...base,
+    antd: {
+      ...base.antd,
+      colorPrimary: rotate(base.antd.colorPrimary),
+      colorPrimaryHover: rotate(base.antd.colorPrimaryHover),
+    },
+    css: {
+      ...base.css,
+      '--accent': rotate(base.css['--accent']),
+      '--accent-hover': rotate(base.css['--accent-hover']),
+      '--accent-soft': rotateHue(base.css['--accent-soft'], offset, false),
+      '--link': rotate(base.css['--link']),
+      '--link-hover': rotate(base.css['--link-hover']),
+    },
+  };
+}
+
 /** Shared metrics: identical in both modes — only colors change. */
 export const sharedTokens = {
   borderRadius: 4,
@@ -298,8 +403,8 @@ export const darkTokens = {
   fileStatus: fileStatusMap.dark,
 } as const;
 
-export function getAntdTheme(mode: ThemeMode): ThemeConfig {
-  const tokens = mode === 'dark' ? darkTokens : lightTokens;
+export function getAntdTheme(mode: ThemeMode, palette: PaletteId = 'classic'): ThemeConfig {
+  const tokens = getPaletteTokens(mode, palette);
   return {
     algorithm: getAntdAlgorithms(mode).algorithm,
     token: {
@@ -346,8 +451,8 @@ export function getAntdTheme(mode: ThemeMode): ThemeConfig {
  * Palette lands on the document root as well as the wrapper so AntD portals
  * (Modal/Drawer/Dropdown/Find) appended to <body> inherit the same variables (CR-02).
  */
-export function applyCssVariables(mode: ThemeMode, target: HTMLElement): void {
-  const tokens = mode === 'dark' ? darkTokens : lightTokens;
+export function applyCssVariables(mode: ThemeMode, target: HTMLElement, palette: PaletteId = 'classic'): void {
+  const tokens = getPaletteTokens(mode, palette);
   const roots = [target, document.documentElement];
   for (const [name, value] of Object.entries(tokens.css)) {
     for (const root of roots) root.style.setProperty(name, value);

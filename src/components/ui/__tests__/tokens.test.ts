@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 // Break the pre-existing tokens.ts -> antdTheme.ts -> tokens.contract.ts -> tokens.ts
 // init cycle by loading tokens.contract first when this file runs on its own.
 import '../tokens.contract';
@@ -8,8 +8,12 @@ import {
   applyCssVariables,
   darkTokens,
   getAntdTheme,
+  getPaletteTokens,
+  isValidPaletteId,
   lightTokens,
+  PALETTE_IDS,
   statusColorMap,
+  type PaletteId,
   type ThemeMode,
 } from '../../../styles/tokens';
 
@@ -109,5 +113,101 @@ describe('tokens — single source parity', () => {
     expect(element.style.getPropertyValue('--accent-hover')).toBe(
       mode === 'light' ? '#1e4bb8' : '#8db2ff'
     );
+  });
+});
+
+function srgbToLinear(channel: number): number {
+  const value = channel / 255;
+  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+}
+
+function hexLuminance(hex: string): number {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return 0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b);
+}
+
+function contrastRatio(a: string, b: string): number {
+  const la = hexLuminance(a);
+  const lb = hexLuminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+const PALETTE_IDS_UNDER_TEST: PaletteId[] = ['classic', 'ocean', 'forest', 'violet'];
+
+function cleanupRoot(): void {
+  for (const name of ['--accent', '--fg', '--success', '--link', '--accent-soft']) {
+    document.documentElement.style.removeProperty(name);
+  }
+}
+
+describe('tokens — derived palettes', () => {
+  afterEach(cleanupRoot);
+
+  it('accepts only the four palette ids', () => {
+    expect(PALETTE_IDS).toEqual(['classic', 'ocean', 'forest', 'violet']);
+    for (const id of PALETTE_IDS_UNDER_TEST) expect(isValidPaletteId(id)).toBe(true);
+    for (const bad of [null, 1, 'neon', '<script>', [], {}, 'classic ']) {
+      expect(isValidPaletteId(bad)).toBe(false);
+    }
+  });
+
+  it.each<ThemeMode>(['light', 'dark'])('classic returns the exact locked %s tokens', (mode) => {
+    const base = mode === 'light' ? lightTokens : darkTokens;
+    expect(getPaletteTokens(mode, 'classic')).toBe(base);
+    expect(getPaletteTokens(mode)).toBe(base);
+    expect(getAntdTheme(mode).token?.colorPrimary).toBe(base.antd.colorPrimary);
+  });
+
+  it.each<ThemeMode>(['light', 'dark'])('%s variants keep luminance and leave locked keys untouched', (mode) => {
+    const base = mode === 'light' ? lightTokens : darkTokens;
+    for (const id of PALETTE_IDS_UNDER_TEST.filter((candidate) => candidate !== 'classic')) {
+      const derived = getPaletteTokens(mode, id);
+      for (const key of ['colorPrimary', 'colorPrimaryHover'] as const) {
+        expect(Math.abs(hexLuminance(derived.antd[key]) - hexLuminance(base.antd[key]))).toBeLessThan(0.005);
+      }
+      for (const key of ['--accent', '--accent-hover', '--link', '--link-hover'] as const) {
+        expect(Math.abs(hexLuminance(derived.css[key]) - hexLuminance(base.css[key]))).toBeLessThan(0.005);
+        expect(derived.css[key]).not.toBe(base.css[key]);
+      }
+      expect(derived.css['--accent-soft']).not.toBe(base.css['--accent-soft']);
+      expect(derived.css['--accent-fg']).toBe(base.css['--accent-fg']);
+      expect(derived.status).toBe(base.status);
+      expect(derived.fileStatus).toBe(base.fileStatus);
+      expect(derived.antd.colorInfo).toBe(base.antd.colorInfo);
+      expect(derived.antd.colorBgBase).toBe(base.antd.colorBgBase);
+      expect(derived.css['--info-fg']).toBe(base.css['--info-fg']);
+      expect(derived.css['--success']).toBe(base.css['--success']);
+      expect(derived.css['--warning']).toBe(base.css['--warning']);
+      expect(derived.css['--danger']).toBe(base.css['--danger']);
+      expect(derived.css['--status-modified']).toBe(base.css['--status-modified']);
+      expect(derived.borderRadius).toBe(base.borderRadius);
+      expect(derived.controlHeight).toBe(base.controlHeight);
+      expect(derived.fontSize).toBe(base.fontSize);
+      expect(getAntdTheme(mode, id).token?.colorPrimary).toBe(derived.antd.colorPrimary);
+    }
+  });
+
+  it.each<ThemeMode>(['light', 'dark'])('%s palettes pass WCAG AA contrast pairs', (mode) => {
+    for (const id of PALETTE_IDS_UNDER_TEST) {
+      const t = getPaletteTokens(mode, id);
+      const bg = t.css['--bg-app'];
+      expect(contrastRatio(t.css['--accent-fg'], t.css['--accent'])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(t.css['--fg'], bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(t.css['--link'], bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(t.css['--accent'], t.css['--accent-soft'])).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('applyCssVariables writes derived accent to wrapper and document root', () => {
+    const element = document.createElement('div');
+    const derived = getPaletteTokens('light', 'ocean');
+    applyCssVariables('light', element, 'ocean');
+    expect(element.style.getPropertyValue('--accent')).toBe(derived.css['--accent']);
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe(derived.css['--accent']);
+    expect(element.style.getPropertyValue('--success')).toBe(lightTokens.css['--success']);
+    expect(element.style.getPropertyValue('--fg')).toBe(lightTokens.css['--fg']);
+    expect(document.documentElement.style.colorScheme).toBe('light');
   });
 });
