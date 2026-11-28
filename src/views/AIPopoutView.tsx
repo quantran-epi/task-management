@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useAntdToken } from '../components/ui';
+import { Segmented, useAntdToken } from '../components/ui';
 import { db as defaultDb, type TaskPlannerDatabase } from '../db';
 import { chatWindowDb } from '../db/chatWindowDb';
 import { AIChatDrawer, type ActiveScope } from '../components/ai/AIChatDrawer';
 import { AISettingsDrawer } from '../components/ai/AISettingsDrawer';
+import { AiOfficeView } from './AiOfficeView';
 import {
   isTauriApp,
   isAiWindowAlwaysOnTop,
@@ -38,6 +39,7 @@ export const AIPopoutView: React.FC<AIPopoutViewProps> = ({ db, standaloneChat =
   const [pinned, setPinned] = useState<boolean>(true);
   const [isTauri] = useState<boolean>(() => isTauriApp());
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [panel, setPanel] = useState<'chat' | 'office'>('chat');
   // Live query: policy applied/revoked in settings propagates to chat without close/reopen.
   const policyRecord = useLiveQuery(
     () => activeDb.settings.get(DEVICE_POLICY_SETTINGS_KEY),
@@ -239,19 +241,57 @@ export const AIPopoutView: React.FC<AIPopoutViewProps> = ({ db, standaloneChat =
           font-family: ${token.fontFamily || "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"} !important;
         }
       `}</style>
-      <AIChatDrawer
-        open={true}
-        onClose={standaloneChat ? () => undefined : handleClose}
-        isPinned={standaloneChat ? false : pinned}
-        onTogglePin={standaloneChat ? undefined : handleTogglePin}
-        activeScope={activeScope}
-        isPopoutWindow={true}
-        isStandaloneChat={standaloneChat}
-        devicePolicy={standaloneChat ? undefined : devicePolicy}
-        policyState={policyState}
-        onOpenSettings={standaloneChat ? () => setSettingsOpen(true) : undefined}
-        db={activeDb}
-      />
+      {standaloneChat ? (
+        <div
+          data-testid="chat-standalone-panel-switch"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            height: 38,
+            padding: '0 10px',
+            flexShrink: 0,
+            borderBottom: `1px solid ${token.colorBorderSecondary}`,
+          }}
+        >
+          <Segmented
+            aria-label="Chọn bảng điều khiển AI"
+            value={panel}
+            onChange={(value) => setPanel(value as 'chat' | 'office')}
+            style={{ width: '100%', maxWidth: 320 }}
+            options={[
+              {
+                label: <span data-testid="chat-standalone-panel-chat">AI Chat</span>,
+                value: 'chat',
+              },
+              {
+                label: <span data-testid="chat-standalone-panel-office">Văn phòng AI</span>,
+                value: 'office',
+              },
+            ]}
+          />
+        </div>
+      ) : null}
+      <div style={{ display: panel === 'office' && standaloneChat ? 'none' : 'flex', flex: 1, minHeight: 0 }}>
+        <AIChatDrawer
+          open={true}
+          onClose={standaloneChat ? () => undefined : handleClose}
+          isPinned={standaloneChat ? false : pinned}
+          onTogglePin={standaloneChat ? undefined : handleTogglePin}
+          activeScope={activeScope}
+          isPopoutWindow={true}
+          isStandaloneChat={standaloneChat}
+          devicePolicy={standaloneChat ? undefined : devicePolicy}
+          policyState={policyState}
+          onOpenSettings={standaloneChat ? () => setSettingsOpen(true) : undefined}
+          db={activeDb}
+        />
+      </div>
+      {standaloneChat && panel === 'office' && (
+        <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+          <AiOfficeView db={activeDb} />
+        </div>
+      )}
       <AISettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} db={activeDb} standalone={standaloneChat} />
     </div>
   );

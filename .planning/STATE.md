@@ -5,7 +5,7 @@ milestone_name: Design System & UI Consistency
 status: verifying
 stopped_at: context exhaustion at 81% (2026-11-28)
 last_updated: "2026-11-28T12:50:28.592Z"
-last_activity: "2026-11-28 -- Quick task 261128-web complete: virtualize CommandPaletteModal results (d116b3de, 2b5cf9f2)"
+last_activity: "2026-11-29 -- Quick task 261129-21a complete: AI staff/office panel trong standalone chat"
 progress:
   total_phases: 2
   completed_phases: 2
@@ -240,6 +240,7 @@ Progress: [██████████] 100%
 | 261129-0b2 | Đồng bộ AI tool catalog: reload khi đổi MCP server + invalidate Graphiti discovery | 2026-11-28 | e572a375 | Scoped 25 tests pass; tsc 1 lỗi pre-existing ngoài scope; UAT còn thiếu (Playwright profile kẹt >20p) | [261129-0b2-fix-2-gap-ng-b-ai-tool-catalog-truy-n-on](./quick/261129-0b2-fix-2-gap-ng-b-ai-tool-catalog-truy-n-on/) |
 | 261129-04t | AI chat: artifact tên dài wrap trọn, inline Mermaid compact + modal, standalone bỏ gate quyền | 2026-11-29 | 272df2ce | 53/54 scoped tests pass (1 pre-existing), tsc/eslint sạch, Chrome light/dark 13/13 | [261129-04t-fix-ai-chat-artifact-t-n-d-i-v-inline-di](./quick/261129-04t-fix-ai-chat-artifact-t-n-d-i-v-inline-di/) |
 | 261129-1fd | Sửa copy landing: xưng "bạn", zero "sếp", product copy tiếng Anh tự nhiên | 2026-11-29 | 1528821c | Chrome 375/1280 light/dark, DOM sepInDom=false, overflow 0, JS errors 0 | [261129-1fd-s-a-copy-landing-d-ng-b-n-b-s-p-copy-ti-ng-anh-chuy-n-nghi-p](./quick/261129-1fd-s-a-copy-landing-d-ng-b-n-b-s-p-copy-ti-ng-anh-chuy-n-nghi-p/) |
+| 261129-21a | Thêm AI staff/office vào AI chat standalone qua công tắc Văn phòng AI, dùng chatWindowDb thật, không gate | 2026-11-29 | pending | 7/7 scoped tests, tsc sạch, Chrome 1280/768/375 light/dark | [261129-21a-th-m-ai-staff-v-ai-office-v-o-ai-chat-st](./quick/261129-21a-th-m-ai-staff-v-ai-office-v-o-ai-chat-st/) |
 
 ## Accumulated Context
 

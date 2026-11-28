@@ -8,6 +8,7 @@ import { AIChatProvider, useAIChat } from '../../src/context/AIChatContext';
 import { AIPopoutView } from '../../src/views/AIPopoutView';
 import { AI_DRAFT_EVENT, AI_SCOPE_EVENT } from '../../src/utils/aiPopout';
 import { TaskPlannerDatabase } from '../../src/db';
+import { createEmployee, createSkill } from '../../src/db/repositories/aiOfficeRepo';
 import { buildPolicyPayload, DEVICE_POLICY_SETTINGS_KEY, parsePolicyPayload } from '../../src/services/telegram/telegramDevicePolicy';
 import { clearGroundedTurnTestHooks, setGroundedTurnTestHooks } from '../../src/services/ai/groundedTurnDeps';
 import { aiDebugService } from '../../src/services/ai/aiDebugService';
@@ -150,6 +151,54 @@ describe('standalone chat shell', () => {
     const modal = screen.getByText('AI Settings · tất cả').closest('.ant-modal') as HTMLElement | null;
     expect(modal).not.toBeNull();
     expect(modal?.style.width).toBe('calc(100vw - 48px)');
+  });
+
+  it('switches to the real AI office panel without unmounting chat or adding a gate', async () => {
+    const dbName = `StandaloneOfficeTestDB_${Math.random().toString(36).slice(2)}`;
+    const db = new TaskPlannerDatabase(dbName);
+    await db.open();
+    await createEmployee(
+      { name: 'Lan Văn Phòng', role: 'Frontend Dev', capability: 'React UI', persona: 'Senior Frontend', model: 'model-a' },
+      db
+    );
+    await createSkill({ name: 'Viết đặc tả', description: 'Quy trình đặc tả', body: '# Đặc tả' }, db);
+
+    const view = render(
+      <AIChatProvider>
+        <AIPopoutView standaloneChat db={db} />
+      </AIChatProvider>
+    );
+
+    const switcher = screen.getByTestId('chat-standalone-panel-switch');
+    expect(switcher).toContainElement(screen.getByRole('radiogroup', { name: 'Chọn bảng điều khiển AI' }));
+    const chatOption = screen.getByTestId('chat-standalone-panel-chat');
+    const officeOption = screen.getByTestId('chat-standalone-panel-office');
+    expect(officeOption).toHaveTextContent('Văn phòng AI');
+    expect(chatOption.closest('label')?.querySelector('input')).toBeChecked();
+    expect(switcher).toBeInTheDocument();
+
+    const composer = screen.getByLabelText('Nội dung tin nhắn trò chuyện AI');
+    fireEvent.change(composer, { target: { value: 'nháp sống qua chuyển panel' } });
+
+    fireEvent.click(officeOption);
+    expect(await screen.findByTestId('ai-office-view')).toBeInTheDocument();
+    expect(screen.getByTestId('ai-office-segment-employees')).toBeInTheDocument();
+    expect(await screen.findByText('Lan Văn Phòng')).toBeInTheDocument();
+    expect(screen.getByLabelText('Nội dung tin nhắn trò chuyện AI')).not.toBeVisible();
+
+    fireEvent.click(chatOption);
+    expect(screen.getByLabelText('Nội dung tin nhắn trò chuyện AI')).toBeVisible();
+    expect(screen.getByLabelText('Nội dung tin nhắn trò chuyện AI')).toHaveValue('nháp sống qua chuyển panel');
+    expect(screen.queryByTestId('ai-office-view')).not.toBeInTheDocument();
+
+    const source = readFileSync(resolve(process.cwd(), 'src/views/AIPopoutView.tsx'), 'utf8');
+    expect(source).not.toMatch(/standaloneChat\s*&&\s*\(/);
+    expect(source).toContain("? 'unmanaged'");
+    expect(source).toContain('devicePolicy={standaloneChat ? undefined : devicePolicy}');
+
+    view.unmount();
+    db.close();
+    await TaskPlannerDatabase.delete(dbName);
   });
 
   it('routes every AI surface to the standalone chat DB singleton', () => {
