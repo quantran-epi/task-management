@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AI_DATABASE_TOOLS, executeAiTool } from '../aiTools';
 import * as fileExportModule from '../../../utils/fileExport';
+import * as sandboxModule from '../../../utils/dynamicFileSandbox';
 
 describe('aiTools generate_file', () => {
   beforeEach(() => {
@@ -147,6 +148,54 @@ describe('aiTools generate_file', () => {
     expect(result.filename).toBe('workload-data.xlsx');
     expect(result.format).toBe('xlsx');
     expect(result.sizeBytes).toBeGreaterThan(100);
+  });
+
+  it('serializes resolved images in generate_file and generate_pptx results', async () => {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const docResult = JSON.parse(
+      await executeAiTool('generate_file', { filename: 'with-image.docx', content: `![x](${png})` }, {} as any)
+    );
+    expect(docResult.images?.[0]).toEqual(
+      expect.objectContaining({ src: png, extension: 'png', data: expect.any(String) })
+    );
+
+    const pptxResult = JSON.parse(
+      await executeAiTool('generate_pptx', { filename: 'with-image.pptx', markdownContent: `![x](${png})` }, {} as any)
+    );
+    expect(pptxResult.images?.[0]).toEqual(
+      expect.objectContaining({ src: png, extension: 'png', data: expect.any(String) })
+    );
+
+    const generatePptx = AI_DATABASE_TOOLS.find((t) => t.function.name === 'generate_pptx');
+    expect(generatePptx?.function.description).toContain('markdownContent');
+    expect(generatePptx?.function.description).toContain('slides');
+  });
+
+  it('passes resolved images into the script sandbox for docx generation', async () => {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const real = sandboxModule.executeDynamicFileScript;
+    const spy = vi.spyOn(sandboxModule, 'executeDynamicFileScript').mockResolvedValue(new Blob(['x']));
+    try {
+      const result = JSON.parse(
+        await executeAiTool(
+          'generate_file',
+          {
+            filename: 'scripted.docx',
+            content: `![x](${png})`,
+            script: "const doc = new docx.Document({ sections: [] }); return doc;",
+          },
+          {} as any
+        )
+      );
+      expect(result.success).toBe(true);
+      const map = spy.mock.calls[0]![3];
+      expect(map).toBeInstanceOf(Map);
+      expect(map!.get(png)?.extension).toBe('png');
+      expect(result.images?.[0]?.src).toBe(png);
+    } finally {
+      spy.mockRestore();
+      expect(sandboxModule.executeDynamicFileScript).toBe(real);
+    }
   });
 
   it('executes generate_pptx and serializes slides array into non-empty content', async () => {

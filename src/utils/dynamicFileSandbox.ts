@@ -48,20 +48,23 @@ export const SCRIPT_TIMEOUT_MS = 60_000;
 export async function executeDynamicFileScript(
   script: string,
   format: ExportFormat,
-  _filename?: string
+  _filename?: string,
+  images?: DocumentImageMap
 ): Promise<Blob> {
   const cleanScript = sanitizeScript(script);
   if (!cleanScript) {
     throw new Error('Script is empty');
   }
 
-  // Define AsyncFunction constructor
+  // Define AsyncFunction constructor. 261128-ral: scripts may read resolved image bytes,
+  // but get no new network/filesystem capability (threat T-ral-01).
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
   const runner = new AsyncFunction(
     'ExcelJS',
     'docx',
     'pptxgen',
     'extractGridFromText',
+    'documentImages',
     cleanScript
   );
 
@@ -77,7 +80,7 @@ export async function executeDynamicFileScript(
   let result: any;
   try {
     result = await Promise.race([
-      runner(ExcelJS, docx, pptxgen, extractGridFromText),
+      runner(ExcelJS, docx, pptxgen, extractGridFromText, images),
       timeoutPromise,
     ]);
   } finally {
@@ -433,7 +436,7 @@ export async function generateDocxBlobWithDocx(
             children: [
               new docx.ImageRun({
                 data: image.data,
-                type: image.extension === 'jpeg' ? 'jpg' : image.extension,
+                type: image.extension === 'jpeg' ? 'jpg' : image.extension, // bmp is valid for docx.ImageRun
                 transformation: { width, height },
               }),
             ],

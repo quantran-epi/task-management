@@ -1,7 +1,9 @@
 import type { TaskPlannerDatabase } from '../db';
 import { stripAnsiSequences } from '../services/diagramSaveBridge';
+import type { ChatGeneratedFileImage } from '../types/models';
 
 // ponytail: DOCX/PPTX export ceiling — extend to vector/SVG embedding if fidelity demands it.
+// webp/SVG stay rejected: docx.ImageRun accepts only jpg|png|gif|bmp; transcoding needs a new dependency.
 export const DOCUMENT_IMAGE_LIMITS = {
   maxImageBytes: 10 * 1024 * 1024,
   maxTotalBytes: 20 * 1024 * 1024,
@@ -9,7 +11,7 @@ export const DOCUMENT_IMAGE_LIMITS = {
   fetchTimeoutMs: 10000,
 } as const;
 
-export type DocumentImageExtension = 'png' | 'jpeg' | 'gif';
+export type DocumentImageExtension = 'png' | 'jpeg' | 'gif' | 'bmp';
 
 export interface ResolvedDocumentImage {
   data: Uint8Array;
@@ -28,7 +30,8 @@ export interface MermaidRenderer {
   render: (id: string, code: string) => Promise<{ svg: string }>;
 }
 
-const DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|gif);base64,([A-Za-z0-9+/=\s]+)$/i;
+const DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|gif|bmp);base64,([A-Za-z0-9+/=\s]+)$/i;
+const SERIALIZED_EXTENSIONS = new Set(['png', 'jpeg', 'gif', 'bmp']);
 const IMAGE_MARKDOWN_RE = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
 const MERMAID_FENCE_RE = /```mermaid\s*\r?\n([\s\S]*?)```/gi;
 
@@ -53,7 +56,54 @@ export function extensionForMime(mime: string): DocumentImageExtension | null {
   if (normalized === 'image/png') return 'png';
   if (normalized === 'image/jpeg' || normalized === 'image/jpg') return 'jpeg';
   if (normalized === 'image/gif') return 'gif';
+  if (normalized === 'image/bmp') return 'bmp';
   return null;
+}
+
+/** 261128-ral: keep resolved media on ChatGeneratedFile so chat-card downloads survive reload. */
+export function serializeDocumentImages(
+  images?: Map<string, ResolvedDocumentImage>
+): ChatGeneratedFileImage[] | undefined {
+  if (!images || images.size === 0) return undefined;
+  const entries: ChatGeneratedFileImage[] = [];
+  for (const [src, image] of images) {
+    const entry: ChatGeneratedFileImage = {
+      src,
+      data: base64FromBytes(image.data),
+      extension: image.extension,
+      width: image.width,
+      height: image.height,
+    };
+    if (image.alt) entry.alt = image.alt;
+    entries.push(entry);
+  }
+  return entries;
+}
+
+export function deserializeDocumentImages(
+  entries?: ChatGeneratedFileImage[]
+): Map<string, ResolvedDocumentImage> | undefined {
+  if (!entries || entries.length === 0) return undefined;
+  const images = new Map<string, ResolvedDocumentImage>();
+  for (const entry of entries) {
+    if (!entry || !SERIALIZED_EXTENSIONS.has(entry.extension)) continue;
+    let data: Uint8Array;
+    try {
+      data = bytesFromBase64(entry.data);
+    } catch {
+      continue;
+    }
+    if (!data.length) continue;
+    const image: ResolvedDocumentImage = {
+      data,
+      extension: entry.extension as DocumentImageExtension,
+      width: Number.isFinite(entry.width) ? entry.width : 0,
+      height: Number.isFinite(entry.height) ? entry.height : 0,
+    };
+    if (entry.alt) image.alt = entry.alt;
+    images.set(entry.src, image);
+  }
+  return images.size > 0 ? images : undefined;
 }
 
 export function extractImageSources(markdown: string): { src: string; alt: string }[] {

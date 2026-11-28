@@ -25,6 +25,7 @@ import {
 } from '../../utils/fileExport';
 import { exportPresentationAsFile } from '../../utils/pptxExport';
 import { executeDynamicFileScript } from '../../utils/dynamicFileSandbox';
+import { deserializeDocumentImages } from '../../utils/documentImageResolver';
 import type { PersistedCitation } from '../../services/ai/groundedAnswerSchemas';
 import { GroundedAnswerCard } from './grounded/GroundedAnswerCard';
 import { GraphPathCard } from './grounded/GraphPathCard';
@@ -1031,19 +1032,22 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
         return;
       }
 
+      // 261128-ral: media travels with the artifact, so re-downloads after reload keep images.
+      const images = deserializeDocumentImages(file.images);
       if (
         resolvedContent.includes('ExcelJS') ||
         resolvedContent.includes('docx.') ||
         resolvedContent.includes('new docx') ||
         resolvedContent.includes('pptxgen')
       ) {
-        blob = await executeDynamicFileScript(resolvedContent, format, file.filename);
+        blob = await executeDynamicFileScript(resolvedContent, format, file.filename, images);
       } else if (format === 'pptx') {
         const result = await exportPresentationAsFile(
           resolvedContent,
           file.filename,
           undefined,
-          false
+          false,
+          images
         );
         blob = result.blob;
       } else {
@@ -1051,7 +1055,8 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
           resolvedContent,
           file.filename,
           format,
-          false
+          false,
+          images
         );
         blob = result.blob;
       }

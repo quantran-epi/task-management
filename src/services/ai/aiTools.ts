@@ -48,7 +48,7 @@ import {
   getNoteWithAttachments,
 } from '../../db/repositories/noteRepo';
 import { stripAnsiSequences, extractMermaidBlocks } from '../diagramSaveBridge';
-import { prepareDocumentImages } from '../../utils/documentImageResolver';
+import { prepareDocumentImages, serializeDocumentImages } from '../../utils/documentImageResolver';
 import {
   linkEntitiesToDoc,
   unlinkEntityFromDoc,
@@ -1878,7 +1878,7 @@ export const AI_DATABASE_TOOLS: AiToolDefinition[] = [
     function: {
       name: 'generate_pptx',
       description:
-        'Generate and prepare a downloadable PowerPoint presentation (.pptx). CRITICAL: Provide complete slide definitions via "slides" array or full markdown text via "markdownContent". The file will be saved directly with this content. Markdown images ![alt](src) are embedded as real slide images (data: URLs from generate_image, http(s) URLs, attachment:/a: tokens); ```mermaid blocks are rendered to PNG automatically. For illustration requests, use generate_image when an image is needed and insert its "markdown" value into markdownContent.',
+        'Generate and prepare a downloadable PowerPoint presentation (.pptx). CRITICAL: Provide complete slide definitions via "slides" array or full markdown text via "markdownContent". The file will be saved directly with this content. Markdown images ![alt](src) are embedded as real slide images (data: URLs from generate_image, http(s) URLs, attachment:/a: tokens); ```mermaid blocks are rendered to PNG automatically. For illustration requests, use generate_image when an image is needed and insert its "markdown" value into markdownContent. Note: slides[] cannot carry images — use markdownContent with ![alt](src) when the deck needs images.',
       parameters: {
         type: 'object',
         properties: {
@@ -5058,17 +5058,26 @@ export async function executeAiTool(
 
         let resolvedContent: string | undefined;
         let resolvedImages: Awaited<ReturnType<typeof prepareDocumentImages>>['images'] | undefined;
-        if (args.content && (format === 'docx' || format === 'pptx')) {
-          const prepared = await prepareDocumentImages(String(args.content), db);
-          resolvedContent = prepared.markdown;
+        if ((format === 'docx' || format === 'pptx') && (args.content || args.script)) {
+          const sources = [String(args.content ?? '')];
+          if (args.script) sources.push(String(args.script));
+          const prepared = await prepareDocumentImages(sources.join('\n'), db);
           resolvedImages = prepared.images;
           if (resolvedImages.size === 0) resolvedImages = undefined;
+          // Mermaid rewriting changes content; keep original when no image was resolved.
+          resolvedContent = resolvedImages ? prepared.markdown : undefined;
         }
         const contentForExport = resolvedContent ?? String(args.content ?? '');
+        const imageEntries = serializeDocumentImages(resolvedImages);
 
         if (args.script) {
           try {
-            const blob = await executeDynamicFileScript(String(args.script), format, String(args.filename));
+            const blob = await executeDynamicFileScript(
+              String(args.script),
+              format,
+              String(args.filename),
+              resolvedImages
+            );
             return JSON.stringify({
               success: true,
               message: `Đã thực thi mã động và tạo tệp "${args.filename}". Thẻ tải tệp đã sẵn sàng trong giao diện chat để người dùng chọn vị trí lưu.`,
@@ -5076,6 +5085,7 @@ export async function executeAiTool(
               format,
               sizeBytes: blob.size,
               content: String(args.script),
+              ...(imageEntries ? { images: imageEntries } : {}),
             });
           } catch (scriptErr: any) {
             return JSON.stringify({
@@ -5100,6 +5110,7 @@ export async function executeAiTool(
             slideCount: exportResult.slideCount,
             sizeBytes: exportResult.sizeBytes,
             content: String(args.content),
+            ...(imageEntries ? { images: imageEntries } : {}),
           });
         }
 
@@ -5118,6 +5129,7 @@ export async function executeAiTool(
           format: exportResult.format,
           sizeBytes: exportResult.sizeBytes,
           content: String(args.content),
+          ...(imageEntries ? { images: imageEntries } : {}),
         });
       }
 
@@ -5137,11 +5149,13 @@ export async function executeAiTool(
         }
 
         let pptxImages: Awaited<ReturnType<typeof prepareDocumentImages>>['images'] | undefined;
+        let serializedPptxImages: ReturnType<typeof serializeDocumentImages>;
         if (typeof contentOrSlides === 'string') {
           const prepared = await prepareDocumentImages(contentOrSlides, db);
           contentOrSlides = prepared.markdown;
           if (prepared.images.size > 0) pptxImages = prepared.images;
         }
+        serializedPptxImages = serializeDocumentImages(pptxImages);
 
         const exportResult = await exportPresentationAsFile(
           contentOrSlides,
@@ -5178,6 +5192,7 @@ export async function executeAiTool(
           slideCount: exportResult.slideCount,
           sizeBytes: exportResult.sizeBytes,
           content: serializedPptxContent || 'Presentation',
+          ...(serializedPptxImages ? { images: serializedPptxImages } : {}),
         });
       }
 

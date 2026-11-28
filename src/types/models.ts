@@ -299,6 +299,16 @@ export interface ChatTokenUsage {
   cacheCreationTokens?: number | undefined;
 }
 
+/** 261128-ral: serializable image payload so DOCX/PPTX downloads keep media after reload. */
+export interface ChatGeneratedFileImage {
+  src: string;
+  data: string; // base64 without data-URL prefix
+  extension: 'png' | 'jpeg' | 'gif' | 'bmp';
+  width: number;
+  height: number;
+  alt?: string | undefined;
+}
+
 export interface ChatGeneratedFile {
   id: string;
   filename: string;
@@ -306,6 +316,7 @@ export interface ChatGeneratedFile {
   sizeBytes: number;
   slideCount?: number | undefined;
   content?: string | undefined;
+  images?: ChatGeneratedFileImage[] | undefined;
 }
 
 export interface ChatMessage {

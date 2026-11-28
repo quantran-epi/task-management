@@ -558,6 +558,7 @@ export async function runAiOrchestratorLoop(
               sizeBytes: parsedRes.sizeBytes || 0,
               slideCount: parsedRes.slideCount,
               content: parsedRes.content || rawArgsContent,
+              ...(Array.isArray(parsedRes.images) ? { images: parsedRes.images } : {}),
             };
             generatedFiles.push(generated);
             onFileGenerated?.(generated);

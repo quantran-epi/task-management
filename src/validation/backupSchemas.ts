@@ -326,6 +326,19 @@ export const BackupChatMessageRecordSchema = z
           sizeBytes: z.number(),
           slideCount: z.number().optional(),
           content: z.string().optional(),
+          // 261128-ral: plain z.object strips undeclared keys on restore — declare media payload.
+          images: z
+            .array(
+              z.object({
+                src: z.string(),
+                data: z.string(),
+                extension: z.enum(['png', 'jpeg', 'gif', 'bmp']),
+                width: z.number(),
+                height: z.number(),
+                alt: z.string().optional(),
+              })
+            )
+            .optional(),
         })
       )
       .optional(),

@@ -110,6 +110,43 @@ describe('dynamicFileSandbox', () => {
     expect(blob.size).toBeGreaterThan(100);
   });
 
+  it('exposes resolved documentImages to scripts and embeds real media in DOCX', async () => {
+    const png = Uint8Array.from(
+      Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64'
+      )
+    );
+    const src = 'data:image/png;base64,TEST';
+    const images = new Map([
+      [src, { data: png, extension: 'png' as const, width: 1, height: 1, alt: 'Script image' }],
+    ]);
+    const script = `
+      const image = documentImages.get(${JSON.stringify(src)});
+      const doc = new docx.Document({
+        sections: [{
+          children: [
+            new docx.Paragraph({ text: 'Script with image' }),
+            new docx.Paragraph({
+              children: [new docx.ImageRun({
+                data: image.data,
+                type: image.extension === 'jpeg' ? 'jpg' : image.extension,
+                transformation: { width: 1, height: 1 },
+              })],
+            }),
+          ]
+        }]
+      });
+      return doc;
+    `;
+    const blob = await executeDynamicFileScript(script, 'docx', 'script-image.docx', images);
+    const zip = await JSZip.loadAsync(await blob.arrayBuffer());
+    const media = Object.keys(zip.files).filter((name) => name.startsWith('word/media/'));
+    expect(media.length).toBeGreaterThan(0);
+    const documentXml = await zip.file('word/document.xml')!.async('string');
+    expect(documentXml).toContain('<w:drawing');
+  });
+
   it('executes dynamic script returning a pptxgen presentation', async () => {
     const script = `
       const pptx = new pptxgen();
