@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { Card, Badge, Button, Empty, List, Checkbox, Tag, Space, useMessage, EmptyImageSimple, ListItem, Text } from '../ui';
+import { Card, Badge, Button, Empty, List, Checkbox, Tag, Space, Dropdown, useMessage, EmptyImageSimple, ListItem, Text } from '../ui';
+import { useTaskMenuItems } from '../../hooks/useTaskMenuItems';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { AttentionTaskItem } from '../../types/dashboard';
 import type { Task, TaskPriority, TaskStatus } from '../../types/models';
@@ -38,6 +39,10 @@ export const AttentionTodayList: React.FC<AttentionTodayListProps> = ({
   crMap,
 }) => {
   const message = useMessage();
+  const { getTaskMenuItems, reminderModal, contextHolder } = useTaskMenuItems({
+    db,
+    onOpenDrawer: (id) => onTaskClick(id),
+  });
   const changeRequests = useLiveQuery(
     async () => {
       if (!db) return [];
@@ -96,8 +101,26 @@ export const AttentionTodayList: React.FC<AttentionTodayListProps> = ({
           <List
             dataSource={items}
             renderItem={(item) => (
-              <ListItem
+              <Dropdown
                 key={item.task.id}
+                menu={{
+                  items: [
+                    {
+                      key: 'open',
+                      label: 'Mở chi tiết',
+                      onClick: (e) => { e.domEvent.stopPropagation(); onTaskClick(item.task.id); },
+                    },
+                    {
+                      key: 'toggle',
+                      label: item.task.status === 'Done' ? 'Đánh dấu chưa xong' : 'Đánh dấu đã xong',
+                      onClick: (e) => { e.domEvent.stopPropagation(); void handleToggleDone(item.task); },
+                    },
+                    ...getTaskMenuItems(item.task),
+                  ],
+                }}
+                trigger={['contextMenu']}
+              >
+              <ListItem
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -187,10 +210,13 @@ export const AttentionTodayList: React.FC<AttentionTodayListProps> = ({
                   />
                 </div>
               </ListItem>
+              </Dropdown>
             )}
           />
         )}
       </div>
+      {reminderModal}
+      {contextHolder}
     </Card>
   );
 };

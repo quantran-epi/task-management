@@ -206,6 +206,30 @@ describe('AttentionTodayList (DASH-01, DASH-06, D-09, D-10, D-11, D-12, D-14)', 
     expect(onViewAllTasks).toHaveBeenCalledTimes(1);
   });
 
+  it('right-click opens shared task menu with detail and status actions', async () => {
+    const onTaskClick = vi.fn();
+    render(
+      <AttentionTodayList
+        items={[{ task: createMockTask(), category: 'overdue', daysOverdue: 2, scheduledMinutes: 0 }]}
+        onTaskClick={onTaskClick}
+        onViewAllTasks={vi.fn()}
+      />
+    );
+
+    fireEvent.contextMenu(screen.getByText('Sample Task'), { clientX: 150, clientY: 200 });
+    expect(screen.getByText('Mở chi tiết')).toBeInTheDocument();
+    expect(screen.getByText('Đánh dấu đã xong')).toBeInTheDocument();
+    expect(screen.getByText('Sửa tác vụ')).toBeInTheDocument();
+    expect(screen.getByText('Xóa')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Mở chi tiết'));
+    expect(onTaskClick).toHaveBeenCalledWith('task-1');
+
+    fireEvent.contextMenu(screen.getByText('Sample Task'), { clientX: 150, clientY: 200 });
+    fireEvent.click(screen.getByText('Đánh dấu đã xong'));
+    await waitFor(() => expect(taskRepo.updateTaskStatus).toHaveBeenCalledWith('task-1', 'Done', undefined));
+  });
+
   it('renders CR code subtitle when task belongs to a change request', () => {
     const items: AttentionTaskItem[] = [
       {

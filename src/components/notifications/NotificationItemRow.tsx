@@ -1,5 +1,6 @@
 import React from 'react';
-import { Checkbox, Tag, Button, Tooltip, useMessage, Text } from '../ui';
+import { Checkbox, Tag, Button, Tooltip, Dropdown, useMessage, Text } from '../ui';
+import type { MenuProps } from 'antd';
 import { CalendarOutlined, FolderOutlined, FlagOutlined, EyeInvisibleOutlined, CheckOutlined } from '../ui/icon';
 import type { AlertNotificationItem } from '../../types/notifications';
 import type { TaskPlannerDatabase } from '../../db';
@@ -21,7 +22,7 @@ export const NotificationItemRow: React.FC<NotificationItemRowProps> = ({
   db,
 }) => {
   const message = useMessage();
-  const handleToggleDone = async (e: any) => {
+  const handleToggleDone = async (e: { stopPropagation: () => void }) => {
     e.stopPropagation();
     if (!item.task) return;
     const nextStatus: TaskStatus = item.task.status === 'Done' ? 'Open' : 'Done';
@@ -33,7 +34,7 @@ export const NotificationItemRow: React.FC<NotificationItemRowProps> = ({
     }
   };
 
-  const handleCompleteReminder = async (e: React.MouseEvent) => {
+  const handleCompleteReminder = async (e: { stopPropagation: () => void }) => {
     e.stopPropagation();
     try {
       await completeReminderAlert(item.id, db);
@@ -130,60 +131,90 @@ export const NotificationItemRow: React.FC<NotificationItemRowProps> = ({
     );
   };
 
+  const menuItems: NonNullable<MenuProps['items']> = [
+    {
+      key: 'open',
+      label: 'Mở chi tiết',
+      onClick: (e) => { e.domEvent.stopPropagation(); onItemClick(item); },
+    },
+    ...(item.task
+      ? [{
+          key: 'toggle',
+          label: item.task.status === 'Done' ? 'Đánh dấu chưa xong' : 'Đánh dấu đã xong',
+          onClick: (e: Parameters<NonNullable<MenuProps['onClick']>>[0]) => { e.domEvent.stopPropagation(); void handleToggleDone(e.domEvent); },
+        }]
+      : item.category === 'reminder'
+        ? [{
+            key: 'complete-reminder',
+            label: 'Đã xong nhắc nhở',
+            onClick: (e: Parameters<NonNullable<MenuProps['onClick']>>[0]) => { e.domEvent.stopPropagation(); void handleCompleteReminder(e.domEvent); },
+          }]
+        : []),
+    ...(item.canDismiss
+      ? [{
+          key: 'dismiss',
+          label: 'Bỏ qua',
+          onClick: (e: Parameters<NonNullable<MenuProps['onClick']>>[0]) => { e.domEvent.stopPropagation(); onDismiss(item); },
+        }]
+      : []),
+  ];
+
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '10px 12px',
-        borderBottom: '1px solid var(--border)',
-        gap: 'var(--gap-12)',
-        width: '100%',
-        boxSizing: 'border-box',
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--gap-10)', flex: 1, minWidth: 0 }}>
-        <div style={{ marginTop: 2, flexShrink: 0 }}>{renderLeading()}</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap-2)', flex: 1, minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap-6)', flexWrap: 'wrap' }}>
-            <Text
-              strong
-              ellipsis
-              style={{
-                cursor: 'pointer',
-                color: item.task?.status === 'Done' ? undefined : 'var(--fg)',
-              }}
-              delete={item.task?.status === 'Done'}
-              onClick={() => onItemClick(item)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
+    <Dropdown menu={{ items: menuItems }} trigger={['contextMenu']}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '10px 12px',
+          borderBottom: '1px solid var(--border)',
+          gap: 'var(--gap-12)',
+          width: '100%',
+          boxSizing: 'border-box',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--gap-10)', flex: 1, minWidth: 0 }}>
+          <div style={{ marginTop: 2, flexShrink: 0 }}>{renderLeading()}</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap-2)', flex: 1, minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap-6)', flexWrap: 'wrap' }}>
+              <Text
+                strong
+                ellipsis
+                style={{
+                  cursor: 'pointer',
+                  color: item.task?.status === 'Done' ? undefined : 'var(--fg)',
+                }}
+                delete={item.task?.status === 'Done'}
+                onClick={() => onItemClick(item)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
                   onItemClick(item);
                 }
-              }}
-              aria-label={`Chi tiết ${item.title}`}
-            >
-              {item.title}
-            </Text>
-            <Tag color={item.tagColor} style={{ margin: 0, fontSize: 'var(--font-size-xs)', lineHeight: '18px' }}>
-              {item.tagLabel}
-            </Tag>
+                }}
+                aria-label={`Chi tiết ${item.title}`}
+              >
+                {item.title}
+              </Text>
+              <Tag color={item.tagColor} style={{ margin: 0, fontSize: 'var(--font-size-xs)', lineHeight: '18px' }}>
+                {item.tagLabel}
+              </Tag>
+            </div>
+            {item.subtitle && (
+              <Text
+                type="secondary"
+                ellipsis
+                style={{ fontSize: 'var(--font-size-small)', lineHeight: 1.3 }}
+              >
+                {item.subtitle}
+              </Text>
+            )}
           </div>
-          {item.subtitle && (
-            <Text
-              type="secondary"
-              ellipsis
-              style={{ fontSize: 'var(--font-size-small)', lineHeight: 1.3 }}
-            >
-              {item.subtitle}
-            </Text>
-          )}
         </div>
+        <div style={{ flexShrink: 0 }}>{renderTrailing()}</div>
       </div>
-      <div style={{ flexShrink: 0 }}>{renderTrailing()}</div>
-    </div>
+    </Dropdown>
   );
 };
