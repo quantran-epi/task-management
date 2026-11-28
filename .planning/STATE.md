@@ -29,6 +29,7 @@ Phase: 52 (cr-milestones-t-ng-m-c-tri-n-khai-gi-a-cr-v-task-milestoneid) — COM
 Plan: 5 of 5 — complete
 Status: Verification passed (11/11 must-haves, `52-VERIFICATION.md`)
 Last activity: 2026-11-28 - Completed quick task 261129-101: refresh landing page AI-first Tauri workbench (82bb0c47). Chrome 375/768/1280 + dark verified.
+Last activity: 2026-11-29 - Completed quick task 261129-04t: AI chat artifact tên dài wrap trọn, inline Mermaid compact + modal, standalone bỏ gate quyền (272df2ce).
 Last activity: 2026-11-28 - Completed quick task 261129-0b2: AI tool catalog reload on MCP config change + Graphiti discovery invalidation (e572a375). UAT Chrome còn thiếu, cần verify lại.
 Last activity: 2026-11-28 - Completed quick task 261128-vyx: CR Explorer milestone hierarchy, detail view và redesign section mốc (c20d21d6).
 Last activity: 2026-11-28 - Completed quick task 261128-tb5: safe SVG fallback rasterizes to PNG media in AI chat DOCX/PPTX (5ca27247..17e5d996).
@@ -236,6 +237,7 @@ Progress: [██████████] 100%
 | 261128-vyx | CR Explorer phân cấp milestone và màn hình chi tiết milestone; redesign section "Mốc triển khai" | 2026-11-28 | c20d21d6 | 4 scoped tests pass, tsc sạch lúc commit, Chrome thật light/dark | [261128-vyx-cr-explorer-ph-n-c-p-milestone-v-m-n-h-n](./quick/261128-vyx-cr-explorer-ph-n-c-p-milestone-v-m-n-h-n/) |
 | 261128-web | Virtualize search results CommandPaletteModal qua VirtualizedList; keyboard/empty/prefix giữ nguyên | 2026-11-28 | d116b3de, 2b5cf9f2 | Verified (Chrome light/dark + 18 scoped tests; tsc exit 0) | [261128-web-virtualize-commandpalettemodal-search-re](./quick/261128-web-virtualize-commandpalettemodal-search-re/) |
 | 261129-0b2 | Đồng bộ AI tool catalog: reload khi đổi MCP server + invalidate Graphiti discovery | 2026-11-28 | e572a375 | Scoped 25 tests pass; tsc 1 lỗi pre-existing ngoài scope; UAT còn thiếu (Playwright profile kẹt >20p) | [261129-0b2-fix-2-gap-ng-b-ai-tool-catalog-truy-n-on](./quick/261129-0b2-fix-2-gap-ng-b-ai-tool-catalog-truy-n-on/) |
+| 261129-04t | AI chat: artifact tên dài wrap trọn, inline Mermaid compact + modal, standalone bỏ gate quyền | 2026-11-29 | 272df2ce | 53/54 scoped tests pass (1 pre-existing), tsc/eslint sạch, Chrome light/dark 13/13 | [261129-04t-fix-ai-chat-artifact-t-n-d-i-v-inline-di](./quick/261129-04t-fix-ai-chat-artifact-t-n-d-i-v-inline-di/) |
 
 ## Accumulated Context
 
