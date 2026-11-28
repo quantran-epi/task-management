@@ -5,7 +5,9 @@ import {
   extensionForMime,
   prepareDocumentImages,
   renderMermaidToPng,
+  renderSvgToPng,
   resolveDocumentImage,
+  sanitizeSvgForRaster,
   serializeDocumentImages,
 } from '../documentImageResolver';
 import { BackupChatMessageRecordSchema } from '../../validation/backupSchemas';
@@ -135,5 +137,134 @@ describe('documentImageResolver', () => {
       generatedFiles: [{ id: 'tool-1', filename: 'a.docx', format: 'docx', sizeBytes: 1, images }],
     });
     expect(parsed.generatedFiles?.[0]?.images).toEqual(images);
+  });
+
+  // 261128-tb5: strict SVG fallback — whitelist validator + canvas raster.
+  it('rasterizes a valid ```svg fence into a PNG image and rewrites markdown', async () => {
+    const svg = '<svg viewBox="0 0 120 60"><rect width="120" height="60" fill="#1677ff"/></svg>';
+    const rasterize = vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3, 4]));
+    const prepared = await prepareDocumentImages(
+      '# T\n```svg\n' + svg + '\n```',
+      undefined,
+      { rasterize }
+    );
+    expect(prepared.images.size).toBe(1);
+    const image = [...prepared.images.values()][0]!;
+    expect(image.extension).toBe('png');
+    expect(image.width).toBe(120);
+    expect(image.height).toBe(60);
+    expect(rasterize).toHaveBeenCalledWith(svg, 120, 60);
+    expect(prepared.markdown).not.toContain('```svg');
+    expect(prepared.markdown).toContain('![SVG](data:image/png;base64,');
+  });
+
+  it('renderSvgToPng sanitizes first, uses viewBox dimensions and honours raster failure/empty', async () => {
+    const svg = '<svg viewBox="0 0 100 50"><rect width="100" height="50"/></svg>';
+    const rasterize = vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3]));
+    const image = await renderSvgToPng(svg, { rasterize });
+    expect(image?.extension).toBe('png');
+    expect(image?.width).toBe(100);
+    expect(image?.height).toBe(50);
+    expect(rasterize).toHaveBeenCalledWith(svg, 100, 50);
+
+    rasterize.mockResolvedValueOnce(null);
+    expect(await renderSvgToPng(svg, { rasterize })).toBeNull();
+    rasterize.mockResolvedValueOnce(new Uint8Array());
+    expect(await renderSvgToPng(svg, { rasterize })).toBeNull();
+    rasterize.mockResolvedValueOnce(new Uint8Array(DOCUMENT_IMAGE_LIMITS.maxImageBytes + 1));
+    expect(await renderSvgToPng(svg, { rasterize })).toBeNull();
+  });
+
+  it('resolves data:image/svg+xml;base64 as a raster PNG without changing extensionForMime', async () => {
+    const svg = '<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>';
+    const src = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
+    const rasterize = vi.fn().mockResolvedValue(new Uint8Array([9, 8, 7]));
+    const image = await renderSvgToPng(svg, { rasterize });
+    expect(image?.extension).toBe('png');
+    expect(extensionForMime('image/svg+xml')).toBeNull();
+    // resolveDocumentImage uses the real rasterize (no canvas in jsdom) — assert the branch returns null, not a raw svg entry.
+    expect(await resolveDocumentImage(src, 'svg')).toBeNull();
+  });
+
+  it('sanitizeSvgForRaster rejects the full malicious vector table', () => {
+    const good = '<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>';
+    for (const src of [
+      '<svg><script>alert(1)</script></svg>',
+      '<svg><foreignObject><body/></foreignObject></svg>',
+      `<svg><a href="http://evil.example"><rect/></a></svg>`,
+      `<svg><image href="http://evil.example/x.png"/></svg>`,
+      '<svg><rect xlink:href="http://evil.example"/></svg>',
+      '<svg><rect onclick="alert(1)"/></svg>',
+      `<svg><rect style="background:url(http://evil.example/x)"/></svg>`,
+      '<svg><style>@import url(http://evil.example/x.css);</style></svg>',
+      '<svg><animate attributeName="x" values="1;2"/></svg>',
+      '<svg><animateTransform attributeName="transform"/></svg>',
+      '<svg><set attributeName="x" to="1"/></svg>',
+      '<svg><iframe src="http://evil.example"/></svg>',
+      '<svg><embed src="http://evil.example"/></svg>',
+      '<svg><object data="http://evil.example"/></svg>',
+      '<svg><link rel="stylesheet" href="http://evil.example"/></svg>',
+      '<svg><meta http-equiv="refresh" content="0"/></svg>',
+      '<svg><base href="http://evil.example"/></svg>',
+      `<svg><rect fill="data:text/html,<script>alert(1)</script>"/></svg>`,
+      `<svg><rect fill="javascript:alert(1)"/></svg>`,
+      '<svg><rect fill="url(#grad)"/></svg>',
+      '<svg viewBox="0 0 10 10"><!-- <script>alert(1)</script> --><rect/></svg>',
+      '<!DOCTYPE svg [<!ENTITY x "boom">]><svg><rect/></svg>',
+      '<html><body><svg/></body></html>',
+      '<svg><rect/></svg>' + 'x'.repeat(200_001),
+    ]) {
+      expect(sanitizeSvgForRaster(src), src.slice(0, 90)).toBeNull();
+    }
+    expect(sanitizeSvgForRaster(good)).toContain('<svg');
+  });
+
+  it('blocks hazardous fences, keeps markdown intact and never calls fetch; mixed doc keeps only the good SVG', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const rasterize = vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3]));
+    for (const bad of [
+      '<svg><script>alert(1)</script></svg>',
+      '<svg><foreignObject><body/></foreignObject></svg>',
+      '<svg><rect onload="alert(1)"/></svg>',
+      '<svg><a href="http://evil.example"><rect/></a></svg>',
+      '<svg><image xlink:href="http://evil.example"/></svg>',
+      '<svg><rect fill="data:text/html;base64,AAAA"/></svg>',
+      '<svg><rect stroke="javascript:alert(1)"/></svg>',
+      '<svg><style>@import url(http://evil.example/x.css);</style></svg>',
+      '<svg><rect style="background:url(http://evil.example/x)"/></svg>',
+      '<svg><animate attributeName="x" values="1;2"/></svg>',
+      '<svg><iframe src="http://evil.example"/></svg>',
+      '<!DOCTYPE svg [<!ENTITY x "boom">]><svg><rect/></svg>',
+    ]) {
+      const markdown = '# T\n```svg\n' + bad + '\n```';
+      const prepared = await prepareDocumentImages(markdown, undefined, { rasterize });
+      expect(prepared.images.size, bad.slice(0, 80)).toBe(0);
+      expect(prepared.markdown, bad.slice(0, 80)).toBe(markdown);
+    }
+    expect(rasterize).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const good = '<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>';
+    const mixed = '# T\n```svg\n' + good + '\n```\n```svg\n<svg><script>alert(1)</script></svg>\n```';
+    const prepared = await prepareDocumentImages(mixed, undefined, { rasterize });
+    expect(prepared.images.size).toBe(1);
+    expect(rasterize).toHaveBeenCalledTimes(1);
+    expect(prepared.markdown).toContain('![SVG](data:image/png;base64,');
+    expect(prepared.markdown).toContain('<svg><script>alert(1)</script></svg>');
+    fetchSpy.mockRestore();
+  });
+
+  it('keeps mermaid byte-identical and does not pass its style-bearing SVG through the strict sanitizer', async () => {
+    const styled =
+      '<svg viewBox="0 0 800 600"><style>.node{fill:#fff}</style><rect width="800" height="600"/></svg>';
+    const rasterize = vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3]));
+    const prepared = await prepareDocumentImages(
+      '```mermaid\ngraph TD;A-->B\n```',
+      undefined,
+      { render: vi.fn().mockResolvedValue({ svg: styled }), rasterize }
+    );
+    expect(prepared.images.size).toBe(1);
+    expect(rasterize).toHaveBeenCalledWith(styled, 800, 600);
+    expect(prepared.markdown).toContain('![Sơ đồ](data:image/png;base64,');
   });
 });
