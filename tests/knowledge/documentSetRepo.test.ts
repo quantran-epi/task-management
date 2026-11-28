@@ -30,6 +30,33 @@ describe('DocumentSet Repository (D-01, D-02, D-27, D-28, T-16-04)', () => {
     await Dexie.delete(dbName);
   });
 
+  it('invalidates publish-status cache when published metadata changes without a note write', async () => {
+    const docId = generateId();
+    await db.notes.add({
+      id: docId,
+      type: 'document',
+      title: 'Cache probe',
+      body: '# Cache probe',
+      isPinned: false,
+      createdAt: '2026-11-28T00:00:00.000Z',
+      updatedAt: '2026-11-28T00:00:00.000Z',
+    });
+
+    expect((await getDocumentPublishStatuses([docId], db))[docId]?.aggregateState).toBe('Never published');
+
+    const set = await createDocumentSet({ name: 'Publish cache set', documentIds: [docId] }, db);
+    await db.publishedDocuments.add({
+      setId: set.id,
+      documentId: docId,
+      lastKnownRemoteAt: '2026-11-28T01:00:00.000Z',
+      publishedContentHash: await computeSha256(normalizeMarkdownForHash('# Cache probe')),
+      lastPrimaryState: 'In sync',
+    });
+
+    const refreshed = await getDocumentPublishStatuses([docId], db);
+    expect(refreshed[docId]?.aggregateState).toBe('In sync');
+  });
+
   it('creates empty set and manual set preserving explicit ordered UUID membership', async () => {
     // 1. Empty set
     const emptySet = await createDocumentSet(

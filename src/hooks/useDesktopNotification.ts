@@ -62,7 +62,7 @@ export function useDesktopNotification({
       return;
     }
 
-    if (notifications.desktopNotificationEnabled === false || notifications.isLoading) {
+    if (notifications.desktopNotificationEnabled !== true || notifications.isLoading) {
       return;
     }
 

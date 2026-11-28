@@ -1,3 +1,4 @@
+import Dexie from 'dexie';
 import { db as defaultDb, type TaskPlannerDatabase } from '../index';
 import type {
   DocumentSet,
@@ -286,23 +287,43 @@ export async function getDocumentSet(
  * Derives aggregate publish state following D-27 priority and lists containing sets (D-27, D-28).
  * Priority: Failed > Warning > Publishing > Local changes > In sync > Never published.
  */
-const publishStatusCache = new WeakMap<TaskPlannerDatabase, string>();
+interface PublishStatusCache {
+  revision: number;
+  computedAtRevision: number;
+  key: string;
+  value: Record<string, DocumentPublishStatus>;
+}
+
+const publishStatusCache = new WeakMap<TaskPlannerDatabase, PublishStatusCache>();
+const PUBLISH_STATUS_TABLES = ['notes', 'documentSets', 'publishedDocuments', 'publishAttempts'];
+
+function isPublishMutation(parts: Record<string, unknown>): boolean {
+  return PUBLISH_STATUS_TABLES.some((table) =>
+    Object.keys(parts).some((part) => part.includes(`/${table}/`))
+  );
+}
 
 export async function getDocumentPublishStatuses(
   documentIds: string[],
-  db: TaskPlannerDatabase = defaultDb,
-  /** Fast-changing repo signal; bump whenever a publish-status source table changes. */
-  revision = 0
+  db: TaskPlannerDatabase = defaultDb
 ): Promise<Record<string, DocumentPublishStatus>> {
   if (documentIds.length === 0) return {};
 
-  // ponytail: no per-table change event in Dexie 4. Callers pass the cache key
-  // describing the source state; identical keys reuse the last computed result.
-  const key = JSON.stringify([...documentIds].sort());
-  const cached = revision > 0 ? publishStatusCache.get(db) : undefined;
-  if (cached && cached.startsWith(`${revision}:${key}:`)) {
-    return JSON.parse(cached.slice(cached.indexOf(':', cached.indexOf(':') + 1) + 1)) as Record<string, DocumentPublishStatus>;
+  let cache = publishStatusCache.get(db);
+  if (!cache) {
+    cache = { revision: 1, computedAtRevision: -1, key: '', value: {} };
+    publishStatusCache.set(db, cache);
+    // Dexie fires storagemutated on every IDB write. Increment the revision so
+    // publish flows that never touch notes.updatedAt still invalidate the cache.
+    const listener = (parts: Record<string, unknown>) => {
+      if (!isPublishMutation(parts)) return;
+      const current = publishStatusCache.get(db);
+      if (current) current.revision += 1;
+    };
+    Dexie.on.storagemutated.subscribe(listener);
   }
+  const key = JSON.stringify([...documentIds].sort());
+  if (cache.key === key && cache.computedAtRevision === cache.revision) return cache.value;
 
   const result: Record<string, DocumentPublishStatus> = {};
 
@@ -385,7 +406,10 @@ export async function getDocumentPublishStatuses(
     })
   );
 
-  publishStatusCache.set(db, `${revision}:${key}:${JSON.stringify(result)}`);
+  const current = publishStatusCache.get(db)!;
+  current.key = key;
+  current.value = result;
+  current.computedAtRevision = current.revision;
   return result;
 }
 
