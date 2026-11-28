@@ -110,7 +110,7 @@ export function getPaletteTokens(mode: ThemeMode, palette: PaletteId = 'classic'
       '--link': rotate(base.css['--link']),
       '--link-hover': rotate(base.css['--link-hover']),
     },
-  };
+  } as PaletteTokens;
 }
 
 /** Shared metrics: identical in both modes — only colors change. */

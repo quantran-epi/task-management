@@ -8,19 +8,20 @@ export interface AntdThemeAdapterProps {
 }
 
 export function AntdThemeAdapter({ children }: AntdThemeAdapterProps) {
-  const { mode } = useThemeMode();
+  const { mode, palette } = useThemeMode();
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (wrapperRef.current) applyCssVariables(mode, wrapperRef.current);
-  }, [mode]);
+    if (wrapperRef.current) applyCssVariables(mode, wrapperRef.current, palette);
+  }, [mode, palette]);
 
   return (
-    <ThemeConfigProvider theme={getAntdTheme(mode)}>
+    <ThemeConfigProvider theme={getAntdTheme(mode, palette)}>
       <div
         ref={wrapperRef}
         className="taskmate-workbench-theme"
         data-theme={mode}
+        data-palette={palette}
         style={{
           height: '100%',
           width: '100%',

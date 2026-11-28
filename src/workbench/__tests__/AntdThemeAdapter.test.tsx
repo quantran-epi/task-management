@@ -1,21 +1,25 @@
+// Break the pre-existing tokens.ts -> antdTheme.ts -> tokens.contract.ts -> tokens.ts
+// init cycle when this file runs on its own (same guard as tokens.test.ts).
+import '../../components/ui/tokens.contract';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { Button, ThemeAppHolder, useAntdToken } from '../../components/ui';
 import { AntdThemeAdapter } from '../AntdThemeAdapter';
+import { useThemeMode } from '../../hooks/useThemeMode';
 import { getAntdTheme, lightTokens } from '../../styles/tokens';
-import { THEME_MODE_EVENT } from '../themeBroadcast';
+import { THEME_MODE_EVENT, THEME_PALETTE_EVENT, THEME_PALETTE_STORAGE_KEY } from '../themeBroadcast';
 import '../../styles/workbench-tokens.css';
 
 const tauri = vi.hoisted(() => {
-  let handler: ((event: { payload: unknown }) => void) | null = null;
+  const handlers = new Map<string, (event: { payload: unknown }) => void>();
   const emitTo = vi.fn(async () => {});
-  const listen = vi.fn(async (_event: string, next: (event: { payload: unknown }) => void) => {
-    handler = next;
-    return () => { if (handler === next) handler = null; };
+  const listen = vi.fn(async (eventName: string, next: (event: { payload: unknown }) => void) => {
+    handlers.set(eventName, next);
+    return () => { if (handlers.get(eventName) === next) handlers.delete(eventName); };
   });
-  return { emitTo, listen, handler: () => handler };
+  return { emitTo, listen, handler: (eventName: string) => handlers.get(eventName) };
 });
 
 vi.mock('@tauri-apps/api/event', () => ({ emitTo: tauri.emitTo, listen: tauri.listen }));
@@ -142,7 +146,7 @@ describe('AntdThemeAdapter', () => {
       expect(wrapper.style.getPropertyValue('--accent')).toBe('#2f62d8');
 
       await waitFor(() => expect(tauri.listen).toHaveBeenCalledWith(THEME_MODE_EVENT, expect.any(Function)));
-      act(() => { tauri.handler()!({ payload: { mode: 'dark' } }); });
+      act(() => { tauri.handler(THEME_MODE_EVENT)!({ payload: { mode: 'dark' } }); });
 
       expect(wrapper.getAttribute('data-theme')).toBe('dark');
       expect(wrapper.style.getPropertyValue('--accent')).toBe('#6a9bff');
@@ -151,6 +155,81 @@ describe('AntdThemeAdapter', () => {
       unmount();
     } finally {
       Reflect.deleteProperty(window, '__TAURI_INTERNALS__');
+    }
+  });
+
+  function PaletteSwitcher() {
+    const { setPalette } = useThemeMode();
+    return <button type="button" onClick={() => setPalette('ocean')}>Đổi Biển</button>;
+  }
+
+  it('applies a palette change immediately to wrapper, root and AntD token', () => {
+    window.localStorage.removeItem(THEME_PALETTE_STORAGE_KEY);
+    const { container, unmount } = render(
+      <AntdThemeAdapter><TokenConsumer /><PaletteSwitcher /></AntdThemeAdapter>
+    );
+    const wrapper = container.querySelector('.taskmate-workbench-theme') as HTMLElement;
+    const root = document.documentElement;
+    expect(wrapper.getAttribute('data-palette')).toBe('classic');
+    expect(wrapper.getAttribute('data-theme')).toBe('light');
+    const classicAccent = wrapper.style.getPropertyValue('--accent');
+
+    act(() => { screen.getByText('Đổi Biển').click(); });
+
+    const oceanAccent = getAntdTheme('light', 'ocean').token?.colorPrimary;
+    expect(wrapper.getAttribute('data-palette')).toBe('ocean');
+    expect(wrapper.getAttribute('data-theme')).toBe('light');
+    expect(wrapper.style.getPropertyValue('--accent')).toBe(oceanAccent);
+    expect(root.style.getPropertyValue('--accent')).toBe(oceanAccent);
+    expect(wrapper.style.getPropertyValue('--accent')).not.toBe(classicAccent);
+    expect(screen.getByTestId('color-primary').textContent).toBe(oceanAccent);
+    expect(window.localStorage.getItem(THEME_PALETTE_STORAGE_KEY)).toBe('ocean');
+    unmount();
+  });
+
+  it('follows a received Tauri palette without re-broadcasting', async () => {
+    Object.defineProperty(window, '__TAURI_INTERNALS__', {
+      value: { invoke: async () => undefined, transformCallback: () => 0 },
+      configurable: true,
+    });
+    window.localStorage.removeItem(THEME_PALETTE_STORAGE_KEY);
+    tauri.emitTo.mockClear();
+    tauri.listen.mockClear();
+    try {
+      const { container, unmount } = render(
+        <AntdThemeAdapter><TokenConsumer /></AntdThemeAdapter>
+      );
+      const wrapper = container.querySelector('.taskmate-workbench-theme') as HTMLElement;
+      await waitFor(() => expect(tauri.listen).toHaveBeenCalledWith(THEME_PALETTE_EVENT, expect.any(Function)));
+      act(() => { tauri.handler(THEME_PALETTE_EVENT)!({ payload: { palette: 'violet' } }); });
+
+      const violetAccent = getAntdTheme('light', 'violet').token?.colorPrimary;
+      expect(wrapper.getAttribute('data-palette')).toBe('violet');
+      expect(container.querySelector('[data-theme="light"]')).not.toBeNull();
+      expect(wrapper.style.getPropertyValue('--accent')).toBe(violetAccent);
+      expect(document.documentElement.style.getPropertyValue('--accent')).toBe(violetAccent);
+      expect(screen.getByTestId('color-primary').textContent).toBe(violetAccent);
+      expect(tauri.emitTo).not.toHaveBeenCalled();
+      expect(window.localStorage.getItem(THEME_PALETTE_STORAGE_KEY)).toBeNull();
+      unmount();
+    } finally {
+      Reflect.deleteProperty(window, '__TAURI_INTERNALS__');
+    }
+  });
+
+  it('falls back to classic for a tampered stored palette', () => {
+    window.localStorage.setItem(THEME_PALETTE_STORAGE_KEY, 'neon<script>');
+    try {
+      const { container, unmount } = render(
+        <AntdThemeAdapter><TokenConsumer /></AntdThemeAdapter>
+      );
+      const wrapper = container.querySelector('.taskmate-workbench-theme') as HTMLElement;
+      expect(wrapper.getAttribute('data-palette')).toBe('classic');
+      expect(wrapper.style.getPropertyValue('--accent')).toBe('#2f62d8');
+      expect(document.documentElement.outerHTML).not.toContain('neon<script>');
+      unmount();
+    } finally {
+      window.localStorage.removeItem(THEME_PALETTE_STORAGE_KEY);
     }
   });
 });

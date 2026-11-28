@@ -1,6 +1,9 @@
 import { useState, type CSSProperties } from 'react';
-import { Button, Tooltip, Modal, Typography, Tag, Badge, useMessage, IconButton } from '../components/ui';
-import { SearchOutlined, SettingOutlined, DesktopOutlined, CodeOutlined, SunOutlined, MoonOutlined } from '../components/ui/icon';
+import { Button, Dropdown, Tooltip, Modal, Typography, Tag, Badge, useMessage, IconButton } from '../components/ui';
+import {
+  SearchOutlined, SettingOutlined, DesktopOutlined, CodeOutlined, SunOutlined, MoonOutlined, ExperimentOutlined,
+} from '../components/ui/icon';
+import { PALETTE_IDS, PALETTE_META, type PaletteId } from '../styles/tokens';
 import { TaskMateLogo } from '../components/TaskMateLogo';
 import {
   JetBrainsDashboardIcon,
@@ -33,7 +36,7 @@ export function TitleBar({
   const message = useMessage();
   const [tauriModalOpen, setTauriModalOpen] = useState(false);
   const isTauri = isTauriApp();
-  const { mode, toggle } = useThemeMode();
+  const { mode, toggle, palette, setPalette } = useThemeMode();
 
   const { pendingCount } = useTelegramPendingUsers();
 
@@ -326,6 +329,40 @@ export function TitleBar({
                 justifyContent: 'center',
               }}
             />
+          </Tooltip>
+
+          {/* Palette switch — hue-rotated variants of the locked accent, live across windows. */}
+          <Tooltip title={`Bảng màu: ${PALETTE_META[palette].label}`}>
+            <Dropdown
+              trigger={['click']}
+              placement="bottomRight"
+              menu={{
+                items: PALETTE_IDS.map((id) => ({
+                  key: id,
+                  label: PALETTE_META[id].label,
+                  onClick: () => setPalette(id as PaletteId),
+                })),
+                selectedKeys: [palette],
+              }}
+            >
+              <IconButton
+                type="text"
+                size="small"
+                icon={<ExperimentOutlined />}
+                aria-label="Đổi bảng màu giao diện"
+                data-testid="palette-switch"
+                style={{
+                  width: 28,
+                  height: 28,
+                  minWidth: 28,
+                  padding: 0,
+                  borderRadius: 4,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              />
+            </Dropdown>
           </Tooltip>
 
           {/* Tauri Desktop Runtime Check Trigger Button */}

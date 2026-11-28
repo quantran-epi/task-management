@@ -7,17 +7,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const tauri = vi.hoisted(() => {
 
-  let handler: ((event: { payload: unknown }) => void) | null = null;
+  const handlers = new Map<string, (event: { payload: unknown }) => void>();
   const emitTo = vi.fn(async () => {});
-  const listen = vi.fn(async (_event: string, next: (event: { payload: unknown }) => void) => {
-    handler = next;
-    return () => { if (handler === next) handler = null; };
+  const listen = vi.fn(async (eventName: string, next: (event: { payload: unknown }) => void) => {
+    handlers.set(eventName, next);
+    return () => { if (handlers.get(eventName) === next) handlers.delete(eventName); };
   });
   return {
     emitTo,
     listen,
-    handler: () => handler,
-    reset: () => { handler = null; emitTo.mockClear(); listen.mockClear(); },
+    handler: (eventName: string) => handlers.get(eventName),
+    reset: () => { handlers.clear(); emitTo.mockClear(); listen.mockClear(); },
   };
 });
 
@@ -33,7 +33,6 @@ import {
   THEME_LOCAL_EVENT,
   THEME_MODE_EVENT,
   THEME_PALETTE_EVENT,
-  THEME_PALETTE_LOCAL_EVENT,
   THEME_PALETTE_STORAGE_KEY,
   THEME_STORAGE_KEY,
 } from '../../workbench/themeBroadcast';
@@ -101,7 +100,7 @@ describe('theme broadcast + useThemeMode', () => {
 
     return waitFor(() => expect(tauri.listen).toHaveBeenCalledWith(THEME_MODE_EVENT, expect.any(Function)))
       .then(() => {
-        const handler = tauri.handler()!;
+        const handler = tauri.handler(THEME_MODE_EVENT)!;
         act(() => { handler({ payload: { mode: 'dark' } }); });
         expect(onMode).toHaveBeenCalledExactlyOnceWith('dark');
 
@@ -145,9 +144,10 @@ describe('theme broadcast + useThemeMode', () => {
   it('uses one Tauri listener for every mounted consumer (renderer lag regression)', async () => {
     setTauri(true);
     const consumers = Array.from({ length: 20 }, () => renderHook(() => useThemeMode()));
-    await waitFor(() => expect(tauri.listen).toHaveBeenCalledTimes(1));
+    // One shared IPC listener per channel, never one per mounted consumer.
+    await waitFor(() => expect(tauri.listen).toHaveBeenCalledTimes(2));
 
-    const handler = tauri.handler()!;
+    const handler = tauri.handler(THEME_MODE_EVENT)!;
     act(() => { handler({ payload: { mode: 'dark' } }); });
     for (const { result } of consumers) expect(result.current.mode).toBe('dark');
   });
@@ -157,8 +157,8 @@ describe('theme broadcast + useThemeMode', () => {
     const { result, unmount } = renderHook(() => useThemeMode());
     expect(result.current.mode).toBe('light');
 
-    await waitFor(() => expect(tauri.handler()).not.toBeNull());
-    const handler = tauri.handler()!;
+    await waitFor(() => expect(tauri.handler(THEME_MODE_EVENT)).not.toBeNull());
+    const handler = tauri.handler(THEME_MODE_EVENT)!;
     act(() => { handler({ payload: { mode: 'dark' } }); });
 
     expect(result.current.mode).toBe('dark');
@@ -252,7 +252,7 @@ describe('theme palette broadcast', () => {
     const unsubscribe = subscribeToThemePalette(onPalette);
     await waitFor(() => expect(tauri.listen).toHaveBeenCalledWith(THEME_PALETTE_EVENT, expect.any(Function)));
 
-    const handler = tauri.handler()!;
+    const handler = tauri.handler(THEME_PALETTE_EVENT)!;
     act(() => { handler({ payload: { palette: 'violet' } }); });
     handler({ payload: { palette: 'neon<script>' } });
     handler({ payload: { palette: 'ocean', extra: 1 } });

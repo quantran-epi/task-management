@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ThemeMode } from '../styles/tokens';
+import { isValidPaletteId, type PaletteId, type ThemeMode } from '../styles/tokens';
 import {
   broadcastThemeMode,
+  broadcastThemePalette,
   isValidThemeMode,
   subscribeToThemeBroadcast,
+  subscribeToThemePalette,
+  THEME_PALETTE_STORAGE_KEY,
   THEME_STORAGE_KEY,
 } from '../workbench/themeBroadcast';
 
@@ -11,6 +14,8 @@ export interface ThemeModeState {
   mode: ThemeMode;
   setMode: (mode: ThemeMode) => void;
   toggle: () => void;
+  palette: PaletteId;
+  setPalette: (palette: PaletteId) => void;
 }
 
 function readStoredMode(): ThemeMode | null {
@@ -19,6 +24,15 @@ function readStoredMode(): ThemeMode | null {
     return isValidThemeMode(raw) ? raw : null;
   } catch {
     return null;
+  }
+}
+
+function readStoredPalette(): PaletteId {
+  try {
+    const raw = window.localStorage.getItem(THEME_PALETTE_STORAGE_KEY);
+    return isValidPaletteId(raw) ? raw : 'classic';
+  } catch {
+    return 'classic';
   }
 }
 
@@ -68,17 +82,41 @@ function releaseSharedSubscription(): void {
   mediaListener = undefined;
 }
 
+/** One palette listener for every consumer; no OS matchMedia — palette is user-only. */
+type PaletteListener = (palette: PaletteId) => void;
+const paletteListeners = new Set<PaletteListener>();
+let sharedPaletteSubscription: (() => void) | undefined;
+
+function ensurePaletteSubscription(): void {
+  if (typeof window === 'undefined' || sharedPaletteSubscription) return;
+  sharedPaletteSubscription = subscribeToThemePalette((palette) => {
+    for (const listener of paletteListeners) listener(palette);
+  });
+}
+
+function releasePaletteSubscription(): void {
+  if (paletteListeners.size > 0 || typeof window === 'undefined') return;
+  sharedPaletteSubscription?.();
+  sharedPaletteSubscription = undefined;
+}
+
 /** Per-consumer state; only the transport is shared. */
 export function useThemeMode(): ThemeModeState {
   const [mode, setModeState] = useState<ThemeMode>(initialMode);
+  const [palette, setPaletteState] = useState<PaletteId>(readStoredPalette);
 
   useEffect(() => {
     ensureSharedSubscription();
+    ensurePaletteSubscription();
     const listener: ModeListener = (next) => setModeState(next);
+    const paletteListener: PaletteListener = (next) => setPaletteState(next);
     modeListeners.add(listener);
+    paletteListeners.add(paletteListener);
     return () => {
       modeListeners.delete(listener);
+      paletteListeners.delete(paletteListener);
       releaseSharedSubscription();
+      releasePaletteSubscription();
     };
   }, []);
 
@@ -92,5 +130,11 @@ export function useThemeMode(): ThemeModeState {
     setMode(mode === 'dark' ? 'light' : 'dark');
   }, [mode, setMode]);
 
-  return { mode, setMode, toggle };
+  const setPalette = useCallback((next: PaletteId) => {
+    if (!isValidPaletteId(next)) return;
+    setPaletteState(next);
+    broadcastThemePalette(next);
+  }, []);
+
+  return { mode, setMode, toggle, palette, setPalette };
 }
