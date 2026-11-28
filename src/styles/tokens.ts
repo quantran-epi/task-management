@@ -68,11 +68,10 @@ function relativeLuminance(hex: string): number {
   return 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!;
 }
 
-function rotateHue(lockedHex: string, offset: number, matchLuminance: boolean): string {
+function rotateHue(lockedHex: string, offset: number): string {
   if (offset === 0) return lockedHex;
   const { h, s, l } = hexToHsl(lockedHex);
   const hue = (h + offset + 360) % 360;
-  if (!matchLuminance) return hslToHex(hue, s, l);
   const target = relativeLuminance(lockedHex);
   let low = 0;
   let high = 1;
@@ -94,7 +93,7 @@ export function getPaletteTokens(mode: ThemeMode, palette: PaletteId = 'classic'
   const base: PaletteTokens = mode === 'dark' ? darkTokens : lightTokens;
   if (!isValidPaletteId(palette) || palette === 'classic') return base;
   const offset = PALETTE_META[palette].hueOffset;
-  const rotate = (hex: string) => rotateHue(hex, offset, true);
+  const rotate = (hex: string) => rotateHue(hex, offset);
   return {
     ...base,
     antd: {
@@ -106,7 +105,8 @@ export function getPaletteTokens(mode: ThemeMode, palette: PaletteId = 'classic'
       ...base.css,
       '--accent': rotate(base.css['--accent']),
       '--accent-hover': rotate(base.css['--accent-hover']),
-      '--accent-soft': rotateHue(base.css['--accent-soft'], offset, false),
+      // Small 9–11px accent text sits on this surface: matching luminance keeps the AA pair.
+      '--accent-soft': rotate(base.css['--accent-soft']),
       '--link': rotate(base.css['--link']),
       '--link-hover': rotate(base.css['--link-hover']),
     },

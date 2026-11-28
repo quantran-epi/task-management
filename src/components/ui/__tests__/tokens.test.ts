@@ -79,6 +79,9 @@ describe('tokens — single source parity', () => {
     for (const hex of ['#2f62d8', '#6a9bff', '#338555', '#4ade80', '#d1484f', '#ff8289']) {
       expect(code.includes(hex)).toBe(false);
     }
+    // Outer gradient is derived from live accent/bg vars — no fixed palette duplication.
+    expect(code).toMatch(/--app-gradient:[^;]*var\(--accent\)/);
+    expect(code).toMatch(/--app-gradient:[^;]*var\(--bg-frame\)/);
   });
 
   it.each<ThemeMode>(['light', 'dark'])('applyCssVariables writes exact %s token values', (mode) => {
@@ -196,7 +199,8 @@ describe('tokens — derived palettes', () => {
       expect(contrastRatio(t.css['--accent-fg'], t.css['--accent'])).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(t.css['--fg'], bg)).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(t.css['--link'], bg)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(t.css['--accent'], t.css['--accent-soft'])).toBeGreaterThanOrEqual(3);
+      // Accent text on --accent-soft is 9–11px in the workbench: AA needs 4.5, not 3.
+      expect(contrastRatio(t.css['--accent'], t.css['--accent-soft'])).toBeGreaterThanOrEqual(4.5);
     }
   });
 

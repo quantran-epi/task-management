@@ -141,10 +141,17 @@ completed: 2026-11-28
 ### Chrome UAT chi tiết
 
 - Mọi palette: `data-palette` đúng, `data-theme` theo mode, `--accent` wrapper = root = computed portal, `colorScheme` đúng, `taskmate_palette` lưu enum hợp lệ.
-- WCAG AA thấp nhất đo được: `accentFg/accent` 5.41, `fg/bg` 14.15, `link/bg` 5.41, `accent/soft` 3.16 — tất cả ≥ ngưỡng.
+- WCAG AA (ngưỡng 4.5:1, kể cả accent text 9–11px trên `--accent-soft`) — gate test xanh cho 4 palette × 2 mode.
+- Review fix: `--accent-soft` đổi sang quay hue có khớp luminance; cặp thấp nhất trước fix là 3.16 (dark forest) nay đạt ≥ 4.5. Classic giữ nguyên byte-for-byte.
 - Reload giữ `violet`; `taskmate_palette='neon<script>'` → `classic`, không có chuỗi tampered trong DOM.
 - Modal portal lấy `--accent = #ce77ff` trùng wrapper. Không còn tiến trình Chrome sau UAT.
 - Ảnh: `uat-{classic,ocean,forest,violet}-{light,dark}.png` và `uat-modal-violet-light.png`.
+
+### Review fix + outer gradient
+
+- `--accent-soft` giờ quay hue **có khớp luminance** (bỏ chế độ giữ S/L cũ). Gate test nâng từ 3:1 lên 4.5:1 cho accent text 9–11px. Thấp nhất đo lại: 4.563 (light ocean), 4.741 (dark ocean) — classic byte-identical.
+- Outer layout có `--app-gradient` suy từ `var(--accent)` + `var(--bg-frame)` (8% accent, radial góc trên trái), áp qua `.taskmate-workbench-theme`; đổi realtime cùng palette/mode, không inline style, island surface giữ opaque nên readability không đổi.
+- Chrome verify 8 tổ hợp palette × mode: `--accent`, `--accent-soft`, gradient computed trên wrapper đều đổi đúng; screenshots `uat-gradient-{ocean-light,violet-dark}.png`; browser đã đóng.
 
 ## User Setup Required
 
