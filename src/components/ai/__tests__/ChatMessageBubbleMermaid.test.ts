@@ -119,6 +119,43 @@ describe('MermaidViewer component', () => {
     expect(screen.getByText('100%')).toBeDefined();
   });
 
+  it('renders compact inline diagram at half size with unchanged viewBox', async () => {
+    const { container } = render(React.createElement(MermaidViewer, { code: 'graph TD; A-->B;', compact: true }));
+    await waitFor(() => {
+      expect(container.querySelector('.test-svg')).not.toBeNull();
+    });
+    const svg = container.querySelector('.test-svg')!;
+    expect(svg.getAttribute('width')).toBe('200');
+    expect(svg.getAttribute('height')).toBe('100');
+    expect(svg.getAttribute('viewBox')).toBe('0 0 400 200');
+  });
+
+  it('renders non-compact diagram at natural size', async () => {
+    const { container } = render(React.createElement(MermaidViewer, { code: 'graph TD; A-->B;' }));
+    await waitFor(() => {
+      expect(container.querySelector('.test-svg')).not.toBeNull();
+    });
+    const svg = container.querySelector('.test-svg')!;
+    expect(svg.getAttribute('width')).toBe('400');
+    expect(svg.getAttribute('viewBox')).toBe('0 0 400 200');
+  });
+
+  it('opens the full-size detail modal from a compact inline diagram', async () => {
+    const { container } = render(React.createElement(MermaidViewer, { code: 'graph TD; A-->B;', compact: true }));
+    await waitFor(() => {
+      expect(container.querySelector('.test-svg')).not.toBeNull();
+    });
+    const detailButton = screen.getByRole('button', { name: /fullscreen/i });
+    expect(detailButton).toHaveTextContent('Xem chi tiết');
+    fireEvent.click(detailButton);
+    expect(screen.getByText('Sơ đồ chi tiết')).toBeDefined();
+    expect(screen.getByText('100%')).toBeDefined();
+    await waitFor(() => {
+      expect(document.querySelector('.mermaid-modal-canvas .test-svg')).not.toBeNull();
+    });
+    expect(document.querySelector('.mermaid-modal-canvas .test-svg')?.getAttribute('width')).toBe('400');
+  });
+
   it('handles keyboard shortcuts (+, -, 0, f, esc) when modal is open', async () => {
     const { container } = render(React.createElement(MermaidViewer, { code: 'flowchart LR; Start-->End;' }));
     await waitFor(() => {

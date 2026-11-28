@@ -8,9 +8,14 @@ import { AIChatProvider, useAIChat } from '../../src/context/AIChatContext';
 import { AIPopoutView } from '../../src/views/AIPopoutView';
 import { AI_DRAFT_EVENT, AI_SCOPE_EVENT } from '../../src/utils/aiPopout';
 import { TaskPlannerDatabase } from '../../src/db';
-import { DEVICE_POLICY_SETTINGS_KEY, buildPolicyPayload } from '../../src/services/telegram/telegramDevicePolicy';
-import { saveAccessState } from '../../src/services/telegram/standaloneAccessService';
+import { buildPolicyPayload, DEVICE_POLICY_SETTINGS_KEY, parsePolicyPayload } from '../../src/services/telegram/telegramDevicePolicy';
+import { clearGroundedTurnTestHooks, setGroundedTurnTestHooks } from '../../src/services/ai/groundedTurnDeps';
+import { aiDebugService } from '../../src/services/ai/aiDebugService';
+import * as nineRouterTokenService from '../../src/services/ai/nineRouterTokenService';
+import * as orchestrator from '../../src/services/ai/aiOrchestratorLoop';
 import type { TelegramWhitelistUser } from '../../src/services/telegram/telegramTypes';
+
+const runGroundedTurn = vi.fn(async (input: { query: string }) => ({ kind: 'operational' as const, routedQuery: input.query }));
 
 const { invokeMock, messages } = vi.hoisted(() => ({ invokeMock: vi.fn(), messages: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() } }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: invokeMock }));
@@ -47,9 +52,22 @@ const ScopeProbe = () => {
 describe('standalone chat shell', () => {
   let messageSpy: ReturnType<typeof vi.spyOn>;
   let storageGetSpy: ReturnType<typeof vi.spyOn>;
+  let loopSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    clearGroundedTurnTestHooks();
+    vi.spyOn(aiDebugService, 'startTurn').mockImplementation(() => `turn_${Date.now()}`);
+    setGroundedTurnTestHooks({ runGroundedTurn });
+    vi.spyOn(nineRouterTokenService, 'getNineRouterApiKey').mockResolvedValue('test-key');
+    vi.spyOn(nineRouterTokenService, 'getNineRouterConfig').mockResolvedValue({
+      endpoint: 'http://localhost:20128', defaultModel: 'model-a', charLimit: 12000,
+    });
+    loopSpy = vi.spyOn(orchestrator, 'runAiOrchestratorLoop').mockImplementation(async () => ({
+      fullResponse: 'phản hồi kiểm tra',
+      cleanResponse: 'phản hồi kiểm tra',
+      messages: [], tokenUsage: {}, generatedFiles: [], truncated: false, loopLimitReached: false,
+    }));
     localStorage.clear();
     window.location.hash = '#ai-popout?scopeType=task&scopeId=malicious&scopeTitle=leak';
     (window as unknown as { __TAURI_INTERNALS__: Record<string, unknown> }).__TAURI_INTERNALS__ = {};
@@ -141,8 +159,32 @@ describe('standalone chat shell', () => {
     expect(source).toContain('db={activeDb}');
   });
 
-  it('blocks chat while access state is pending even with a stored policy', async () => {
+  it('lets an unwhitelisted standalone chat send a message with no policy or access state', async () => {
     const dbName = `StandalonePopoutTestDB_${Math.random().toString(36).slice(2)}`;
+    const db = new TaskPlannerDatabase(dbName);
+    await db.open();
+    const source = readFileSync(resolve(process.cwd(), 'src/views/AIPopoutView.tsx'), 'utf8');
+    expect(source).not.toMatch(/standaloneChat\s*&&\s*\(/);
+    expect(source).toContain("? 'unmanaged'");
+
+    const view = render(<AIChatProvider><AIPopoutView standaloneChat db={db} /></AIChatProvider>);
+    const composer = await screen.findByLabelText('Nội dung tin nhắn trò chuyện AI');
+    fireEvent.change(composer, { target: { value: 'chưa whitelist vẫn chat được' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi tin nhắn' }));
+    await waitFor(() => {
+      expect(loopSpy).toHaveBeenCalled();
+    }, { timeout: 10000 });
+    expect(messages.error).not.toHaveBeenCalledWith('Chưa có quyền dùng Chat. Liên hệ admin để được cấp quyền.');
+    expect(messages.error).not.toHaveBeenCalledWith('Chính sách thiết bị hết hạn');
+    expect(await screen.findByText('chưa whitelist vẫn chat được')).toBeInTheDocument();
+    expect(screen.getByTestId('chat-settings-gear')).toBeInTheDocument();
+    view.unmount();
+    db.close();
+    await TaskPlannerDatabase.delete(dbName);
+  });
+
+  it('keeps the docked popout policy gate and Telegram/remote policy surface intact', async () => {
+    const dbName = `DockedPopoutTestDB_${Math.random().toString(36).slice(2)}`;
     const db = new TaskPlannerDatabase(dbName);
     await db.open();
     const now = new Date().toISOString();
@@ -152,21 +194,30 @@ describe('standalone chat shell', () => {
       lastActiveDate: '2026-11-27', maxHistoryTurns: 5, overQuotaCommandsUsed: 0, overQuotaAttempts: 0,
       allowedModels: ['model-a'], remoteSettings: {}, createdAt: now, updatedAt: now,
     };
-    await db.settings.put({ key: DEVICE_POLICY_SETTINGS_KEY, value: buildPolicyPayload(row, '2099-01-01T00:00:00.000Z') });
-    await saveAccessState(db, { status: 'pending', telegramUserId: '123456789' });
-    const blockedSource = readFileSync(resolve(process.cwd(), 'src/views/AIPopoutView.tsx'), 'utf8');
-    expect(blockedSource).toContain('ACCESS_STATE_SETTINGS_KEY');
-    expect(blockedSource).toContain("saveAccessState");
-    expect(blockedSource).toContain('pollStandaloneAccess');
+    const policy = parsePolicyPayload(buildPolicyPayload(row, '2099-01-01T00:00:00.000Z'));
+    await db.settings.put({ key: DEVICE_POLICY_SETTINGS_KEY, value: { ...policy, expiresAt: '2000-01-01T00:00:00.000Z' } });
+    const source = readFileSync(resolve(process.cwd(), 'src/views/AIPopoutView.tsx'), 'utf8');
+    const remoteSource = readFileSync(resolve(process.cwd(), 'src/services/telegram/standaloneAccessService.ts'), 'utf8');
+    const monitorSource = readFileSync(resolve(process.cwd(), 'src/views/TelegramMonitorView.tsx'), 'utf8');
+    expect(source).toContain('resolveEffectiveChatConfig');
+    expect(source).toContain('devicePolicy={standaloneChat ? undefined : devicePolicy}');
+    expect(remoteSource).toContain('ACCESS_STATE_SETTINGS_KEY');
+    expect(remoteSource).toContain('pollStandaloneAccess');
+    expect(remoteSource).toContain('saveAccessState');
+    expect(monitorSource).toContain('standalone_access_list');
 
-    const view = render(<AIChatProvider><AIPopoutView standaloneChat db={db} /></AIChatProvider>);
-    const composer = screen.getByLabelText('Nội dung tin nhắn trò chuyện AI');
-    fireEvent.change(composer, { target: { value: 'chưa có quyền' } });
+    const view = render(<AIChatProvider><AIPopoutView standaloneChat={false} db={db} /></AIChatProvider>);
+    const composer = await screen.findByLabelText('Nội dung tin nhắn trò chuyện AI');
+    await expect(db.settings.get(DEVICE_POLICY_SETTINGS_KEY)).resolves.toBeDefined();
+    fireEvent.change(composer, { target: { value: 'bị chặn bởi policy hết hạn' } });
+    await waitFor(() => {
+      expect(composer).toHaveValue('bị chặn bởi policy hết hạn');
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Gửi tin nhắn' }));
     await waitFor(() => {
       expect(messages.error).toHaveBeenCalledWith('Chưa có quyền dùng Chat. Liên hệ admin để được cấp quyền.');
     });
-    expect(screen.getByTestId('chat-settings-gear')).toBeInTheDocument();
+    expect(loopSpy).not.toHaveBeenCalled();
     view.unmount();
     db.close();
     await TaskPlannerDatabase.delete(dbName);

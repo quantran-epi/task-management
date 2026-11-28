@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useId, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useId, useCallback, useMemo } from 'react';
 import { Button, Tooltip, Modal, Spin, Space, Alert, useAntdToken, useMessage } from '../ui';
 import { DownloadOutlined, FullscreenOutlined, CopyOutlined, CheckOutlined, CodeOutlined, EyeOutlined, ZoomInOutlined, ZoomOutOutlined, UndoOutlined, ColumnWidthOutlined, DragOutlined, RobotOutlined, ExportOutlined, PictureOutlined } from '../ui/icon';
 import { fixMermaidWithAi } from '../../services/ai/mermaidFixerService';
@@ -10,8 +10,11 @@ export interface MermaidViewerProps {
   onCodeChange?: (newCode: string) => void;
   showAiFix?: boolean;
   showOpenInStudio?: boolean;
+  compact?: boolean;
 }
 
+const COMPACT_SCALE = 0.5;
+const COMPACT_MAX_HEIGHT = 180;
 const MIN_SCALE = 0.2;
 const MAX_SCALE = 4;
 const STEP = 0.2;
@@ -53,6 +56,7 @@ export const MermaidViewer: React.FC<MermaidViewerProps> = ({
   onCodeChange,
   showAiFix = true,
   showOpenInStudio = true,
+  compact = false,
 }) => {
   const appMessage = useMessage();
   const { token } = useAntdToken();
@@ -65,7 +69,16 @@ export const MermaidViewer: React.FC<MermaidViewerProps> = ({
   const canvasRef = useRef<HTMLDivElement>(null);
 
   const [currentCode, setCurrentCode] = useState<string>(code);
-  const [svgHtml, setSvgHtml] = useState<string>('');
+  const [naturalSvg, setNaturalSvg] = useState<string>('');
+  const svgHtml = useMemo(() => {
+    if (!compact || !naturalSvg) return naturalSvg;
+    return naturalSvg.replace(/<svg\b([^>]*)>/, (_match, attributes: string) => {
+      const normalizedAttributes = attributes.replace(/\s(?:width|height)="[^"]*"/g, '');
+      const viewBox = attributes.match(/viewBox="([^"]+)"/)?.[1]?.split(/\s+/).map(Number);
+      if (!viewBox || viewBox.length !== 4) return `<svg ${attributes}>`;
+      return `<svg ${normalizedAttributes} width="${viewBox[2]! * COMPACT_SCALE}" height="${viewBox[3]! * COMPACT_SCALE}">`;
+    });
+  }, [compact, naturalSvg]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [fixingWithAi, setFixingWithAi] = useState<boolean>(false);
@@ -197,7 +210,7 @@ export const MermaidViewer: React.FC<MermaidViewerProps> = ({
                 .trim();
               return `<svg ${normalizedAttributes} width="${viewBox[2]}" height="${viewBox[3]}" style="max-width:none">`;
             });
-            setSvgHtml(normalizedSvg);
+            setNaturalSvg(normalizedSvg);
           }
         } catch (err: unknown) {
           if (!cancelled) {
@@ -205,7 +218,7 @@ export const MermaidViewer: React.FC<MermaidViewerProps> = ({
             document.querySelectorAll(`[id*="${diagramId}"]`).forEach((el) => {
               if (!containerRef.current?.contains(el)) el.remove();
             });
-            setSvgHtml('');
+            setNaturalSvg('');
             setError((err as Error)?.message || 'Lỗi render sơ đồ Mermaid');
           }
         } finally {
@@ -380,7 +393,7 @@ export const MermaidViewer: React.FC<MermaidViewerProps> = ({
                   style={{ fontSize: 'var(--font-size-small)' }}
                 />
               </Tooltip>
-              <Tooltip title="Xem toàn màn hình & Phóng to">
+              <Tooltip title={compact ? 'Xem sơ đồ chi tiết' : 'Xem toàn màn hình & Phóng to'}>
                 <Button
                   type="text"
                   size="small"
@@ -391,7 +404,9 @@ export const MermaidViewer: React.FC<MermaidViewerProps> = ({
                     setShowModal(true);
                   }}
                   style={{ fontSize: 'var(--font-size-small)' }}
-                />
+                >
+                  {compact ? 'Xem chi tiết' : null}
+                </Button>
               </Tooltip>
             </>
           )}
@@ -403,8 +418,9 @@ export const MermaidViewer: React.FC<MermaidViewerProps> = ({
         style={{
           padding: 14,
           overflowX: 'auto',
-          overflowY: 'hidden',
+          overflowY: compact ? 'auto' : 'hidden',
           minHeight: 80,
+          ...(compact ? { maxHeight: COMPACT_MAX_HEIGHT } : {}),
           background: token.colorBgContainer,
         }}
       >
@@ -577,7 +593,7 @@ export const MermaidViewer: React.FC<MermaidViewerProps> = ({
                 transformOrigin: '0 0',
                 transition: isDragging ? 'none' : 'transform 0.15s ease-out',
               }}
-              dangerouslySetInnerHTML={{ __html: svgHtml }}
+              dangerouslySetInnerHTML={{ __html: naturalSvg }}
             />
           </div>
         </div>

@@ -185,6 +185,66 @@ describe('ChatMessageBubble', () => {
     expect(saveBtns.length).toBeGreaterThanOrEqual(1);
   });
 
+  it('wraps the full generated file name in the regular artifact card', () => {
+    const longFilename = 'Báo cáo tổng hợp tiến độ triển khai giai đoạn 2 - hệ thống thanh toán nội bộ - phiên bản rà soát cuối cùng ngày 29 tháng 11 năm 2026 - bổ sung phụ lục đầy đủ.docx';
+    expect(longFilename.length).toBeGreaterThanOrEqual(120);
+    const fileMsg: ChatMessage = {
+      id: 'msg-file-long',
+      threadId: 'thread-1',
+      role: 'assistant',
+      content: 'Here is your file',
+      generatedFiles: [{
+        id: 'file-long',
+        filename: longFilename,
+        sizeBytes: 2048,
+        format: 'docx',
+        content: 'File content',
+      }],
+      createdAt: '2026-10-03T10:06:00Z',
+    };
+
+    render(<ChatMessageBubble message={fileMsg} />);
+    const name = screen.getByTestId('chat-artifact-filename');
+    expect(name).toHaveTextContent(longFilename);
+    expect(name.className).not.toContain('ant-typography-ellipsis');
+    expect(name.style.textOverflow).not.toBe('ellipsis');
+    expect(name.style.overflow).not.toBe('hidden');
+    expect(name.style.whiteSpace).toBe('normal');
+    expect(name.style.overflowWrap).toBe('anywhere');
+    expect(screen.getByRole('button', { name: /Tải về/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Lưu tệp/i })).toBeInTheDocument();
+  });
+
+  it('wraps the full generated file name in the image artifact card', () => {
+    const longFilename = 'Sơ đồ kiến trúc hệ thống thanh toán nội bộ - phiên bản rà soát cuối cùng ngày 29 tháng 11 năm 2026 - bổ sung phụ lục minh họa đầy đủ.png';
+    expect(longFilename.length).toBeGreaterThanOrEqual(120);
+    const fileMsg: ChatMessage = {
+      id: 'msg-image-long',
+      threadId: 'thread-1',
+      role: 'assistant',
+      content: 'Generated image',
+      generatedFiles: [{
+        id: 'image-long',
+        filename: longFilename,
+        sizeBytes: 12,
+        format: 'png',
+        content: 'data:image/png;base64,AAAA',
+      }],
+      createdAt: '2026-10-03T10:06:30Z',
+    };
+
+    render(<ChatMessageBubble message={fileMsg} />);
+    const name = screen.getByTestId('chat-artifact-filename');
+    expect(name).toHaveTextContent(longFilename);
+    expect(name.className).not.toContain('ant-typography-ellipsis');
+    expect(name.style.textOverflow).not.toBe('ellipsis');
+    expect(name.style.overflow).not.toBe('hidden');
+    expect(name.style.whiteSpace).toBe('normal');
+    expect(name.style.overflowWrap).toBe('anywhere');
+    expect(screen.getByRole('img', { name: longFilename })).toBeInTheDocument();
+    expect(screen.getByRole('link')).toHaveAttribute('download', longFilename);
+  });
+
   it('renders generated png with image preview and native download link', () => {
     const fileMsg: ChatMessage = {
       id: 'msg-image',

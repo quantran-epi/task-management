@@ -329,7 +329,7 @@ export const MarkdownContentRenderer: React.FC<{
     <div>
       {segments.map((seg, idx) => {
         if (seg.type === 'mermaid') {
-          return <MermaidViewer key={`mermaid-${idx}`} code={seg.content} />;
+          return <MermaidViewer key={`mermaid-${idx}`} code={seg.content} compact />;
         }
         let html = renderSafeMarkdown(seg.content);
         if (transformHtml) html = transformHtml(html);
@@ -1395,8 +1395,14 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
                     style={{ maxWidth: '100%', maxHeight: 240, borderRadius: 'var(--radius-control)', display: 'block' }}
                   />
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, gap: 'var(--gap-12)' }}>
-                    <Text strong ellipsis style={{ fontSize: 13 }}>{file.filename}</Text>
-                    <a href={file.content} download={file.filename}>
+                    <Text
+                      strong
+                      data-testid="chat-artifact-filename"
+                      style={{ fontSize: 13, display: 'block', minWidth: 0, overflowWrap: 'anywhere', wordBreak: 'break-word', lineHeight: 1.35, whiteSpace: 'normal' }}
+                    >
+                      {file.filename}
+                    </Text>
+                    <a href={file.content} download={file.filename} style={{ flexShrink: 0 }}>
                       <Button size="small" icon={<DownloadOutlined />} style={{ fontSize: 'var(--font-size-small)', height: 26 }}>
                         Tải về
                       </Button>
@@ -1438,10 +1444,14 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
                   gap: 'var(--gap-12)',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap-10)', overflow: 'hidden' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap-10)', minWidth: 0 }}>
                   {fileIcon}
                   <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                    <Text strong ellipsis style={{ fontSize: 13 }}>
+                    <Text
+                      strong
+                      data-testid="chat-artifact-filename"
+                      style={{ fontSize: 13, display: 'block', minWidth: 0, overflowWrap: 'anywhere', wordBreak: 'break-word', lineHeight: 1.35, whiteSpace: 'normal' }}
+                    >
                       {file.filename}
                     </Text>
                     <Text type="secondary" style={{ fontSize: 'var(--font-size-xs)' }}>
