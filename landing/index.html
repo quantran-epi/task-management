@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>TaskMate — Kế hoạch khả thi, AI lo phần còn lại</title>
-<meta name="description" content="TaskMate là ứng dụng desktop Tauri, local-first: workbench có AI Assistant, CR và mốc triển khai, task, Capacity Planner, Docs, Telegram Bot và backup mã hoá.">
+<title>TaskMate — Plan what fits. Let AI handle the rest.</title>
+<meta name="description" content="TaskMate is a local-first Tauri desktop workbench with an AI assistant, change requests, milestones, tasks, capacity planning, docs, Telegram control, and encrypted backups.">
 <style>
 :root {
   --bg-frame: #e9eaee;
@@ -326,8 +326,8 @@ body {
       <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1l2.5 5 5.5.8-4 3.9.9 5.3L8 13.3 3.1 16l.9-5.3-4-3.9 5.5-.8L8 1z" fill="currentColor"/></svg>
       Ứng dụng desktop riêng tư · Tauri
     </div>
-    <h1>Kế hoạch khả thi.<br><em>AI lo phần còn lại.</em></h1>
-    <p>Workbench desktop local-first với AI Assistant mặc định bên phải. Dùng tool thật để truy vấn tác vụ, kiểm tra capacity, lập lịch ngày, làm việc với CR và mốc triển khai, ghi chú và tra cứu tài liệu — dữ liệu vẫn nằm trên máy sếp.</p>
+    <h1>Plan what fits.<br><em>Let AI handle the rest.</em></h1>
+    <p>Một workbench desktop local-first, có AI Assistant ngay bên phải. Bạn có thể truy vấn tác vụ, kiểm tra capacity, lập lịch ngày, làm việc với CR và mốc triển khai, ghi chú hay tra cứu tài liệu — dữ liệu vẫn nằm trên máy bạn.</p>
 
     <div class="hero-actions">
       <a id="btn-mac" href="https://github.com/quantran-epi/taskmate/releases/latest" class="btn btn-primary" target="_blank" rel="noopener noreferrer">
@@ -434,39 +434,39 @@ body {
   <!-- Features -->
   <section class="features" id="features">
     <div class="features-header">
-      <h2>Một workbench, mọi việc cần làm</h2>
-      <p>Xem plan, sửa dữ liệu và hỏi AI ngay tại chỗ — không chuyển sang màn hình khác.</p>
+      <h2>Everything you need to plan and execute</h2>
+      <p>Review the plan, update your data, and ask AI right where you work. No context switching.</p>
     </div>
     <div class="features-grid">
       <div class="feature-card">
         <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a4 4 0 01-4 4H8l-5 3V7a4 4 0 014-4h10a4 4 0 014 4z"/><path d="M8 9h8M8 13h5"/></svg></div>
-        <h3>AI Assistant trung tâm</h3>
-        <p>Chat drawer hoặc cửa sổ riêng, dùng catalog tool thật: truy vấn và cập nhật tác vụ, CR, ghi chú, phân bổ giờ, <code>check_capacity_feasibility</code>, lịch ngày, tìm knowledge, đọc file SSH, sinh file và diagram. Provider AI cấu hình trong Settings.</p>
+        <h3>AI that knows your work</h3>
+        <p>Dock the assistant or open it in its own window. It uses real tools to query and update tasks, CRs, notes, and allocations — from <code>check_capacity_feasibility</code> and daily schedules to knowledge search, SSH file reads, and file or diagram generation. Configure your provider in Settings.</p>
       </div>
       <div class="feature-card">
         <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v15H4zM4 9h16M9 9v11"/><path d="M12 14h5"/></svg></div>
-        <h3>CR &amp; Mốc triển khai</h3>
-        <p>CR gắn nhiều hệ thống, có mốc triển khai riêng. Tác vụ mang <code>milestoneId</code> để theo dõi tiến độ theo từng giai đoạn mà vẫn giữ ID ổn định.</p>
+        <h3>Change requests &amp; milestones</h3>
+        <p>Group work under change requests that span systems, each with its own milestones. Tasks carry a <code>milestoneId</code> so you can track progress by phase while IDs stay stable.</p>
       </div>
       <div class="feature-card">
         <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 14l2 2 4-4"/></svg></div>
-        <h3>Task &amp; Item Insight</h3>
-        <p>Lọc nâng cao, tạo nhanh, ghi chú, link và nhắc nhở ngay trên bảng tác vụ. Mở item insight để xem toàn bộ ngữ cảnh của một việc mà không rời workbench.</p>
+        <h3>Tasks with full context</h3>
+        <p>Filter, create, annotate, link, and get reminders without leaving the task board. Item Insight keeps the full context of any task or change request one click away.</p>
       </div>
       <div class="feature-card">
         <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 16l4-8 4 4 6-10"/></svg></div>
-        <h3>Capacity Planner &amp; Analytics</h3>
-        <p>Kiểm tra tính khả thi trước khi nhận việc, phân bổ giờ theo ngày, so sánh kế hoạch và thực tế, rồi đọc biểu đồ để điều chỉnh tải trọng kịp thời.</p>
+        <h3>Capacity planner &amp; analytics</h3>
+        <p>Check feasibility before you commit. Allocate hours by day, compare planned against actual time, and use analytics to rebalance your workload early.</p>
       </div>
       <div class="feature-card">
         <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 3v18"/><path d="M13 15l2-3 3 5"/></svg></div>
-        <h3>Docs &amp; Diagram Studio</h3>
-        <p>Bộ tài liệu, ghi chú và sơ đồ Mermaid ngay trong workbench. AI có thể tra cứu knowledge và tạo diagram khi sếp cần trình bày lại ý tưởng.</p>
+        <h3>Docs &amp; diagram studio</h3>
+        <p>Keep documents, notes, and Mermaid diagrams inside the workbench. Ask AI to search your knowledge base or draft a diagram when you need to explain an idea.</p>
       </div>
       <div class="feature-card">
         <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="12" r="3"/></svg></div>
-        <h3>Đồng bộ dự phòng mã hoá</h3>
-        <p>Sao lưu lên GitHub Contents API dưới dạng mã hoá AES-GCM với khoá PBKDF2. Passphrase chỉ nhập khi cần, không lưu trong app hay trong tệp cấu hình.</p>
+        <h3>Encrypted backup sync</h3>
+        <p>Back up to the GitHub Contents API as AES-GCM ciphertext with a PBKDF2-derived key. You enter the passphrase only when needed; TaskMate never stores it.</p>
       </div>
     </div>
   </section>
@@ -475,8 +475,8 @@ body {
   <section class="privacy" id="privacy">
     <div class="privacy-card">
       <div class="privacy-text">
-        <h2>Dữ liệu của sếp vẫn ở máy sếp</h2>
-        <p>TaskMate chạy như một ứng dụng desktop, dùng IndexedDB làm nơi lưu làm việc và không cần server để vận hành. Khi sếp bật đồng bộ, chỉ bản sao đã mã hoá ở client mới được upload — còn knowledge daemon là thành phần độc lập, tắt đi app vẫn chạy bình thường.</p>
+        <h2>Your data stays on your machine</h2>
+        <p>TaskMate is a desktop app that uses IndexedDB as its working store and needs no server to run. When you turn on sync, only an encrypted client-side copy is uploaded. The knowledge daemon is optional and independent — turn it off and everything else keeps working.</p>
         <ul class="privacy-list">
           <li><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>Dữ liệu canonical nằm trong IndexedDB trên máy</li>
           <li><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>Chạy offline, không phụ thuộc server ứng dụng</li>
@@ -503,8 +503,8 @@ body {
 
   <!-- Download -->
   <section class="download" id="download">
-    <h2>Tải TaskMate</h2>
-    <p>Desktop cho macOS và Windows · miễn phí, mã nguồn mở.</p>
+    <h2>Get TaskMate</h2>
+    <p>Desktop app for macOS and Windows · free and open source.</p>
     <div class="download-actions">
       <a id="btn-mac-2" href="https://github.com/quantran-epi/taskmate/releases/latest" class="btn btn-primary" target="_blank" rel="noopener noreferrer">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/></svg>
@@ -515,7 +515,7 @@ body {
         Tải cho Windows
       </a>
     </div>
-    <p class="download-note">Xem tất cả bản phát hành tại <a href="https://github.com/quantran-epi/taskmate/releases" target="_blank" rel="noopener noreferrer">GitHub releases</a>.<br>TaskMate Chat — cửa sổ AI riêng — tải chung tại releases.</p>
+    <p class="download-note">All releases are on <a href="https://github.com/quantran-epi/taskmate/releases" target="_blank" rel="noopener noreferrer">GitHub releases</a>.<br>TaskMate Chat, the standalone AI window, ships in the same releases.</p>
   </section>
   </main>
 
