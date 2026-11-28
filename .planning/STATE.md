@@ -5,7 +5,7 @@ milestone_name: Design System & UI Consistency
 status: verifying
 stopped_at: context exhaustion at 81% (2026-11-28)
 last_updated: "2026-11-28T12:50:28.592Z"
-last_activity: "2026-11-28 -- Quick task 261128-eb6 complete: Command Deck CR detail + task insight layout (eef54006, 6001f719)"
+last_activity: "2026-11-28 -- Quick task 261128-w3g complete: notes popout chỉ quick_note qua VirtualizedList (598d7537, 74dd0166)"
 progress:
   total_phases: 2
   completed_phases: 2
@@ -230,6 +230,7 @@ Progress: [██████████] 100%
 | 261128-tb5 | Fallback SVG an toàn cho ảnh DOCX/PPTX: whitelist DOMParser, raster canvas PNG, hợp đồng ```svg trong tool/error/prompt; raster cũ giữ nguyên | 2026-11-28 | 5ca27247, df97d45b, 126c52c6, 75992f27, 17e5d996 | Verified (Chrome UAT 3 ca + 33 scoped tests) | [261128-tb5-svg-fallback-for-docx-pptx-image-artifac](./quick/261128-tb5-svg-fallback-for-docx-pptx-image-artifac/) |
 | 261128-sro | Task list advanced filter: mỗi date range picker một dòng full-width trong popover, select giữ grid 2 cột | 2026-11-28 | 460823c2, fb1972d6 | Verified (Chrome 1280/768 light/dark + 1 scoped test) | [261128-sro-fix-task-filter-popover-range-picker-row](./quick/261128-sro-fix-task-filter-popover-range-picker-row/) |
 | 261128-vfk | Context menu right-click cho CR table, doc list, doc-set rows, system tree, notification rows, attention list | 2026-11-28 | aed6444d, 9c75f247, 69cfac3b, a0c8e0a3 | Scoped tests + tsc (3 pre-existing failures outside scope) | [261128-vfk-implement-6-nh-m-context-menu-u-ti-n-cao](./quick/261128-vfk-implement-6-nh-m-context-menu-u-ti-n-cao/) |
+| 261128-w3g | Notes popout chỉ liệt kê quick_note, render qua VirtualizedList | 2026-11-28 | 598d7537, 74dd0166 | Verified (Chrome light/dark + 20 scoped tests; tsc có 2 lỗi pre-existing ngoài scope) | [261128-w3g-fix-popout-ghi-ch-list-ch-hi-n-th-type-n](./quick/261128-w3g-fix-popout-ghi-ch-list-ch-hi-n-th-type-n/) |
 
 ## Accumulated Context
 
