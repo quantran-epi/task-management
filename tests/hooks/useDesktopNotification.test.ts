@@ -13,6 +13,11 @@ import {
   type NotificationState,
 } from '../../src/types/notifications';
 import * as tauriPluginNotification from '@tauri-apps/plugin-notification';
+import * as tauriCore from '@tauri-apps/api/core';
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: vi.fn(),
+}));
 
 vi.mock('@tauri-apps/plugin-notification', () => ({
   isPermissionGranted: vi.fn(),
@@ -74,7 +79,7 @@ describe('useDesktopNotification hook (D-09, D-12, NOTIF-07, TAURI-NOTIF-DESKTOP
       })
     );
 
-    renderHook(() => useDesktopNotification({ notifications: baseNotificationState, db }));
+    renderHook(() => useDesktopNotification({ notifications: { ...baseNotificationState, desktopNotificationEnabled: true } }));
 
     await waitFor(() => {
       expect(mockNotification).toHaveBeenCalledTimes(1);
@@ -131,7 +136,7 @@ describe('useDesktopNotification hook (D-09, D-12, NOTIF-07, TAURI-NOTIF-DESKTOP
       isLoading: false,
     };
 
-    renderHook(() => useDesktopNotification({ notifications: staleNotificationState, db }));
+    renderHook(() => useDesktopNotification({ notifications: { ...staleNotificationState, desktopNotificationEnabled: true } }));
 
     await waitFor(() => {
       expect(mockNotification).toHaveBeenCalledTimes(1);
@@ -162,7 +167,13 @@ describe('useDesktopNotification hook (D-09, D-12, NOTIF-07, TAURI-NOTIF-DESKTOP
       })
     );
 
-    renderHook(() => useDesktopNotification({ notifications: baseNotificationState, db }));
+    renderHook(() => useDesktopNotification({
+      notifications: {
+        ...baseNotificationState,
+        desktopNotificationEnabled: true,
+        requireInteractionEnabled: false,
+      },
+    }));
 
     await waitFor(() => {
       expect(mockNotification).toHaveBeenCalledTimes(1);
@@ -192,7 +203,7 @@ describe('useDesktopNotification hook (D-09, D-12, NOTIF-07, TAURI-NOTIF-DESKTOP
       })
     );
 
-    renderHook(() => useDesktopNotification({ notifications: baseNotificationState, db }));
+    renderHook(() => useDesktopNotification({ notifications: { ...baseNotificationState, desktopNotificationEnabled: true } }));
 
     expect(mockNotification).not.toHaveBeenCalled();
   });
@@ -214,7 +225,7 @@ describe('useDesktopNotification hook (D-09, D-12, NOTIF-07, TAURI-NOTIF-DESKTOP
       })
     );
 
-    renderHook(() => useDesktopNotification({ notifications: baseNotificationState, db }));
+    renderHook(() => useDesktopNotification({ notifications: { ...baseNotificationState, desktopNotificationEnabled: true } }));
 
     expect(mockNotification).not.toHaveBeenCalled();
   });
@@ -237,7 +248,7 @@ describe('useDesktopNotification hook (D-09, D-12, NOTIF-07, TAURI-NOTIF-DESKTOP
       })
     );
 
-    renderHook(() => useDesktopNotification({ notifications: baseNotificationState, db }));
+    renderHook(() => useDesktopNotification({ notifications: { ...baseNotificationState, desktopNotificationEnabled: true } }));
 
     expect(mockNotification).not.toHaveBeenCalled();
   });
@@ -293,7 +304,7 @@ describe('useDesktopNotification hook (D-09, D-12, NOTIF-07, TAURI-NOTIF-DESKTOP
       isLoading: false,
     };
 
-    renderHook(() => useDesktopNotification({ notifications: reminderState, db }));
+    renderHook(() => useDesktopNotification({ notifications: { ...reminderState, desktopNotificationEnabled: true } }));
 
     await waitFor(() => {
       expect(mockNotification).toHaveBeenCalledWith(
@@ -356,7 +367,7 @@ describe('useDesktopNotification hook (D-09, D-12, NOTIF-07, TAURI-NOTIF-DESKTOP
       isLoading: false,
     };
 
-    renderHook(() => useDesktopNotification({ notifications: reminderState, db }));
+    renderHook(() => useDesktopNotification({ notifications: { ...reminderState, desktopNotificationEnabled: true } }));
 
     await waitFor(() => {
       expect(mockNotification).toHaveBeenCalledWith(
@@ -404,7 +415,7 @@ describe('useDesktopNotification hook (D-09, D-12, NOTIF-07, TAURI-NOTIF-DESKTOP
 
     let currentState = initialEmptyState;
     const { rerender } = renderHook(() =>
-      useDesktopNotification({ notifications: currentState, db })
+      useDesktopNotification({ notifications: { ...currentState, desktopNotificationEnabled: true } })
     );
 
     // Now a task becomes overdue and an overload occurs
@@ -517,7 +528,16 @@ describe('useDesktopNotification hook (D-09, D-12, NOTIF-07, TAURI-NOTIF-DESKTOP
       isLoading: false,
     };
 
-    renderHook(() => useDesktopNotification({ notifications: alertState, db }));
+    renderHook(() => useDesktopNotification({
+      notifications: {
+        ...alertState,
+        desktopNotificationEnabled: true,
+        enabledCategories: {
+          ...DEFAULT_NOTIFICATION_SETTINGS.enabledCategories,
+          overdue: false,
+        },
+      },
+    }));
 
     await new Promise((r) => setTimeout(r, 100));
     expect(mockNotification).not.toHaveBeenCalled();
@@ -564,13 +584,13 @@ describe('useDesktopNotification hook (D-09, D-12, NOTIF-07, TAURI-NOTIF-DESKTOP
       isLoading: false,
     };
 
-    renderHook(() => useDesktopNotification({ notifications: reminderState, db }));
+    renderHook(() => useDesktopNotification({ notifications: { ...reminderState, desktopNotificationEnabled: true } }));
 
     await waitFor(() => {
-      expect(tauriPluginNotification.sendNotification).toHaveBeenCalledWith({
+      expect(tauriCore.invoke).toHaveBeenCalledWith('send_clickable_notification', {
         title: 'Tauri Native Reminder',
         body: 'Kiểm tra tauri native alert',
-        extra: undefined,
+        deeplink: expect.any(String),
       });
     });
   });

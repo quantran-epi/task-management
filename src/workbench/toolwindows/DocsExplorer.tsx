@@ -66,6 +66,26 @@ export function DocsExplorer({ db = defaultDb }: DocsExplorerProps) {
     return null;
   }, [activeTab]);
 
+  // Publish status depends on note bodies, set membership, published metadata and
+  // attempts. Reuse the repository result while all four are unchanged; a note
+  // autosave only changes one body and must not rehash the whole corpus.
+  // ponytail: Dexie 4 has no public per-table change event, so the caller supplies
+  // a cheap fingerprint; external writes to set tables refresh on tab reload.
+  const notesFingerprint = useMemo(
+    () =>
+      (allNotes || [])
+        .filter((n) => n.type !== 'diagram')
+        .map((n) => `${n.id}:${n.updatedAt}`)
+        .join('|'),
+    [allNotes]
+  );
+  const publishRevision = useMemo(() => {
+    let hash = 0;
+    const source = `${notesFingerprint}|${db.name}`;
+    for (let i = 0; i < source.length; i++) hash = (hash * 31 + source.charCodeAt(i)) | 0;
+    return Math.abs(hash) + 1;
+  }, [db, notesFingerprint]);
+
   useEffect(() => {
     let cancelled = false;
     const docIds = (allNotes || []).filter((n) => n.type !== 'diagram').map((n) => n.id);
@@ -73,7 +93,7 @@ export function DocsExplorer({ db = defaultDb }: DocsExplorerProps) {
       setPublishStatuses({});
       return;
     }
-    getDocumentPublishStatuses(docIds, db)
+    getDocumentPublishStatuses(docIds, db, publishRevision)
       .then((statuses) => {
         if (!cancelled) setPublishStatuses(statuses);
       })
@@ -81,7 +101,7 @@ export function DocsExplorer({ db = defaultDb }: DocsExplorerProps) {
     return () => {
       cancelled = true;
     };
-  }, [db, allNotes]);
+  }, [db, notesFingerprint]);
 
   const loadSearchNotes = useCallback(async () => db.notes.toArray(), [db]);
 

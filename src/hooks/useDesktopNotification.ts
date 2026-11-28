@@ -1,18 +1,14 @@
 import { useEffect, useRef, useCallback } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { APP_NAME } from '../constants/app';
-import { db as defaultDb, type TaskPlannerDatabase } from '../db';
 import {
   sendDesktopNotification,
   isTauriEnvironment,
   isNotificationPermissionGranted,
 } from '../utils/desktopNotification';
 import {
-  NOTIFICATION_SETTINGS_KEY,
-  DEFAULT_NOTIFICATION_SETTINGS,
   type NotificationState,
-  type NotificationSettings,
   type AlertCategory,
+  DEFAULT_NOTIFICATION_SETTINGS,
 } from '../types/notifications';
 import {
   deeplinkForAlert,
@@ -23,21 +19,23 @@ export const SESSION_NOTIFICATION_SHOWN_KEY = 'desktop_notification_shown';
 
 export interface UseDesktopNotificationOptions {
   notifications: NotificationState;
-  db?: TaskPlannerDatabase;
+  /** Kept for caller compatibility; desktop dispatch now reads the shared snapshot. */
+  db?: unknown;
 }
 
-function isCategoryEnabled(category: AlertCategory, settings: NotificationSettings): boolean {
+function isCategoryEnabled(category: AlertCategory, notifications: NotificationState): boolean {
+  const categories = notifications.enabledCategories ?? DEFAULT_NOTIFICATION_SETTINGS.enabledCategories;
   switch (category) {
     case 'reminder':
-      return settings.enabledCategories.reminders;
+      return categories.reminders;
     case 'overdue':
-      return settings.enabledCategories.overdue;
+      return categories.overdue;
     case 'overload':
-      return settings.enabledCategories.overload;
+      return categories.overload;
     case 'due-soon':
-      return settings.enabledCategories.dueSoon;
+      return categories.dueSoon;
     case 'stale':
-      return settings.enabledCategories.stale;
+      return categories.stale;
     default:
       return true;
   }
@@ -51,46 +49,9 @@ function isCategoryEnabled(category: AlertCategory, settings: NotificationSettin
  */
 export function useDesktopNotification({
   notifications,
-  db = defaultDb,
 }: UseDesktopNotificationOptions): void {
   const notifiedAlertIdsRef = useRef<Set<string>>(new Set());
   const initialLoadHandledRef = useRef(false);
-
-  const settingsData = useLiveQuery(
-    async () => {
-      const [legacySetting, fullSettingsRecord] = await Promise.all([
-        db.settings.get('browserNotificationsEnabled'),
-        db.settings.get(NOTIFICATION_SETTINGS_KEY),
-      ]);
-
-      const rawSettings =
-        fullSettingsRecord?.value && typeof fullSettingsRecord.value === 'object'
-          ? (fullSettingsRecord.value as Partial<NotificationSettings>)
-          : undefined;
-
-      const resolvedSettings: NotificationSettings = {
-        ...DEFAULT_NOTIFICATION_SETTINGS,
-        ...rawSettings,
-        enabledCategories: {
-          ...DEFAULT_NOTIFICATION_SETTINGS.enabledCategories,
-          ...(rawSettings?.enabledCategories ?? {}),
-        },
-      };
-
-      const isEnabled =
-        rawSettings?.browserNotificationsEnabled ?? legacySetting?.value === true;
-
-      return {
-        isEnabled,
-        settings: resolvedSettings,
-      };
-    },
-    [db],
-    {
-      isEnabled: false,
-      settings: DEFAULT_NOTIFICATION_SETTINGS,
-    }
-  );
 
   const checkAndDispatchAlerts = useCallback(async () => {
     if (typeof window === 'undefined') {
@@ -101,7 +62,7 @@ export function useDesktopNotification({
       return;
     }
 
-    if (!settingsData.isEnabled || notifications.isLoading) {
+    if (notifications.desktopNotificationEnabled === false || notifications.isLoading) {
       return;
     }
 
@@ -134,7 +95,7 @@ export function useDesktopNotification({
         sendDesktopNotification({
           title: APP_NAME,
           body: summaryText,
-          requireInteraction: settingsData.settings.requireInteractionEnabled,
+          requireInteraction: notifications.requireInteractionEnabled ?? true,
           deeplink: NotificationDeepLink.dashboard,
         });
 
@@ -156,7 +117,7 @@ export function useDesktopNotification({
 
     // 2. Real-time alert dispatch across all enabled categories
     for (const item of notifications.items) {
-      if (!isCategoryEnabled(item.category, settingsData.settings)) {
+      if (!isCategoryEnabled(item.category, notifications)) {
         continue;
       }
 
@@ -174,24 +135,16 @@ export function useDesktopNotification({
         title,
         body,
         tag: item.id,
-        requireInteraction: settingsData.settings.requireInteractionEnabled,
+        requireInteraction: notifications.requireInteractionEnabled ?? true,
         deeplink: deeplinkForAlert(item),
       });
 
       notifiedAlertIdsRef.current.add(item.id);
     }
-  }, [
-    settingsData.isEnabled,
-    settingsData.settings,
-    notifications.isLoading,
-    notifications.activeCount,
-    notifications.categoryCounts,
-    notifications.items,
-  ]);
+  }, [notifications]);
 
+  // Snapshot identity changes on alert/settings/clock updates; no 10s polling.
   useEffect(() => {
-    checkAndDispatchAlerts();
-    const intervalId = window.setInterval(checkAndDispatchAlerts, 10000);
-    return () => window.clearInterval(intervalId);
+    void checkAndDispatchAlerts();
   }, [checkAndDispatchAlerts]);
 }

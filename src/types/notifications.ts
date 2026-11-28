@@ -60,4 +60,8 @@ export interface NotificationState {
   activeCount: number;
   categoryCounts: Record<AlertCategory, number>;
   isLoading: boolean;
+  /** Desktop dispatch settings, resolved once with the alert snapshot. */
+  desktopNotificationEnabled?: boolean | undefined;
+  requireInteractionEnabled?: boolean | undefined;
+  enabledCategories?: NotificationCategoryConfig | undefined;
 }

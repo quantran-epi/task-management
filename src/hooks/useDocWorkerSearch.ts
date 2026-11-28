@@ -31,6 +31,13 @@ export function useDocWorkerSearch(
   const [matchIds, setMatchIds] = useState<string[] | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const activeRequestId = useRef<number>(0);
+  // Corpus is read when the query changes, not when a liveQuery hands us a new
+  // notes array (autosave). ponytail: if results must reflect body edits while
+  // the same query stays open, add an explicit refresh signal here.
+  const notesRef = useRef(notes);
+  notesRef.current = notes;
+  const loadSearchNotesRef = useRef(loadSearchNotes);
+  loadSearchNotesRef.current = loadSearchNotes;
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -48,7 +55,7 @@ export function useDocWorkerSearch(
     let handleMessage: ((e: MessageEvent<DocSearchWorkerResponse>) => void) | undefined;
 
     void (async () => {
-      const corpus = loadSearchNotes ? await loadSearchNotes() : notes;
+      const corpus = loadSearchNotesRef.current ? await loadSearchNotesRef.current() : notesRef.current;
       if (disposed || reqId !== activeRequestId.current) return;
 
       if (!worker) {
@@ -83,7 +90,7 @@ export function useDocWorkerSearch(
       disposed = true;
       if (worker && handleMessage) worker.removeEventListener('message', handleMessage);
     };
-  }, [notes, query, loadSearchNotes]);
+  }, [query]);
 
   return { matchIds, isSearching };
 }

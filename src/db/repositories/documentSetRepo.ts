@@ -286,12 +286,25 @@ export async function getDocumentSet(
  * Derives aggregate publish state following D-27 priority and lists containing sets (D-27, D-28).
  * Priority: Failed > Warning > Publishing > Local changes > In sync > Never published.
  */
+const publishStatusCache = new WeakMap<TaskPlannerDatabase, string>();
+
 export async function getDocumentPublishStatuses(
   documentIds: string[],
-  db: TaskPlannerDatabase = defaultDb
+  db: TaskPlannerDatabase = defaultDb,
+  /** Fast-changing repo signal; bump whenever a publish-status source table changes. */
+  revision = 0
 ): Promise<Record<string, DocumentPublishStatus>> {
+  if (documentIds.length === 0) return {};
+
+  // ponytail: no per-table change event in Dexie 4. Callers pass the cache key
+  // describing the source state; identical keys reuse the last computed result.
+  const key = JSON.stringify([...documentIds].sort());
+  const cached = revision > 0 ? publishStatusCache.get(db) : undefined;
+  if (cached && cached.startsWith(`${revision}:${key}:`)) {
+    return JSON.parse(cached.slice(cached.indexOf(':', cached.indexOf(':') + 1) + 1)) as Record<string, DocumentPublishStatus>;
+  }
+
   const result: Record<string, DocumentPublishStatus> = {};
-  if (documentIds.length === 0) return result;
 
   const allSets = await db.documentSets.toArray();
 
@@ -372,6 +385,7 @@ export async function getDocumentPublishStatuses(
     })
   );
 
+  publishStatusCache.set(db, `${revision}:${key}:${JSON.stringify(result)}`);
   return result;
 }
 

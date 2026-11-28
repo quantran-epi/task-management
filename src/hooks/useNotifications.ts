@@ -5,6 +5,7 @@ import { db as defaultDb, type TaskPlannerDatabase } from '../db';
 import { getTodayDateString } from '../utils/date';
 import { evaluateNotifications } from '../utils/notifications';
 import { DISMISSED_ALERTS_KEY } from '../db/repositories/notificationRepo';
+const LEGACY_BROWSER_NOTIFICATIONS_KEY = 'browserNotificationsEnabled';
 import {
   NOTIFICATION_SETTINGS_KEY,
   DEFAULT_NOTIFICATION_SETTINGS,
@@ -26,6 +27,9 @@ const LOADING_STATE: NotificationState = {
   activeCount: 0,
   categoryCounts: { ...DEFAULT_CATEGORY_COUNTS },
   isLoading: true,
+  desktopNotificationEnabled: false,
+  requireInteractionEnabled: DEFAULT_NOTIFICATION_SETTINGS.requireInteractionEnabled,
+  enabledCategories: { ...DEFAULT_NOTIFICATION_SETTINGS.enabledCategories },
 };
 
 const CLOCK_INTERVAL_MS = 60_000;
@@ -59,6 +63,7 @@ async function buildSnapshot(
     workSessions,
     dismissedSetting,
     notificationSettingsRecord,
+    legacyBrowserNotificationsSetting,
   ] = await Promise.all([
     targetDb.tasks.toArray(),
     targetDb.changeRequests.toArray(),
@@ -77,6 +82,7 @@ async function buildSnapshot(
       .toArray(),
     targetDb.settings.get(DISMISSED_ALERTS_KEY),
     targetDb.settings.get(NOTIFICATION_SETTINGS_KEY),
+    targetDb.settings.get(LEGACY_BROWSER_NOTIFICATIONS_KEY),
   ]);
 
   const dismissedMap =
@@ -131,6 +137,10 @@ async function buildSnapshot(
     activeCount: items.length,
     categoryCounts,
     isLoading: false,
+    desktopNotificationEnabled:
+      rawSettings?.browserNotificationsEnabled ?? legacyBrowserNotificationsSetting?.value === true,
+    requireInteractionEnabled: resolvedSettings.requireInteractionEnabled,
+    enabledCategories: { ...resolvedSettings.enabledCategories },
   };
 }
 
