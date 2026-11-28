@@ -15,6 +15,17 @@ describe('aiTools generate_image', () => {
     vi.restoreAllMocks();
   });
 
+  // 261128-tb5: every image-capable tool advertises the SVG fallback contract.
+  it('advertises the SVG fallback in all three tool descriptions without new parameters', () => {
+    for (const name of ['generate_image', 'generate_file', 'generate_pptx']) {
+      const tool = AI_DATABASE_TOOLS.find((t) => t.function.name === name);
+      expect(tool?.function.description.toLowerCase(), name).toContain('svg');
+      expect(tool?.function.description, name).toContain('```svg');
+    }
+    const pptx = AI_DATABASE_TOOLS.find((t) => t.function.name === 'generate_pptx');
+    expect(pptx?.function.description).toContain('slides[] cannot carry images');
+  });
+
   it('registers generate_image tool definition in AI_DATABASE_TOOLS with required parameters', () => {
     const tool = AI_DATABASE_TOOLS.find((t) => t.function.name === 'generate_image');
     expect(tool).toBeDefined();
@@ -125,6 +136,8 @@ describe('aiTools generate_image', () => {
     const result = JSON.parse(resultStr);
     expect(result.error).toBeDefined();
     expect(result.error).not.toContain('super-secret-key-12345');
+    expect(result.error.toLowerCase()).toContain('svg');
+    expect(result.error).toContain('```svg');
   });
 
   afterEach(() => {

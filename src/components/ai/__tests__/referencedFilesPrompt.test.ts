@@ -90,4 +90,20 @@ describe('neutral tool routing prompts (quick 261128-09x)', () => {
     expect(telegramSource).toContain('CRITICAL ANTI-HALLUCINATION RULES');
     expect(telegramSource).toContain('Mutations are unavailable in this turn');
   });
+
+  it('carries the SVG fallback on both chat rule-9 prompts and the Telegram capabilities line', () => {
+    const rule9Matches = chatSource.match(/9\. ILLUSTRATED DOCUMENTS:[^\n]*/g);
+    expect(rule9Matches?.length).toBe(2);
+    for (const rule of rule9Matches!) {
+      expect(rule).toContain('```svg');
+      expect(rule).toMatch(/generate_file|generate_pptx/);
+      expect(rule.toLowerCase()).toContain('retry');
+    }
+    const capabilities = telegramSource.split('\n').find((line) => line.includes('DOCX/PPTX có hình minh hoạ'));
+    expect(capabilities).toBeDefined();
+    expect(capabilities).toContain('```svg');
+    expect(capabilities).toContain('generate_pptx');
+    expect(capabilities).toContain('generate_file` không khả dụng');
+    expect(telegramSource).toContain('Mutations are unavailable in this turn');
+  });
 });
