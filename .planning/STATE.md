@@ -5,7 +5,7 @@ milestone_name: Design System & UI Consistency
 status: verifying
 stopped_at: context exhaustion at 81% (2026-11-28)
 last_updated: "2026-11-28T12:50:28.592Z"
-last_activity: "2026-11-28 -- Quick task 261128-w3g complete: notes popout chỉ quick_note qua VirtualizedList (598d7537, 74dd0166)"
+last_activity: "2026-11-28 -- Quick task 261128-web complete: virtualize CommandPaletteModal results (d116b3de, 2b5cf9f2)"
 progress:
   total_phases: 2
   completed_phases: 2
@@ -232,6 +232,7 @@ Progress: [██████████] 100%
 | 261128-vfk | Context menu right-click cho CR table, doc list, doc-set rows, system tree, notification rows, attention list | 2026-11-28 | aed6444d, 9c75f247, 69cfac3b, a0c8e0a3 | Scoped tests + tsc (3 pre-existing failures outside scope) | [261128-vfk-implement-6-nh-m-context-menu-u-ti-n-cao](./quick/261128-vfk-implement-6-nh-m-context-menu-u-ti-n-cao/) |
 | 261128-w3g | Notes popout chỉ liệt kê quick_note, render qua VirtualizedList | 2026-11-28 | 598d7537, 74dd0166 | Verified (Chrome light/dark + 20 scoped tests; tsc có 2 lỗi pre-existing ngoài scope) | [261128-w3g-fix-popout-ghi-ch-list-ch-hi-n-th-type-n](./quick/261128-w3g-fix-popout-ghi-ch-list-ch-hi-n-th-type-n/) |
 | 261128-vyx | CR Explorer phân cấp milestone và màn hình chi tiết milestone; redesign section "Mốc triển khai" | 2026-11-28 | c20d21d6 | 4 scoped tests pass, tsc sạch lúc commit, Chrome thật light/dark | [261128-vyx-cr-explorer-ph-n-c-p-milestone-v-m-n-h-n](./quick/261128-vyx-cr-explorer-ph-n-c-p-milestone-v-m-n-h-n/) |
+| 261128-web | Virtualize search results CommandPaletteModal qua VirtualizedList; keyboard/empty/prefix giữ nguyên | 2026-11-28 | d116b3de, 2b5cf9f2 | Verified (Chrome light/dark + 18 scoped tests; tsc exit 0) | [261128-web-virtualize-commandpalettemodal-search-re](./quick/261128-web-virtualize-commandpalettemodal-search-re/) |
 
 ## Accumulated Context
 
