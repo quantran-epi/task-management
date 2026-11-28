@@ -112,6 +112,33 @@ describe('SystemCatalogView, SystemTable, and SystemModal (Task 2)', () => {
     expect(screen.getByText('/data/services/smartcard-api')).toBeInTheDocument();
   });
 
+  it('right-click parent opens system menu and confirms before deleting', async () => {
+    const onAddSubsystem = vi.fn();
+    const onEditSystem = vi.fn();
+    const onDeleteSystem = vi.fn();
+    render(
+      <SystemTable
+        systems={[sampleParent, sampleSubsystem]}
+        onAddSubsystem={onAddSubsystem}
+        onEditSystem={onEditSystem}
+        onDeleteSystem={onDeleteSystem}
+      />
+    );
+
+    fireEvent.contextMenu(screen.getByText('SmartCard Core System'), { clientX: 200, clientY: 300 });
+    expect(screen.getAllByText('Thêm subsystem').length).toBeGreaterThan(1);
+    expect(screen.getByText('Sửa hệ thống')).toBeInTheDocument();
+    expect(screen.getByText('Xóa hệ thống')).toBeInTheDocument();
+    // Tree row stays expanded after right-click.
+    expect(screen.getByText('Card Authorization API')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Xóa hệ thống'));
+    expect((await screen.findAllByText(/Xóa hệ thống 'SmartCard Core System'\?/)).length).toBeGreaterThan(0);
+    expect(onDeleteSystem).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa' }));
+    await waitFor(() => expect(onDeleteSystem).toHaveBeenCalledTimes(1));
+  });
+
   it('SystemCatalogView renders empty state when no systems exist', async () => {
     render(<SystemCatalogView db={db} />);
 

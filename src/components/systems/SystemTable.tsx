@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
-import { Table, Tag, Typography, Button, Space, Popconfirm, Tooltip, Empty, useMessage, EmptyImageSimple } from '../ui';
+import React, { useMemo, useState } from 'react';
+import { Table, Tag, Typography, Button, Space, Popconfirm, Tooltip, Empty, Dropdown, useMessage, useTaskMateModal, EmptyImageSimple } from '../ui';
+import type { MenuProps } from 'antd';
 import { FolderOutlined, BranchesOutlined, PlusOutlined, EditOutlined, DeleteOutlined, CopyOutlined, CloudServerOutlined } from '../ui/icon';
 import type { ColumnsType } from 'antd/es/table';
 import type { System, SystemType } from '../../types/models';
@@ -41,6 +42,8 @@ export const SystemTable: React.FC<SystemTableProps> = ({
   onDeleteSystem,
 }) => {
   const message = useMessage();
+  const { modal, contextHolder } = useTaskMateModal();
+  const [contextMenu, setContextMenu] = useState<{ record: SystemTableRow; x: number; y: number } | null>(null);
   const sshConfigMap = useMemo(() => {
     const map = new Map<string, SshConfig>();
     for (const cfg of sshConfigs) {
@@ -78,6 +81,28 @@ export const SystemTable: React.FC<SystemTableProps> = ({
       message.success('Đã sao chép đường dẫn repo');
     }
   };
+
+  const doDelete = (record: SystemTableRow) => onDeleteSystem(record);
+
+  const getRowMenuItems = (record: SystemTableRow): NonNullable<MenuProps['items']> => [
+    ...(isLogicalParent(record)
+      ? [{ key: 'add-subsystem', label: 'Thêm subsystem', onClick: () => onAddSubsystem(record.id) }]
+      : []),
+    { key: 'edit', label: 'Sửa hệ thống', onClick: () => onEditSystem(record) },
+    {
+      key: 'delete',
+      label: 'Xóa hệ thống',
+      danger: true,
+      onClick: () => modal.confirm({
+        title: `Xóa hệ thống '${record.name}'?`,
+        content: `Xóa hệ thống '${record.name}'? Toàn bộ liên kết SSH và cấu hình repo của hệ thống này sẽ bị hủy. Các subsystem con cần được gán lại hệ thống cha.`,
+        okText: 'Xóa',
+        okType: 'danger',
+        cancelText: 'Hủy',
+        onOk: () => doDelete(record),
+      }),
+    },
+  ];
 
   const columns: ColumnsType<SystemTableRow> = [
     {
@@ -323,7 +348,7 @@ export const SystemTable: React.FC<SystemTableProps> = ({
             <Popconfirm
               title={`Xóa hệ thống '${record.name}'?`}
               description={`Xóa hệ thống '${record.name}'? Toàn bộ liên kết SSH và cấu hình repo của hệ thống này sẽ bị hủy. Các subsystem con cần được gán lại hệ thống cha.`}
-              onConfirm={() => onDeleteSystem(record)}
+              onConfirm={() => doDelete(record)}
               okText="Xóa"
               okType="danger"
               cancelText="Hủy"
@@ -343,6 +368,7 @@ export const SystemTable: React.FC<SystemTableProps> = ({
   ];
 
   return (
+    <>
     <Table<SystemTableRow>
       dataSource={treeData}
       columns={columns}
@@ -350,6 +376,12 @@ export const SystemTable: React.FC<SystemTableProps> = ({
       pagination={false}
       rowKey="id"
       defaultExpandAllRows
+      onRow={(record) => ({
+        onContextMenu: (e) => {
+          e.preventDefault();
+          setContextMenu({ record, x: e.clientX, y: e.clientY });
+        },
+      })}
       style={{
         background: 'var(--bg-island, var(--bg-island))',
         borderRadius: 'var(--radius-control)',
@@ -363,6 +395,32 @@ export const SystemTable: React.FC<SystemTableProps> = ({
         ),
       }}
     />
+
+    {contextMenu && (
+      <Dropdown
+        menu={{
+          items: getRowMenuItems(contextMenu.record),
+          onClick: () => setContextMenu(null),
+        }}
+        open={true}
+        onOpenChange={(open) => {
+          if (!open) setContextMenu(null);
+        }}
+      >
+        <span
+          style={{
+            position: 'fixed',
+            left: contextMenu.x,
+            top: contextMenu.y,
+            width: 1,
+            height: 1,
+            pointerEvents: 'none',
+          }}
+        />
+      </Dropdown>
+    )}
+    {contextHolder}
+    </>
   );
 };
 

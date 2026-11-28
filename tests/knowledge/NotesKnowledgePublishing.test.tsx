@@ -91,6 +91,22 @@ describe('document publish badges', () => {
     expect(onSelectDoc).toHaveBeenCalledWith(note);
   });
 
+  it('opens doc context menu on right-click without changing left-click selection', () => {
+    const onSelectDoc = vi.fn();
+    const onTogglePin = vi.fn();
+    render(
+      <DocListPane notes={[note]} onSelectDoc={onSelectDoc} onTogglePin={onTogglePin} />
+    );
+    const row = screen.getByText(note.title ?? '').closest('[role="button"]');
+    expect(row).not.toBeNull();
+    fireEvent.contextMenu(row as HTMLElement, { clientX: 100, clientY: 120 });
+    expect(screen.getByText('Ghim lên đầu')).toBeInTheDocument();
+    expect(screen.getByText('Chuyển vào thùng rác')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Ghim lên đầu'));
+    expect(onTogglePin).toHaveBeenCalledWith(note);
+    expect(onSelectDoc).not.toHaveBeenCalled();
+  });
+
   it('keeps editor publish state separate from local save state and preserves 500ms autosave', async () => {
     vi.useFakeTimers();
     const onUpdateDoc = vi.fn().mockResolvedValue(undefined);

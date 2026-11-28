@@ -360,8 +360,8 @@ export const DocListPane: React.FC<DocListPaneProps> = ({
             const isQuickNote = doc.type === 'quick_note';
 
             return (
+              <Dropdown key={doc.id} menu={{ items: getItemMenuItems(doc) ?? [] }} trigger={['contextMenu']}>
               <div
-                key={doc.id}
                 role="button"
                 tabIndex={0}
                 onClick={() => onSelectDoc(doc)}
@@ -491,6 +491,7 @@ export const DocListPane: React.FC<DocListPaneProps> = ({
                   </div>
                 </div>
               </div>
+              </Dropdown>
             );
           })
         )}
