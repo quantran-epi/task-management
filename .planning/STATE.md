@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v1.5
 milestone_name: Design System & UI Consistency
 status: verifying
-stopped_at: context exhaustion at 76% (2026-11-28)
-last_updated: "2026-11-28T08:04:15.147Z"
+stopped_at: context exhaustion at 81% (2026-11-28)
+last_updated: "2026-11-28T12:50:28.592Z"
 last_activity: "2026-11-28 -- Quick task 261128-eb6 complete: Command Deck CR detail + task insight layout (eef54006, 6001f719)"
 progress:
   total_phases: 2
@@ -28,6 +28,7 @@ See: .planning/PROJECT.md (updated 2026-11-21)
 Phase: 52 (cr-milestones-t-ng-m-c-tri-n-khai-gi-a-cr-v-task-milestoneid) — COMPLETE
 Plan: 5 of 5 — complete
 Status: Verification passed (11/11 must-haves, `52-VERIFICATION.md`)
+Last activity: 2026-11-28 - Completed quick task 261128-s0b: CR target validation share rule and planner responsive fix (aa9f05a2, fff15f7f, 68d06d82).
 Last activity: 2026-11-28 -- Quick task 261128-eb6 complete: Command Deck CR detail + task insight layout (eef54006, 6001f719)
 Last activity: 2026-11-28 -- Quick task 261128-fqs complete: dark-mode planner/tasklist/splash polish (80276409, c51ec8ad, 5f362408, e474c098, a83eba75)
 Last activity: 2026-11-26 - Completed quick task 261126-vuy: standalone AI chat dark/light theme switch.
@@ -84,8 +85,8 @@ Verification: 392 focused tests pass (9 files), `tsc --noEmit` clean. Full suite
 
 ## Session Continuity
 
-Last session: 2026-11-28T08:04:15.138Z
-Stopped at: context exhaustion at 76% (2026-11-28)
+Last session: 2026-11-28T12:50:28.583Z
+Stopped at: context exhaustion at 81% (2026-11-28)
 Resume file: .planning/phases/52-cr-milestones-t-ng-m-c-tri-n-khai-gi-a-cr-v-task-milestoneid/52-VERIFICATION.md
 
 Progress: [██████████] 100%
@@ -217,6 +218,7 @@ Progress: [██████████] 100%
 | 261128-ism | Task detail Notes: title dài 120 ký tự wrap trọn, header không bị nút "Thêm ghi chú" che | 2026-11-28 | 95ffef2a | Verified (Chrome light/dark 1280/768/375 + 11 scoped tests) | [261128-ism-s-a-task-detail-notes-ti-u-d-i-b-n-t-th-](./quick/261128-ism-s-a-task-detail-notes-ti-u-d-i-b-n-t-th-/) |
 | 261128-kji | Bỏ danh sách tài liệu khỏi modal cấu hình bộ, chuyển sửa/xoá/thêm/sắp xếp sang màn hình bộ tài liệu | 2026-11-28 | 3f59d7c9, dc798952, d1820272 | Verified (Chrome 1280/768/390 light/dark + 11 scoped tests) | [261128-kji-b-danh-s-ch-t-i-li-u-kh-i-modal-c-u-h-nh](./quick/261128-kji-b-danh-s-ch-t-i-li-u-kh-i-modal-c-u-h-nh/) |
 | 261128-om1 | 4 bảng màu suy từ accent khoá, đổi realtime ở TitleBar, đồng bộ wrapper/root/AntD/4 popout; classic giữ nguyên token | 2026-11-28 | 269123de, 98b3ea44 | Verified (Chrome 4×2 light/dark + 36 scoped tests) | [261128-om1-dynamic-color-palette-theme-switch](./quick/261128-om1-dynamic-color-palette-theme-switch/) |
+| 261128-s0b | Fix 2 finding audit v2: CR target dùng chung rule subsystem form↔repo, save fail giữ modal/input; planner grid và header responsive 1280/768/375 | 2026-11-28 | aa9f05a2, fff15f7f, 68d06d82 | Verified (Chrome 1280/768/375 light/dark + 17 scoped tests) | [261128-s0b-fix-2-audit-findings-cr-target-validatio](./quick/261128-s0b-fix-2-audit-findings-cr-target-validatio/) |
 
 ## Accumulated Context
 
