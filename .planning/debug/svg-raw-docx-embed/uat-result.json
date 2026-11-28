@@ -1,0 +1,117 @@
+{
+  "cases": [
+    {
+      "case": 0,
+      "name": "generate_image failure -> redacted SVG fallback",
+      "pass": true,
+      "detail": {
+        "error": "Tool execution failed: Cannot read properties of undefined (reading 'get') Fallback: viết SVG trong block ```svg vào generate_file.content hoặc generate_pptx.markdownContent (Telegram dùng generate_pptx), hoặc dùng Mermaid; không gọi lại generate_image khi endpoint/model không khả dụng.",
+        "hasSvg": true,
+        "leaked": false
+      }
+    },
+    {
+      "case": 1,
+      "name": "generate_file -> artifact -> DOCX has real PNG media, no raw SVG text",
+      "pass": true,
+      "media": [
+        "word/media/addf542f96f0d60749695b95fd761e0f7526e3ae.png"
+      ],
+      "xmlHasSvg": false
+    },
+    {
+      "case": 2,
+      "name": "generate_pptx -> artifact -> PPTX has real PNG media",
+      "pass": true,
+      "media": [
+        "ppt/media/image-2-1.png"
+      ]
+    },
+    {
+      "case": 3,
+      "name": "bare inline <svg> -> DOCX has real PNG media",
+      "pass": true,
+      "media": [
+        "word/media/addf542f96f0d60749695b95fd761e0f7526e3ae.png"
+      ]
+    }
+  ],
+  "errors": [],
+  "zips": {
+    "case1-docx": [
+      "word/",
+      "word/_rels/",
+      "word/_rels/document.xml.rels",
+      "word/document.xml",
+      "word/styles.xml",
+      "docProps/",
+      "docProps/core.xml",
+      "_rels/",
+      "_rels/.rels",
+      "docProps/custom.xml",
+      "docProps/app.xml",
+      "word/footnotes.xml",
+      "word/_rels/footnotes.xml.rels",
+      "word/endnotes.xml",
+      "word/_rels/endnotes.xml.rels",
+      "word/settings.xml",
+      "word/fontTable.xml",
+      "word/_rels/fontTable.xml.rels",
+      "word/theme/",
+      "word/theme/theme1.xml",
+      "word/numbering.xml",
+      "[Content_Types].xml",
+      "word/media/",
+      "word/media/addf542f96f0d60749695b95fd761e0f7526e3ae.png"
+    ],
+    "case2-pptx": [
+      "_rels/",
+      "docProps/",
+      "ppt/",
+      "ppt/_rels/",
+      "ppt/charts/",
+      "ppt/charts/_rels/",
+      "ppt/embeddings/",
+      "ppt/media/",
+      "ppt/slideLayouts/",
+      "ppt/slideLayouts/_rels/",
+      "ppt/slideMasters/",
+      "ppt/slideMasters/_rels/",
+      "ppt/slides/",
+      "ppt/slides/_rels/",
+      "ppt/theme/",
+      "ppt/notesMasters/",
+      "ppt/notesMasters/_rels/",
+      "ppt/notesSlides/",
+      "ppt/notesSlides/_rels/",
+      "[Content_Types].xml",
+      "_rels/.rels",
+      "docProps/app.xml",
+      "docProps/core.xml",
+      "ppt/_rels/presentation.xml.rels",
+      "ppt/theme/theme1.xml",
+      "ppt/presentation.xml",
+      "ppt/presProps.xml",
+      "ppt/tableStyles.xml",
+      "ppt/viewProps.xml",
+      "ppt/slideLayouts/slideLayout1.xml",
+      "ppt/slideLayouts/_rels/slideLayout1.xml.rels",
+      "ppt/slides/slide1.xml",
+      "ppt/slides/_rels/slide1.xml.rels",
+      "ppt/notesSlides/notesSlide1.xml",
+      "ppt/notesSlides/_rels/notesSlide1.xml.rels",
+      "ppt/slides/slide2.xml",
+      "ppt/slides/_rels/slide2.xml.rels",
+      "ppt/notesSlides/notesSlide2.xml",
+      "ppt/notesSlides/_rels/notesSlide2.xml.rels",
+      "ppt/slideMasters/slideMaster1.xml",
+      "ppt/slideMasters/_rels/slideMaster1.xml.rels",
+      "ppt/notesMasters/notesMaster1.xml",
+      "ppt/notesMasters/_rels/notesMaster1.xml.rels",
+      "ppt/media/image-2-1.png"
+    ]
+  },
+  "screenshots": [
+    "/Users/tranducquan/Working/Personal/task-management/.planning/debug/svg-raw-docx-embed/shots/uat-light.png"
+  ]
+}

@@ -254,6 +254,28 @@ describe('documentImageResolver', () => {
     fetchSpy.mockRestore();
   });
 
+  it('accepts an internal url(#id) reference defined in the same SVG but rejects external/undefined refs', () => {
+    const withGradient =
+      '<svg viewBox="0 0 10 10"><defs><linearGradient id="g"><stop stop-color="#fff"/></linearGradient></defs>' +
+      '<rect width="10" height="10" fill="url(#g)"/></svg>';
+    expect(sanitizeSvgForRaster(withGradient)).toContain('<svg');
+    expect(
+      sanitizeSvgForRaster('<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="url(#missing)"/></svg>')
+    ).toBeNull();
+    expect(
+      sanitizeSvgForRaster('<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="url(http://evil/x)"/></svg>')
+    ).toBeNull();
+  });
+
+  it('rasterizes bare inline <svg> (no fence) so DOCX never stores SVG markup as text', async () => {
+    const svg = '<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>';
+    const rasterize = vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3]));
+    const prepared = await prepareDocumentImages(`# T\n${svg}`, undefined, { rasterize });
+    expect(prepared.images.size).toBe(1);
+    expect(prepared.markdown).not.toContain('<svg');
+    expect(prepared.markdown).toContain('![SVG](data:image/png;base64,');
+  });
+
   it('keeps mermaid byte-identical and does not pass its style-bearing SVG through the strict sanitizer', async () => {
     const styled =
       '<svg viewBox="0 0 800 600"><style>.node{fill:#fff}</style><rect width="800" height="600"/></svg>';

@@ -4,7 +4,7 @@ import type { ChatGeneratedFileImage } from '../types/models';
 
 // ponytail: DOCX/PPTX export ceiling — SVG is rasterized to PNG here, never embedded raw into docx.ImageRun.
 // webp/SVG stay rejected by extensionForMime: docx.ImageRun accepts only jpg|png|gif|bmp; no new dependency.
-// Internal url(#id) references are also blocked until a tested safe-reference filter exists.
+// url(#id) references are allowed only when the id is defined inside the same sanitized SVG.
 export const DOCUMENT_IMAGE_LIMITS = {
   maxImageBytes: 10 * 1024 * 1024,
   maxTotalBytes: 20 * 1024 * 1024,
@@ -14,6 +14,7 @@ export const DOCUMENT_IMAGE_LIMITS = {
 
 const MAX_SVG_SOURCE_CHARS = 200_000;
 const SVG_FENCE_RE = /```svg\s*\r?\n([\s\S]*?)```/gi;
+const BARE_SVG_RE = /<svg\b[^>]*>[\s\S]*?<\/svg\s*>/gi;
 
 export type DocumentImageExtension = 'png' | 'jpeg' | 'gif' | 'bmp';
 
@@ -55,7 +56,9 @@ const SVG_ALLOWED_ATTRIBUTES = new Set([
   'clip-path', 'mask', 'id', 'font-size', 'font-family', 'text-anchor', 'dominant-baseline', 'dx', 'dy',
   'display',
 ]);
-const SVG_FORBIDDEN_VALUE_RE = /url\(|@import|javascript:|data:|vbscript:|file:|expression\(|\\/i;
+const SVG_FORBIDDEN_VALUE_RE = /@import|javascript:|data:|vbscript:|file:|expression\(|\\/i;
+const SVG_URL_RE = /url\(\s*(['"]?)([^'")]*)\1\s*\)/gi;
+const SVG_INTERNAL_ID_RE = /^[A-Za-z_][\w.:-]*$/;
 
 export function sanitizeSvgForRaster(svg: string): string | null {
   if (!svg || svg.length > MAX_SVG_SOURCE_CHARS || /<!doctype|<!entity/i.test(svg)) return null;
@@ -74,11 +77,25 @@ export function sanitizeSvgForRaster(svg: string): string | null {
   const root = doc.documentElement;
   if (!root || root.localName !== 'svg' || (root.namespaceURI && root.namespaceURI !== 'http://www.w3.org/2000/svg')) return null;
 
-  for (const node of Array.from(root.getElementsByTagName('*')).concat(root)) {
+  const allNodes = Array.from(root.getElementsByTagName('*')).concat(root);
+  const definedIds = new Set<string>();
+  for (const node of allNodes) {
+    const id = node.getAttribute('id');
+    if (id) definedIds.add(id);
+  }
+  for (const node of allNodes) {
     if (!SVG_ALLOWED_ELEMENTS.has(node.localName.toLowerCase())) return null;
     for (const attr of Array.from(node.attributes)) {
       if (!SVG_ALLOWED_ATTRIBUTES.has(attr.name)) return null;
-      if (SVG_FORBIDDEN_VALUE_RE.test(attr.value.toLowerCase())) return null;
+      const value = attr.value.toLowerCase();
+      if (SVG_FORBIDDEN_VALUE_RE.test(value)) return null;
+      // url(...) is safe only when every reference is an internal #id defined in this SVG.
+      for (const ref of value.matchAll(SVG_URL_RE)) {
+        const target = (ref[2] || '').trim();
+        if (!target.startsWith('#') || !SVG_INTERNAL_ID_RE.test(target.slice(1)) || !definedIds.has(target.slice(1))) {
+          return null;
+        }
+      }
     }
   }
   // Image decoder requires the SVG namespace; DOMParser leaves it null when omitted.
@@ -387,6 +404,25 @@ export async function prepareDocumentImages(
   }
   for (const { block, code } of svgFences) {
     const image = await renderSvgToPng(code, deps);
+    if (!image) continue;
+    const dataUrl = `data:image/png;base64,${base64FromBytes(image.data)}`;
+    if (!addImage(dataUrl, image)) continue;
+    prepared = prepared.replace(block, `![SVG](${dataUrl})`);
+  }
+
+  // Models often emit bare <svg>...</svg> instead of a ```svg fence. Rasterize those too,
+  // otherwise the DOCX parser writes the markup as plain text (the original bug).
+  const bareBlocks: string[] = [];
+  const preparedClean = stripAnsiSequences(prepared);
+  for (const match of preparedClean.matchAll(BARE_SVG_RE)) {
+    // Include any DOCTYPE/ENTITY immediately before the root so the sanitizer rejects it.
+    const prefix = preparedClean.slice(Math.max(0, match.index! - 200), match.index!);
+    const doctypeAt = prefix.toLowerCase().lastIndexOf('<!doctype');
+    const block = doctypeAt >= 0 ? prefix.slice(doctypeAt) + match[0] : match[0];
+    if (!bareBlocks.includes(block)) bareBlocks.push(block);
+  }
+  for (const block of bareBlocks) {
+    const image = await renderSvgToPng(block, deps);
     if (!image) continue;
     const dataUrl = `data:image/png;base64,${base64FromBytes(image.data)}`;
     if (!addImage(dataUrl, image)) continue;

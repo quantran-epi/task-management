@@ -5109,7 +5109,7 @@ export async function executeAiTool(
             format: exportResult.format,
             slideCount: exportResult.slideCount,
             sizeBytes: exportResult.sizeBytes,
-            content: String(args.content),
+            content: contentForExport,
             ...(imageEntries ? { images: imageEntries } : {}),
           });
         }
@@ -5128,7 +5128,7 @@ export async function executeAiTool(
           filename: exportResult.filename,
           format: exportResult.format,
           sizeBytes: exportResult.sizeBytes,
-          content: String(args.content),
+          content: contentForExport,
           ...(imageEntries ? { images: imageEntries } : {}),
         });
       }
