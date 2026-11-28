@@ -62,6 +62,24 @@ describe('NotificationItemRow context menu', () => {
     await waitFor(() => expect(taskRepo.updateTaskStatus).toHaveBeenCalledWith('task-1', 'Done', undefined));
   });
 
+  it('takes reminder action even when reminder carries a task payload', async () => {
+    const reminder = item({
+      id: 'reminder:task:task-1',
+      category: 'reminder',
+      title: 'Nhắc nhở có task',
+      tagColor: 'gold',
+      tagLabel: 'Nhắc nhở',
+      task,
+    });
+    render(<NotificationItemRow item={reminder} onItemClick={vi.fn()} onDismiss={vi.fn()} />);
+    fireEvent.contextMenu(screen.getByText('Nhắc nhở có task'), { clientX: 100, clientY: 120 });
+    expect(screen.getByText('Đã xong nhắc nhở')).toBeInTheDocument();
+    expect(screen.queryByText('Đánh dấu đã xong')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Đã xong nhắc nhở'));
+    await waitFor(() => expect(notificationRepo.completeReminderAlert).toHaveBeenCalledWith(reminder.id, undefined));
+    expect(taskRepo.updateTaskStatus).not.toHaveBeenCalled();
+  });
+
   it('marks reminder done and hides dismiss for non-dismissible capacity alerts', async () => {
     const onDismiss = vi.fn();
     const reminder = item({

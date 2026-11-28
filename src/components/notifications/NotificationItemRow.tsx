@@ -137,17 +137,17 @@ export const NotificationItemRow: React.FC<NotificationItemRowProps> = ({
       label: 'Mở chi tiết',
       onClick: (e) => { e.domEvent.stopPropagation(); onItemClick(item); },
     },
-    ...(item.task
+    ...(item.category === 'reminder'
       ? [{
-          key: 'toggle',
-          label: item.task.status === 'Done' ? 'Đánh dấu chưa xong' : 'Đánh dấu đã xong',
-          onClick: (e: Parameters<NonNullable<MenuProps['onClick']>>[0]) => { e.domEvent.stopPropagation(); void handleToggleDone(e.domEvent); },
+          key: 'complete-reminder',
+          label: 'Đã xong nhắc nhở',
+          onClick: (e: Parameters<NonNullable<MenuProps['onClick']>>[0]) => { e.domEvent.stopPropagation(); void handleCompleteReminder(e.domEvent); },
         }]
-      : item.category === 'reminder'
+      : item.task
         ? [{
-            key: 'complete-reminder',
-            label: 'Đã xong nhắc nhở',
-            onClick: (e: Parameters<NonNullable<MenuProps['onClick']>>[0]) => { e.domEvent.stopPropagation(); void handleCompleteReminder(e.domEvent); },
+            key: 'toggle',
+            label: item.task.status === 'Done' ? 'Đánh dấu chưa xong' : 'Đánh dấu đã xong',
+            onClick: (e: Parameters<NonNullable<MenuProps['onClick']>>[0]) => { e.domEvent.stopPropagation(); void handleToggleDone(e.domEvent); },
           }]
         : []),
     ...(item.canDismiss
