@@ -21,6 +21,9 @@
   background-position: 0 0;
   min-height: 100%;
 }
+/* AppIntelliJ → WorkbenchLayout → EditorArea mount this wrapper three times; without
+   this descendant rule all three paint the gradient and stack it. Inline CSS vars stay. */
+.taskmate-workbench-theme .taskmate-workbench-theme { background: transparent; }
 
 /* Resizable divider styles */
 .workbench-resize-handle {

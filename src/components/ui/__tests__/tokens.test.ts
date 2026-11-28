@@ -92,6 +92,11 @@ describe('tokens — single source parity', () => {
     expect(wrapperBlock).toMatch(/background-size:\s*100%\s+100%/);
     expect(wrapperBlock).not.toMatch(/background-attachment:\s*fixed/);
 
+    // Nested theme wrappers must not repaint the gradient; only the outermost one does.
+    const nestedBlock = code.match(/\.taskmate-workbench-theme\s+\.taskmate-workbench-theme\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(nestedBlock).toMatch(/background:\s*transparent/);
+    expect(nestedBlock).not.toMatch(/var\(--app-gradient\)/);
+
     const frameBlock = code.match(/\.workbench-islands-frame\s*\{[^}]*\}/)?.[0] ?? '';
     expect(frameBlock).not.toMatch(/background\s*:/);
 
