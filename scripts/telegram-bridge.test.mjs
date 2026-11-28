@@ -25,6 +25,36 @@ function scriptedFetch(responses, calls) {
   };
 }
 
+function methodFetch(handlers, calls) {
+  return async (url, init) => {
+    const method = init?.method === 'POST' ? 'sendMessage' : 'getUpdates';
+    calls.push({ url: String(url), init: init ?? {}, method });
+    const queue = handlers[method] ?? [];
+    const next = queue.shift();
+    if (!next) throw new Error(`${method} fetch queue exhausted`);
+    return typeof next === 'function' ? next(url, init) : next;
+  };
+}
+
+function blockedGetUpdates() {
+  return (_url, init) =>
+    new Promise((_resolve, reject) => {
+      init.signal.addEventListener('abort', () => {
+        const error = new Error('aborted');
+        error.name = 'AbortError';
+        reject(error);
+      }, { once: true });
+    });
+}
+
+async function waitFor(predicate, timeoutMs = 2000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!(await predicate())) {
+    if (Date.now() > deadline) throw new Error('waitFor timeout');
+    await new Promise((resolve) => setTimeout(resolve, 2));
+  }
+}
+
 async function makeTempDir(t) {
   const dir = await mkdtemp(join(tmpdir(), 'telegram-bridge-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -135,7 +165,6 @@ test('resolveConfig ép whitelist env thành số nguyên dương, chặn rỗng
 
 test('chat ngoài whitelist và bot bị bỏ, chat hợp lệ ghi inbox rồi lưu offset', async (t) => {
   const dir = await makeTempDir(t);
-  const config = await makeConfig(dir);
   const calls = [];
   const responses = [
     jsonResponse({ result: [{ update_id: 100 }] }),
@@ -151,7 +180,7 @@ test('chat ngoài whitelist và bot bị bỏ, chat hợp lệ ghi inbox rồi l
   const logs = [];
   const bridge = createTelegramBridge({
     fetchImpl: scriptedFetch(responses, calls),
-    config,
+    config: await makeConfig(dir),
     dir,
     sleep: async () => true,
     log: (line) => logs.push(line),
@@ -295,20 +324,26 @@ test('stop() abort fetch đang treo và resolve run()', async (t) => {
   assert.match(logs.join('\n'), /Đã dừng bridge\./);
 });
 
-async function runOutboxTest(dir, htmlText, responses, logs = []) {
+async function runOutboxTest(dir, htmlText, sendResponses, logs = []) {
   await mkdir(join(dir, 'outbox'), { recursive: true });
   const outboxFile = join(dir, 'outbox', 'report-1.json');
   await writeFile(outboxFile, JSON.stringify({ id: 'report-1', chatId: ALLOWED, text: htmlText }));
   const calls = [];
   const bridge = createTelegramBridge({
-    fetchImpl: scriptedFetch(responses, calls),
+    fetchImpl: methodFetch(
+      {
+        getUpdates: [jsonResponse({ result: [] }), jsonResponse({ ok: false }, 409)],
+        sendMessage: sendResponses,
+      },
+      calls,
+    ),
     config: await makeConfig(dir),
     dir,
     sleep: async () => true,
     log: (line) => logs.push(line),
   });
   await bridge.run();
-  return { calls: calls.filter((call) => call.init.method === 'POST'), outboxFile };
+  return { calls: calls.filter((call) => call.method === 'sendMessage'), outboxFile };
 }
 
 test('escapeHtml thoát đúng ký tự đặc biệt cho nội dung lạ', () => {
@@ -319,10 +354,7 @@ test('escapeHtml thoát đúng ký tự đặc biệt cho nội dung lạ', () =
 test('outbox gửi HTML parse_mode, cắt 4000 ký tự rồi xoá file', async (t) => {
   const dir = await makeTempDir(t);
   const { calls, outboxFile } = await runOutboxTest(dir, `<b>TIÊU ĐỀ</b>\n• ${'x'.repeat(4100)}`, [
-    jsonResponse({ result: [] }),
-    jsonResponse({ result: [] }),
     jsonResponse({ ok: true }),
-    jsonResponse({ ok: false }, 409),
   ]);
 
   assert.equal(calls.length, 1);
@@ -342,7 +374,7 @@ test('outbox 400 do parse → fallback plain text đúng 1 lần rồi xoá file
   const { calls, outboxFile } = await runOutboxTest(
     dir,
     '<b>TIÊU ĐỀ</b>\n• A &amp; B',
-    [jsonResponse({ result: [] }), jsonResponse({ result: [] }), jsonResponse({ ok: false }, 400), jsonResponse({ ok: true }), jsonResponse({ ok: false }, 409)],
+    [jsonResponse({ ok: false }, 400), jsonResponse({ ok: true })],
     logs,
   );
 
@@ -363,7 +395,7 @@ test('outbox 400 ở cả hai lần thử → dừng, không retry vô hạn', a
   const { calls, outboxFile } = await runOutboxTest(
     dir,
     '<b>LỖI</b>',
-    [jsonResponse({ result: [] }), jsonResponse({ result: [] }), jsonResponse({ ok: false }, 400), jsonResponse({ ok: false }, 400), jsonResponse({ ok: false }, 409)],
+    [jsonResponse({ ok: false }, 400), jsonResponse({ ok: false }, 400)],
     logs,
   );
 
@@ -371,6 +403,7 @@ test('outbox 400 ở cả hai lần thử → dừng, không retry vô hạn', a
   assert.equal(JSON.parse(calls[1].init.body).parse_mode, undefined);
   assert.equal(await readFile(outboxFile, 'utf8').then(() => true, () => false), true);
   assert.match(logs.join('\n'), /400 sau 2 lần thử/);
+  assert.deepEqual(await readdir(join(dir, 'quarantine')), []);
 });
 
 test('outbox chat lạ bị bỏ, không gửi sendMessage', async (t) => {
@@ -406,15 +439,21 @@ test('log không chứa token, chat ID hay response body', async (t) => {
   const CHAT_ID = '771234';
   const logs = [];
   const calls = [];
-  const responses = [
-    jsonResponse({ result: [] }),
-    jsonResponse({ result: [{ update_id: 1, secret_body: TOKEN }] }),
-    jsonResponse({ ok: false, detail: CHAT_ID }, 400),
-    jsonResponse({ ok: false, detail: TOKEN }, 400),
-    jsonResponse({ ok: false }, 409),
-  ];
   const bridge = createTelegramBridge({
-    fetchImpl: scriptedFetch(responses, calls),
+    fetchImpl: methodFetch(
+      {
+        getUpdates: [
+          jsonResponse({ result: [] }),
+          jsonResponse({ result: [{ update_id: 1, secret_body: TOKEN }] }),
+          jsonResponse({ ok: false }, 409),
+        ],
+        sendMessage: [
+          jsonResponse({ ok: false, detail: CHAT_ID }, 400),
+          jsonResponse({ ok: false, detail: TOKEN }, 400),
+        ],
+      },
+      calls,
+    ),
     config: await makeConfig(dir, `${ALLOWED},${CHAT_ID}`),
     dir,
     sleep: async () => true,
@@ -428,4 +467,149 @@ test('log không chứa token, chat ID hay response body', async (t) => {
   assert.equal(joined.includes('secret_body'), false);
   assert.equal(joined.includes('detail'), false);
   assert.equal(joined.includes('409'), true);
+});
+
+test('getUpdates treo vẫn flush outbox độc lập', async (t) => {
+  const dir = await makeTempDir(t);
+  await mkdir(join(dir, 'outbox'), { recursive: true });
+  const outboxFile = join(dir, 'outbox', 'ack.json');
+  await writeFile(outboxFile, JSON.stringify({ chatId: ALLOWED, text: 'ack' }));
+  const calls = [];
+  const bridge = createTelegramBridge({
+    fetchImpl: methodFetch(
+      { getUpdates: [blockedGetUpdates()], sendMessage: [jsonResponse({ ok: true })] },
+      calls,
+    ),
+    config: await makeConfig(dir),
+    dir,
+    log: () => {},
+  });
+
+  const running = bridge.run();
+  await waitFor(() => calls.some((call) => call.method === 'sendMessage'));
+  bridge.stop();
+  await running;
+
+  assert.equal(calls.filter((call) => call.method === 'sendMessage').length, 1);
+  assert.equal(await readFile(outboxFile, 'utf8').then(() => true, () => false), false);
+});
+
+test('getUpdates lỗi HTTP kéo dài vẫn flush outbox', async (t) => {
+  const dir = await makeTempDir(t);
+  await mkdir(join(dir, 'outbox'), { recursive: true });
+  const outboxFile = join(dir, 'outbox', 'ack.json');
+  await writeFile(outboxFile, JSON.stringify({ chatId: ALLOWED, text: 'ack' }));
+  const calls = [];
+  const bridge = createTelegramBridge({
+    fetchImpl: methodFetch(
+      {
+        getUpdates: [() => jsonResponse({ ok: false }, 500)],
+        sendMessage: [jsonResponse({ ok: true })],
+      },
+      calls,
+    ),
+    config: await makeConfig(dir),
+    dir,
+    sleep: async (ms, signal) => {
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 1);
+        signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+      });
+      return true;
+    },
+    log: () => {},
+  });
+
+  const running = bridge.run();
+  await waitFor(() => calls.some((call) => call.method === 'sendMessage'));
+  bridge.stop();
+  await running;
+
+  assert.equal(calls.filter((call) => call.method === 'sendMessage').length, 1);
+  assert.equal(await readFile(outboxFile, 'utf8').then(() => true, () => false), false);
+});
+
+test('file outbox parse lỗi bị chuyển quarantine, không mất', async (t) => {
+  const dir = await makeTempDir(t);
+  await mkdir(join(dir, 'outbox'), { recursive: true });
+  await writeFile(join(dir, 'outbox', 'broken.json'), '{not-json');
+  const calls = [];
+  const bridge = createTelegramBridge({
+    fetchImpl: methodFetch({ getUpdates: [blockedGetUpdates()] }, calls),
+    config: await makeConfig(dir),
+    dir,
+    log: () => {},
+  });
+
+  const running = bridge.run();
+  await waitFor(async () => (await readdir(join(dir, 'quarantine'))).length === 1);
+  bridge.stop();
+  await running;
+
+  assert.deepEqual(await readdir(join(dir, 'outbox')), []);
+  assert.equal(calls.some((call) => call.method === 'sendMessage'), false);
+});
+
+test('gửi hỏng retry bounded rồi quarantine, không gửi vô hạn', async (t) => {
+  const dir = await makeTempDir(t);
+  await mkdir(join(dir, 'outbox'), { recursive: true });
+  await writeFile(join(dir, 'outbox', 'ack.json'), JSON.stringify({ chatId: ALLOWED, text: 'ack' }));
+  const calls = [];
+  let clock = 1000;
+  const bridge = createTelegramBridge({
+    fetchImpl: methodFetch(
+      {
+        getUpdates: [blockedGetUpdates()],
+        sendMessage: [
+          jsonResponse({ ok: false }, 500),
+          jsonResponse({ ok: false }, 500),
+          jsonResponse({ ok: false }, 500),
+          jsonResponse({ ok: true }),
+        ],
+      },
+      calls,
+    ),
+    config: await makeConfig(dir),
+    dir,
+    now: () => { clock += 5000; return clock; },
+    flushIntervalMs: 5,
+    log: () => {},
+  });
+
+  const running = bridge.run();
+  await waitFor(async () => (await readdir(join(dir, 'quarantine'))).length === 1);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  bridge.stop();
+  await running;
+
+  const sends = calls.filter((call) => call.method === 'sendMessage');
+  assert.equal(sends.length, 3);
+  assert.deepEqual(await readdir(join(dir, 'outbox')), []);
+});
+
+test('gọi flushOutbox đồng thời chỉ gửi mỗi file một lần', async (t) => {
+  const dir = await makeTempDir(t);
+  await mkdir(join(dir, 'outbox'), { recursive: true });
+  await writeFile(join(dir, 'outbox', 'ack.json'), JSON.stringify({ chatId: ALLOWED, text: 'ack' }));
+  const calls = [];
+  const bridge = createTelegramBridge({
+    fetchImpl: methodFetch(
+      {
+        sendMessage: [async () => {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          return jsonResponse({ ok: true });
+        }],
+      },
+      calls,
+    ),
+    config: await makeConfig(dir),
+    dir,
+    log: () => {},
+  });
+
+  await Promise.all([bridge.flushOutbox(), bridge.flushOutbox(), bridge.flushOutbox()]);
+  bridge.stop();
+
+  assert.equal(calls.filter((call) => call.method === 'sendMessage').length, 1);
+  assert.deepEqual(await readdir(join(dir, 'outbox')), []);
 });

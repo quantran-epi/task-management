@@ -17,6 +17,9 @@ const MAX_TEXT = 4000;
 const MAX_OUTBOX_FAILURES = 3;
 const BACKOFF_MIN = 2000;
 const BACKOFF_MAX = 30000;
+const FLUSH_INTERVAL_MS = 2000;
+const SEND_TIMEOUT_MS = 10000;
+const QUARANTINE_DIR_NAME = 'quarantine';
 const HTML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const PLAIN_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
 
@@ -89,7 +92,7 @@ export async function resolveConfig({ env = process.env, home = homedir() } = {}
     throw new Error('Whitelist chat ID rỗng hoặc không hợp lệ. Cấp TELEGRAM_BRIDGE_ALLOWED_CHAT_IDS hoặc file cấu hình.');
   }
 
-  for (const path of [dir, join(dir, 'inbox'), join(dir, 'outbox')]) {
+  for (const path of [dir, join(dir, 'inbox'), join(dir, 'outbox'), join(dir, QUARANTINE_DIR_NAME)]) {
     await mkdir(path, { recursive: true, mode: 0o700 });
   }
   return { botToken, allowedChatIds, dir };
@@ -137,23 +140,31 @@ export function createTelegramBridge({
   signal,
   sleep = defaultSleep,
   log = (line) => console.log(`[telegram-bridge] ${line}`),
+  flushIntervalMs = FLUSH_INTERVAL_MS,
+  now = () => Date.now(),
 } = {}) {
   const inboxDir = join(dir, 'inbox');
   const outboxDir = join(dir, 'outbox');
+  const quarantineDir = join(dir, QUARANTINE_DIR_NAME);
   const statePath = join(dir, 'state.json');
   const controller = new AbortController();
+  const flushController = new AbortController();
+  const flushTimerController = new AbortController();
   const outboxFailures = new Map();
   let stopped = false;
+  let flushQueue = Promise.resolve();
   let backoffMs = BACKOFF_MIN;
 
   const onExternalAbort = () => stop();
-  if (signal?.aborted) controller.abort();
+  if (signal?.aborted) stop();
   else signal?.addEventListener('abort', onExternalAbort, { once: true });
 
   function stop() {
     if (stopped) return;
     stopped = true;
     controller.abort();
+    flushController.abort();
+    flushTimerController.abort();
     signal?.removeEventListener('abort', onExternalAbort);
     log('Đã dừng bridge.');
   }
@@ -231,54 +242,67 @@ export function createTelegramBridge({
     return nextOffset;
   }
 
-  async function noteOutboxFailure(name, path) {
-    const count = (outboxFailures.get(name) ?? 0) + 1;
-    outboxFailures.set(name, count);
-    if (count >= MAX_OUTBOX_FAILURES) {
+  async function quarantineOutboxFile(name, path) {
+    try {
+      await rename(path, join(quarantineDir, `${name}.${randomUUID()}`));
+    } catch {
       await unlink(path).catch(() => {});
-      outboxFailures.delete(name);
-      log(`Bỏ file outbox ${name} sau ${count} lần gửi hỏng.`);
     }
+    outboxFailures.delete(name);
   }
 
-  async function flushOutbox() {
+  async function noteOutboxFailure(name, path) {
+    const count = (outboxFailures.get(name)?.count ?? 0) + 1;
+    if (count >= MAX_OUTBOX_FAILURES) {
+      await quarantineOutboxFile(name, path);
+      log(`Bỏ file outbox ${name} vào quarantine sau ${count} lần gửi hỏng.`);
+      return;
+    }
+    const notBefore = now() + Math.min(BACKOFF_MIN * 2 ** (count - 1), BACKOFF_MAX);
+    outboxFailures.set(name, { count, notBefore });
+  }
+
+  async function sendMessage(body) {
+    return fetchImpl(apiUrl('sendMessage'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.any([flushController.signal, AbortSignal.timeout(SEND_TIMEOUT_MS)]),
+    });
+  }
+
+  async function flushOutboxOnce() {
     const names = (await readdir(outboxDir)).filter((name) => name.endsWith('.json')).sort();
     for (const name of names) {
-      if (stopped) return;
+      if (stopped || flushController.signal.aborted) return;
+      const failure = outboxFailures.get(name);
+      if (failure && now() < failure.notBefore) continue;
       const path = join(outboxDir, name);
       let payload;
       try {
         payload = JSON.parse(await readFile(path, 'utf8'));
       } catch {
-        await unlink(path).catch(() => {});
+        await quarantineOutboxFile(name, path);
+        log(`Bỏ file outbox ${name} vào quarantine do parse lỗi.`);
         continue;
       }
       const chatId = Number(payload?.chatId);
       if (!config.allowedChatIds.has(chatId)) continue;
       if (typeof payload?.text !== 'string' || payload.text.length === 0) {
-        await unlink(path).catch(() => {});
+        await quarantineOutboxFile(name, path);
+        log(`Bỏ file outbox ${name} vào quarantine do nội dung không hợp lệ.`);
         continue;
       }
       const htmlText = payload.text.slice(0, MAX_TEXT);
-      const attempts = [{ chat_id: chatId, text: htmlText, parse_mode: 'HTML' }];
+      const htmlBody = { chat_id: chatId, text: htmlText, parse_mode: 'HTML' };
+      const attempts = [htmlBody];
       try {
-        let response = await fetchImpl(apiUrl('sendMessage'), {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(attempts[0]),
-          signal: controller.signal,
-        });
+        let response = await sendMessage(htmlBody);
         if (response.status === 400) {
           log('sendMessage từ chối HTML (400), thử lại plain text.');
-          const plainText = htmlToPlain(htmlText).slice(0, MAX_TEXT);
-          const fallback = { chat_id: chatId, text: plainText };
-          attempts.push(fallback);
-          response = await fetchImpl(apiUrl('sendMessage'), {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(fallback),
-            signal: controller.signal,
-          });
+          const plainBody = { chat_id: chatId, text: htmlToPlain(htmlText).slice(0, MAX_TEXT) };
+          attempts.push(plainBody);
+          response = await sendMessage(plainBody);
         }
         if (response.ok) {
           await unlink(path).catch(() => {});
@@ -288,14 +312,36 @@ export function createTelegramBridge({
           await noteOutboxFailure(name, path);
         }
       } catch {
-        if (stopped) return;
+        if (stopped || flushController.signal.aborted) return;
         log('sendMessage lỗi mạng.');
         await noteOutboxFailure(name, path);
       }
     }
   }
 
-  async function run() {
+  function flushOutbox() {
+    if (stopped || flushController.signal.aborted) return Promise.resolve();
+    flushQueue = flushQueue.then(async () => {
+      if (stopped || flushController.signal.aborted) return;
+      try {
+        await flushOutboxOnce();
+      } catch {
+        log('Lỗi khi quét outbox; sẽ thử lại ở chu kỳ sau.');
+      }
+    });
+    return flushQueue;
+  }
+
+  async function runFlushLoop() {
+    await flushOutbox();
+    while (!flushTimerController.signal.aborted) {
+      await defaultSleep(flushIntervalMs, flushTimerController.signal);
+      if (flushTimerController.signal.aborted) break;
+      await flushOutbox();
+    }
+  }
+
+  async function pollLoop() {
     let offset = await readOffset();
     if (offset === null) {
       while (!stopped) {
@@ -336,11 +382,20 @@ export function createTelegramBridge({
       backoffMs = BACKOFF_MIN;
       const updates = Array.isArray(body.result) ? body.result : [];
       offset = await handleUpdates(updates, offset);
-      await flushOutbox();
     }
   }
 
-  return { run, stop };
+  async function run() {
+    const flushTask = runFlushLoop();
+    try {
+      await pollLoop();
+    } finally {
+      flushTimerController.abort();
+      await flushTask;
+    }
+  }
+
+  return { run, stop, flushOutbox };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
