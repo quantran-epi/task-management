@@ -59,6 +59,10 @@ const SVG_ALLOWED_ATTRIBUTES = new Set([
 const SVG_FORBIDDEN_VALUE_RE = /@import|javascript:|data:|vbscript:|file:|expression\(|\\/i;
 const SVG_URL_RE = /url\(\s*(['"]?)([^'")]*)\1\s*\)/gi;
 const SVG_INTERNAL_ID_RE = /^[A-Za-z_][\w.:-]*$/;
+// Pretty-printed model SVG carries whitespace text nodes; <text>/<tspan>/<title>/<desc>
+// carry visible labels. Text content is inert in SVG (no script/CSS engine), so allow it
+// only inside these elements. Everything else stays element-only.
+const SVG_TEXT_BEARING_ELEMENTS = new Set(['text', 'tspan', 'title', 'desc']);
 
 export function sanitizeSvgForRaster(svg: string): string | null {
   if (!svg || svg.length > MAX_SVG_SOURCE_CHARS || /<!doctype|<!entity/i.test(svg)) return null;
@@ -72,7 +76,15 @@ export function sanitizeSvgForRaster(svg: string): string | null {
   if (doc.querySelector('parsererror')) return null;
   const walker = doc.createTreeWalker(doc, NodeFilter.SHOW_ALL);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (node.nodeType !== Node.ELEMENT_NODE && node.nodeType !== Node.DOCUMENT_NODE) return null;
+    if (node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.DOCUMENT_NODE) continue;
+    if (node.nodeType === Node.TEXT_NODE) {
+      // Whitespace between elements, plus labels inside text-bearing elements, are safe.
+      const parent = node.parentElement;
+      const hasText = (node.textContent || '').trim() !== '';
+      if (!parent || (hasText && !SVG_TEXT_BEARING_ELEMENTS.has(parent.localName.toLowerCase()))) return null;
+      continue;
+    }
+    return null;
   }
   const root = doc.documentElement;
   if (!root || root.localName !== 'svg' || (root.namespaceURI && root.namespaceURI !== 'http://www.w3.org/2000/svg')) return null;
@@ -392,8 +404,10 @@ export async function prepareDocumentImages(
   }
   for (const { block, code } of fenced) {
     const image = await renderMermaidToPng(code, deps);
-    if (!image || !addImage(`mermaid:${code}`, image)) continue;
+    if (!image) continue;
     const dataUrl = `data:image/png;base64,${base64FromBytes(image.data)}`;
+    // Key must match the rewritten markdown src — DOCX/PPTX exporters look images up by src.
+    if (!addImage(dataUrl, image)) continue;
     prepared = prepared.replace(block, `![Sơ đồ](${dataUrl})`);
   }
 
