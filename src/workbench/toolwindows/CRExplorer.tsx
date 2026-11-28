@@ -393,18 +393,14 @@ export function CRExplorer({ db = defaultDb, onSelectChangeRequest }: CRExplorer
         initialTargets={crModalTargets}
         onClose={() => setCrModalOpen(false)}
         onSave={async (values) => {
-          try {
-            if (editingCR) {
-              await updateChangeRequest(editingCR.id, values as any, db);
-              message.success('Đã cập nhật Change Request');
-            } else {
-              await createChangeRequest(values as any, db);
-              message.success('Đã tạo Change Request mới');
-            }
-            setCrModalOpen(false);
-          } catch {
-            message.error('Không thể lưu Change Request');
+          if (editingCR) {
+            await updateChangeRequest(editingCR.id, values as any, db);
+            message.success('Đã cập nhật Change Request');
+          } else {
+            await createChangeRequest(values as any, db);
+            message.success('Đã tạo Change Request mới');
           }
+          setCrModalOpen(false);
         }}
         db={db}
       />

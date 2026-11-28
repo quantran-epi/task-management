@@ -73,18 +73,14 @@ export const ChangeRequestsView: React.FC<ChangeRequestsViewProps> = ({ db = def
   };
 
   const handleSaveCR = async (values: ChangeRequestInput | ChangeRequestUpdate) => {
-    try {
-      if (editingCR) {
-        await updateChangeRequest(editingCR.id, values as ChangeRequestUpdate, db);
-        message.success('Đã cập nhật Change Request');
-      } else {
-        await createChangeRequest(values as ChangeRequestInput, db);
-        message.success('Đã tạo Change Request mới');
-      }
-      setCrModalOpen(false);
-    } catch {
-      message.error('Không thể lưu Change Request');
+    if (editingCR) {
+      await updateChangeRequest(editingCR.id, values as ChangeRequestUpdate, db);
+      message.success('Đã cập nhật Change Request');
+    } else {
+      await createChangeRequest(values as ChangeRequestInput, db);
+      message.success('Đã tạo Change Request mới');
     }
+    setCrModalOpen(false);
   };
 
   const handleDeleteCRPrompt = (cr: ChangeRequest) => {

@@ -13,7 +13,7 @@ import { isSubsystem } from './systemRepo';
 import { deleteChangeRequestWithCascade } from './cascadeRepo';
 
 /** D-25: a CR may only target subsystems that exist. Parents can never enter `targets`. */
-async function assertTargetsAreSubsystems(
+export async function assertTargetsAreSubsystems(
   targets: readonly CrTargetInput[],
   db: TaskPlannerDatabase
 ): Promise<void> {

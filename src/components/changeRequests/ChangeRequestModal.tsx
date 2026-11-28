@@ -15,6 +15,7 @@ import { createJiraIssue } from '../../services/jira/jiraApi';
 import { textToAdf } from '../../services/jira/adf';
 import { getJiraApiToken } from '../../services/jiraTokenService';
 import { TargetSystemsSelector } from './TargetSystemsSelector';
+import { assertTargetsAreSubsystems } from '../../db/repositories/changeRequestRepo';
 import type { ChangeRequestInput, ChangeRequestUpdate } from '../../validation/schemas';
 
 export interface ChangeRequestModalProps {
@@ -309,6 +310,17 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
               type: 'array',
               min: 1,
               message: 'Vui lòng chọn ít nhất 1 subsystem chịu ảnh hưởng.',
+            },
+            {
+              // D-25: form and repo share one validator — no duplicated subsystem rule.
+              validator: async (_: unknown, values: string[] | undefined) => {
+                try {
+                  await assertTargetsAreSubsystems((values ?? []).map((systemId) => ({ systemId })), db);
+                } catch (err) {
+                  return Promise.reject(err instanceof Error ? err.message : String(err));
+                }
+                return Promise.resolve();
+              },
             },
           ]}
           extra="Chọn các dịch vụ, database schema hoặc worker job trong Enterprise Catalog sẽ thay đổi mã nguồn trong đợt CR này."
