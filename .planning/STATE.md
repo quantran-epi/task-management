@@ -28,6 +28,7 @@ See: .planning/PROJECT.md (updated 2026-11-21)
 Phase: 52 (cr-milestones-t-ng-m-c-tri-n-khai-gi-a-cr-v-task-milestoneid) — COMPLETE
 Plan: 5 of 5 — complete
 Status: Verification passed (11/11 must-haves, `52-VERIFICATION.md`)
+Last activity: 2026-11-28 - Completed quick task 261128-tb5: safe SVG fallback rasterizes to PNG media in AI chat DOCX/PPTX (5ca27247..17e5d996).
 Last activity: 2026-11-28 - Completed quick task 261128-ral: DOCX/PPTX image media survives AI chat re-download (f4ddb354).
 Last activity: 2026-11-28 - Completed quick task 261128-sro: advanced task filter date range pickers on separate rows (460823c2, fb1972d6).
 Last activity: 2026-11-28 - Completed quick task 261128-s0b: CR target validation share rule and planner responsive fix (aa9f05a2, fff15f7f, 68d06d82).
@@ -224,6 +225,7 @@ Progress: [██████████] 100%
 | 261128-om1 | 4 bảng màu suy từ accent khoá, đổi realtime ở TitleBar, đồng bộ wrapper/root/AntD/4 popout; classic giữ nguyên token | 2026-11-28 | 269123de, 98b3ea44 | Verified (Chrome 4×2 light/dark + 36 scoped tests) | [261128-om1-dynamic-color-palette-theme-switch](./quick/261128-om1-dynamic-color-palette-theme-switch/) |
 | 261128-s0b | Fix 2 finding audit v2: CR target dùng chung rule subsystem form↔repo, save fail giữ modal/input; planner grid và header responsive 1280/768/375 | 2026-11-28 | aa9f05a2, fff15f7f, 68d06d82 | Verified (Chrome 1280/768/375 light/dark + 17 scoped tests) | [261128-s0b-fix-2-audit-findings-cr-target-validatio](./quick/261128-s0b-fix-2-audit-findings-cr-target-validatio/) |
 | 261128-ral | Giữ media DOCX/PPTX qua artifact AI chat khi tải lại; script sandbox nhận ảnh, generate_pptx hướng markdownContent, BMP, backup schema | 2026-11-28 | f4ddb354 | Verified (Chrome light/dark + 32 scoped tests) | [261128-ral-fix-docx-pptx-image-artifacts](./quick/261128-ral-fix-docx-pptx-image-artifacts/) |
+| 261128-tb5 | Fallback SVG an toàn cho ảnh DOCX/PPTX: whitelist DOMParser, raster canvas PNG, hợp đồng ```svg trong tool/error/prompt; raster cũ giữ nguyên | 2026-11-28 | 5ca27247, df97d45b, 126c52c6, 75992f27, 17e5d996 | Verified (Chrome UAT 3 ca + 33 scoped tests) | [261128-tb5-svg-fallback-for-docx-pptx-image-artifac](./quick/261128-tb5-svg-fallback-for-docx-pptx-image-artifac/) |
 | 261128-sro | Task list advanced filter: mỗi date range picker một dòng full-width trong popover, select giữ grid 2 cột | 2026-11-28 | 460823c2, fb1972d6 | Verified (Chrome 1280/768 light/dark + 1 scoped test) | [261128-sro-fix-task-filter-popover-range-picker-row](./quick/261128-sro-fix-task-filter-popover-range-picker-row/) |
 
 ## Accumulated Context
