@@ -28,6 +28,7 @@ See: .planning/PROJECT.md (updated 2026-11-21)
 Phase: 52 (cr-milestones-t-ng-m-c-tri-n-khai-gi-a-cr-v-task-milestoneid) — COMPLETE
 Plan: 5 of 5 — complete
 Status: Verification passed (11/11 must-haves, `52-VERIFICATION.md`)
+Last activity: 2026-11-28 - Completed quick task 261128-ral: DOCX/PPTX image media survives AI chat re-download (f4ddb354).
 Last activity: 2026-11-28 - Completed quick task 261128-s0b: CR target validation share rule and planner responsive fix (aa9f05a2, fff15f7f, 68d06d82).
 Last activity: 2026-11-28 -- Quick task 261128-eb6 complete: Command Deck CR detail + task insight layout (eef54006, 6001f719)
 Last activity: 2026-11-28 -- Quick task 261128-fqs complete: dark-mode planner/tasklist/splash polish (80276409, c51ec8ad, 5f362408, e474c098, a83eba75)
@@ -219,6 +220,7 @@ Progress: [██████████] 100%
 | 261128-kji | Bỏ danh sách tài liệu khỏi modal cấu hình bộ, chuyển sửa/xoá/thêm/sắp xếp sang màn hình bộ tài liệu | 2026-11-28 | 3f59d7c9, dc798952, d1820272 | Verified (Chrome 1280/768/390 light/dark + 11 scoped tests) | [261128-kji-b-danh-s-ch-t-i-li-u-kh-i-modal-c-u-h-nh](./quick/261128-kji-b-danh-s-ch-t-i-li-u-kh-i-modal-c-u-h-nh/) |
 | 261128-om1 | 4 bảng màu suy từ accent khoá, đổi realtime ở TitleBar, đồng bộ wrapper/root/AntD/4 popout; classic giữ nguyên token | 2026-11-28 | 269123de, 98b3ea44 | Verified (Chrome 4×2 light/dark + 36 scoped tests) | [261128-om1-dynamic-color-palette-theme-switch](./quick/261128-om1-dynamic-color-palette-theme-switch/) |
 | 261128-s0b | Fix 2 finding audit v2: CR target dùng chung rule subsystem form↔repo, save fail giữ modal/input; planner grid và header responsive 1280/768/375 | 2026-11-28 | aa9f05a2, fff15f7f, 68d06d82 | Verified (Chrome 1280/768/375 light/dark + 17 scoped tests) | [261128-s0b-fix-2-audit-findings-cr-target-validatio](./quick/261128-s0b-fix-2-audit-findings-cr-target-validatio/) |
+| 261128-ral | Giữ media DOCX/PPTX qua artifact AI chat khi tải lại; script sandbox nhận ảnh, generate_pptx hướng markdownContent, BMP, backup schema | 2026-11-28 | f4ddb354 | Verified (Chrome light/dark + 32 scoped tests) | [261128-ral-fix-docx-pptx-image-artifacts](./quick/261128-ral-fix-docx-pptx-image-artifacts/) |
 
 ## Accumulated Context
 
