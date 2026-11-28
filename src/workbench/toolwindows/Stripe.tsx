@@ -96,13 +96,13 @@ export function Stripe({ slot, items, bottomItems }: StripeProps) {
 
   return (
     <aside
+      className="workbench-stripe"
       aria-label={`${slot} tool window stripe`}
       style={{
         width: isHorizontal ? '100%' : 'var(--stripe-width, 36px)',
         minWidth: isHorizontal ? 'auto' : 'var(--stripe-width, 36px)',
         height: isHorizontal ? 'var(--stripe-width, 36px)' : '100%',
         minHeight: isHorizontal ? 'var(--stripe-width, 36px)' : 'auto',
-        background: 'transparent',
         display: 'flex',
         flexDirection: isHorizontal ? 'row' : 'column',
         alignItems: 'center',

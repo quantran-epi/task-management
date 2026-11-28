@@ -11,11 +11,12 @@
      by applyCssVariables() from src/styles/tokens.ts onto the theme wrapper. */
   --handle-line-color: var(--border-strong);
   --handle-line-color-hover: var(--accent);
-  /* Outer frame tint follows the active palette/mode; islands keep their own opaque surface. */
-  --app-gradient: radial-gradient(900px 420px at 12% -8%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%), var(--bg-frame);
+  /* Chrome tint follows the active palette/mode; islands keep their own opaque surface. */
+  --chrome-gradient: linear-gradient(135deg, color-mix(in srgb, var(--accent) 7%, transparent), transparent 60%), var(--bg-frame);
 }
-.taskmate-workbench-theme {
-  background: var(--app-gradient);
+.workbench-titlebar,
+.workbench-stripe {
+  background: var(--chrome-gradient);
 }
 
 /* Resizable divider styles */

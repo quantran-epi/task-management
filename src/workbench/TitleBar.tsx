@@ -57,7 +57,6 @@ export function TitleBar({
   const dragStyle: CSSProperties = {
     height: 'var(--titlebar-height, 40px)',
     minHeight: 'var(--titlebar-height, 40px)',
-    background: 'transparent',
     borderBottom: '1px solid var(--border-strong, #d1d3d9)',
     display: 'flex',
     alignItems: 'center',
@@ -79,7 +78,7 @@ export function TitleBar({
 
   return (
     <>
-      <header data-tauri-drag-region style={dragStyle}>
+      <header className="workbench-titlebar" data-tauri-drag-region style={dragStyle}>
         {/* Left: App Logo & Brand Name */}
         <div
           style={{
