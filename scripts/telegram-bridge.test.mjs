@@ -85,13 +85,14 @@ async function readState(dir) {
   return JSON.parse(await readFile(join(dir, 'state.json'), 'utf8'));
 }
 
-function update(id, chatId, text, isBot = false) {
+function update(id, chatId, text, isBot = false, replyToMessage) {
   return {
     update_id: id,
     message: {
       text,
       chat: { id: chatId },
       from: { id: chatId, is_bot: isBot },
+      ...(replyToMessage ? { reply_to_message: replyToMessage } : {}),
     },
   };
 }
@@ -198,6 +199,47 @@ test('chat ngoài whitelist và bot bị bỏ, chat hợp lệ ghi inbox rồi l
   assert.match(inbox[0].receivedAt, /^\d{4}-\d{2}-\d{2}T/);
   assert.deepEqual(await readState(dir), { offset: 104 });
   assert.match(logs.join('\n'), /409/);
+});
+
+test('reply_to_message được lưu dưới dạng dữ liệu, không dùng làm lệnh', async (t) => {
+  const dir = await makeTempDir(t);
+  const longText = 'x'.repeat(1400);
+  const responses = [
+    jsonResponse({ result: [{ update_id: 20 }] }),
+    jsonResponse({
+      result: [
+        update(21, ALLOWED, '/status now', false, {
+          message_id: 77,
+          chat: { id: ALLOWED },
+          from: { id: 99, username: 'boss', first_name: 'Sếp' },
+          text: `/danger ${longText}`,
+        }),
+        update(22, ALLOWED, 'ok', false, { text: 'không có message_id' }),
+      ],
+    }),
+    jsonResponse({ ok: false }, 409),
+  ];
+  const bridge = createTelegramBridge({
+    fetchImpl: scriptedFetch(responses, []),
+    config: await makeConfig(dir),
+    dir,
+    sleep: async () => true,
+    log: () => {},
+  });
+
+  await bridge.run();
+
+  const inbox = await readInbox(dir);
+  assert.equal(inbox.length, 2);
+  assert.equal(inbox[0].command, 'status');
+  assert.deepEqual(inbox[0].replyTo, {
+    messageId: 77,
+    chatId: ALLOWED,
+    fromName: 'boss',
+    text: `/danger ${'x'.repeat(992)}`,
+  });
+  assert.equal(inbox[0].text, '/status now');
+  assert.equal('replyTo' in inbox[1], false);
 });
 
 test('update_id lặp trong cùng batch chỉ xử lý một lần', async (t) => {

@@ -14,6 +14,7 @@ const DEFAULT_DIR_NAME = join('.taskmate', 'telegram-bridge');
 const POLL_TIMEOUT = 10;
 const BOOTSTRAP_LIMIT = 100;
 const MAX_TEXT = 4000;
+const MAX_REPLY_TEXT = 1000;
 const MAX_OUTBOX_FAILURES = 3;
 const BACKOFF_MIN = 2000;
 const BACKOFF_MAX = 30000;
@@ -133,6 +134,28 @@ function parseCommand(text) {
   return { command, args: rest.join(' ').trim() };
 }
 
+function firstString(...values) {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim() !== '') return value;
+  }
+  return undefined;
+}
+
+/** Quote metadata only — never parsed as a command or instruction. */
+function readReplyContext(reply) {
+  const messageId = Number(reply?.message_id);
+  if (!Number.isSafeInteger(messageId) || messageId <= 0) return undefined;
+  const chatId = Number(reply?.chat?.id);
+  const fromName = firstString(reply?.from?.username, reply?.from?.first_name, reply?.from?.last_name);
+  const rawText = typeof reply?.text === 'string' ? reply.text : '';
+  return {
+    messageId,
+    ...(Number.isSafeInteger(chatId) && chatId > 0 ? { chatId } : {}),
+    ...(fromName ? { fromName } : {}),
+    ...(rawText !== '' ? { text: rawText.slice(0, MAX_REPLY_TEXT) } : {}),
+  };
+}
+
 export function createTelegramBridge({
   fetchImpl = fetch,
   config,
@@ -228,12 +251,14 @@ export function createTelegramBridge({
       if (!config.allowedChatIds.has(chatId)) continue;
 
       const { command, args } = parseCommand(message.text);
+      const replyTo = readReplyContext(message.reply_to_message);
       await writeJsonAtomic(join(inboxDir, `${id}.json`), {
         id,
         chatId,
         text: message.text,
         command,
         args,
+        ...(replyTo ? { replyTo } : {}),
         receivedAt: new Date().toISOString(),
       });
       nextOffset = Math.max(nextOffset, id + 1);
