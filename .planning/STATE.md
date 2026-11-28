@@ -60,6 +60,7 @@ Last activity: 2026-11-28 - Completed quick task 261128-ism: task detail Notes w
 Last activity: 2026-11-28 - Completed quick task 261128-kl5: căn giữa nội dung badge CR trong ô tên tác vụ task list.
 Last activity: 2026-11-28 - Completed quick task 261128-k1q: bỏ subtitle thừa và mở rộng dropdown filter task list.
 Last activity: 2026-11-28 - Completed quick tasks 261128-suc/261128-t09: gradient được thử trên TitleBar/Stripe rồi đảo về nền tổng app liền mạch (local attachment), 15 scoped tests + Chrome 4 palette × 2 mode verified.
+Last activity: 2026-11-28 - Completed quick task 261128-tfv: chỉ wrapper theme ngoài cùng vẽ gradient, 2 wrapper lồng transparent; gate + Chrome 4 palette × 2 mode gradientCount=1.
 
 ## Session Continuity: Phase 28 replan (isolated worktree, 2026-11-17)
 
