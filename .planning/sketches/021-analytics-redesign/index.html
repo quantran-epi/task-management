@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sketch 021 — Analytics Redesign</title>
+<link rel="stylesheet" href="../themes/default.css">
+<style>
+  :root[data-scheme="dark"] {
+    --color-bg:#141922; --color-surface:#1c2330; --color-surface-soft:#232b3a;
+    --color-border:#2c3646; --color-border-strong:#3c4860;
+    --color-text:#f7fbff; --color-text-muted:#b8c7dc; --color-text-tertiary:#8fa3bd;
+    --color-primary-soft:#243a6d; --color-warning-bg:#3a2d13;
+    --c1:#5b8def; --c2:#17a5a5; --c3:#8964d4; --c4:#3fb389;
+    --danger-soft:#3b2429; --success-soft:#1e3730; --grid:#2c3646;
+    --seq-1:#16233a; --seq-2:#223761; --seq-3:#30518f; --seq-4:#4470c4; --seq-5:#5b8def; --seq-6:#9bbaff;
+    --bias-under:#8964d4; --bias-over:#17a5a5;
+  }
+  :root {
+    --c1:#2f62d8; --c2:#13c2c2; --c3:#7a52c7; --c4:#2f9e6e;
+    --danger-soft:#faecee; --success-soft:#e7f5ef; --grid:#e9ebf0;
+    --seq-1:#eef3fc; --seq-2:#dbe6fb; --seq-3:#b6cdf7; --seq-4:#8fb0f2; --seq-5:#5f87e8; --seq-6:#2f62d8;
+    --bias-under:#7a52c7; --bias-over:#13c2c2;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:52px 16px 60px;background:var(--color-bg);color:var(--color-text);font-family:var(--font-sans);font-size:var(--text-base)}
+  button,input,select{font:inherit;color:inherit}
+  #variant-nav{position:fixed;top:0;left:0;right:0;z-index:9998;background:var(--color-surface);border-bottom:1px solid var(--color-border);padding:8px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .variant-tab{background:transparent;border:1px solid var(--color-border);border-radius:var(--radius-sm);padding:5px 10px;cursor:pointer;color:var(--color-text-muted)}
+  .variant-tab:hover{border-color:var(--color-primary);color:var(--color-primary)}
+  .variant-tab.active{background:var(--color-primary);color:#fff;border-color:var(--color-primary)}
+  .hint{margin-left:auto;color:var(--color-text-tertiary);font-size:var(--text-xs)}
+  .stage{max-width:1280px;margin:0 auto}
+  .variant{display:none}
+  .variant.active{display:block}
+  .page-head{display:flex;align-items:center;gap:var(--space-3);margin-bottom:var(--space-4);flex-wrap:wrap}
+  .page-head h1{margin:0;font-size:var(--text-2xl);letter-spacing:-.02em}
+  .page-head p{margin:2px 0 0;color:var(--color-text-muted);font-size:var(--text-sm)}
+  .seg{margin-left:auto;display:flex;border:1px solid var(--color-border);border-radius:var(--radius-sm);overflow:hidden}
+  .seg button{border:0;border-right:1px solid var(--color-border);background:var(--color-surface);padding:0 10px;height:var(--control-h);cursor:pointer;color:var(--color-text-muted);font-size:var(--text-xs)}
+  .seg button:last-child{border-right:0}
+  .seg button.on{background:var(--color-primary-soft);color:var(--color-primary);font-weight:700}
+  .card{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);box-shadow:var(--shadow-sm);overflow:hidden}
+  .card-h{display:flex;align-items:center;gap:var(--space-2);padding:10px 14px;border-bottom:1px solid var(--color-border);flex-wrap:wrap}
+  .card-h h2{margin:0;font-size:var(--text-base);font-weight:700}
+  .card-h .sub{color:var(--color-text-tertiary);font-size:var(--text-xs)}
+  .card-h .right{margin-left:auto;display:flex;gap:6px}
+  .btn{border:1px solid var(--color-border);background:var(--color-surface);border-radius:var(--radius-sm);height:var(--control-h);padding:0 10px;cursor:pointer;transition:all .15s ease;font-size:var(--text-sm);white-space:nowrap}
+  .btn:hover{border-color:var(--color-primary);color:var(--color-primary)}
+  .btn.sm{height:24px;padding:0 8px;font-size:var(--text-xs)}
+  .mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+  .muted{color:var(--color-text-muted)}
+  .tiny{font-size:var(--text-xs)}
+  .tag{display:inline-flex;padding:1px 6px;border-radius:var(--radius-full);border:1px solid var(--color-border);font-size:10px;white-space:nowrap}
+  .tag.danger{color:var(--color-danger);border-color:var(--color-danger);background:var(--danger-soft)}
+  .tag.ok{color:var(--color-success);border-color:var(--color-success);background:var(--success-soft)}
+  .legend{display:flex;gap:12px;align-items:center;padding:8px 14px;font-size:var(--text-xs);color:var(--color-text-muted);border-bottom:1px solid var(--color-border);flex-wrap:wrap}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+  .plot-wrap{position:relative;padding:14px}
+  .plot{width:100%;height:220px;display:block;overflow:visible}
+  .grid-line{stroke:var(--grid);stroke-width:1}
+  .axis-txt{fill:var(--color-text-tertiary);font:10px var(--font-mono)}
+  .tip{position:absolute;pointer-events:none;background:#111827;color:#fff;font:11px var(--font-mono);padding:5px 8px;border-radius:4px;display:none;z-index:5;white-space:nowrap}
+  .cross{stroke:var(--color-text-tertiary);stroke-width:1;stroke-dasharray:3 3;display:none}
+  /* ---- A insight-first ---- */
+  .hero{display:grid;grid-template-columns:minmax(0,1.2fr) repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+  .hero-main{padding:16px;background:var(--color-surface);border:1px solid var(--color-border);border-left:3px solid var(--color-primary);border-radius:var(--radius-md)}
+  .hero-main .eyebrow{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--color-text-tertiary)}
+  .hero-main .big{font-family:var(--font-mono);font-size:34px;font-weight:700;letter-spacing:-.03em;margin:6px 0 2px}
+  .hero-main .desc{font-size:var(--text-sm);color:var(--color-text-muted)}
+  .insight{padding:14px;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md)}
+  .insight .lbl{font-size:var(--text-xs);color:var(--color-text-muted)}
+  .insight .num{font-family:var(--font-mono);font-size:22px;font-weight:700;margin-top:6px}
+  .insight .delta{font-size:var(--text-xs);margin-top:4px}
+  .up{color:var(--color-success)} .down{color:var(--color-danger)}
+  .grid-2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px}
+  .bars{display:flex;flex-direction:column;gap:8px;padding:14px}
+  .barrow{display:grid;grid-template-columns:100px 1fr 66px;gap:8px;align-items:center;font-size:var(--text-xs)}
+  .bartrack{height:10px;background:var(--color-surface-soft);border-radius:5px;overflow:hidden;display:flex}
+  .barseg{height:100%;border-right:2px solid var(--color-surface)}
+  /* ---- B table-first ---- */
+  .table{width:100%;border-collapse:collapse;table-layout:fixed}
+  .table th{position:sticky;top:52px;background:var(--color-surface-soft);border-bottom:1px solid var(--color-border);text-align:left;font-size:var(--text-xs);color:var(--color-text-muted);padding:8px 10px;white-space:nowrap;z-index:2}
+  .table td{border-bottom:1px solid var(--color-border);padding:8px 10px;font-size:var(--text-sm);vertical-align:middle}
+  .table tbody tr:hover{background:var(--color-surface-soft)}
+  .cohort{font-weight:600}
+  .cohort small{display:block;color:var(--color-text-tertiary);font-family:var(--font-mono);font-size:10px;font-weight:400}
+  .inlinebar{height:8px;background:var(--color-surface-soft);border-radius:4px;overflow:hidden}
+  .inlinebar i{display:block;height:100%;border-radius:4px}
+  .spark{width:76px;height:22px;display:block}
+  .tablefoot{padding:10px 14px;border-top:1px solid var(--color-border);font-size:var(--text-xs);color:var(--color-text-tertiary)}
+  /* ---- C goal/velocity ---- */
+  .goals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+  .goal{padding:12px 14px;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md)}
+  .goal .name{font-size:var(--text-xs);color:var(--color-text-muted)}
+  .goal .n{font-family:var(--font-mono);font-size:20px;font-weight:700;margin-top:4px}
+  .goal .track{height:6px;border-radius:3px;background:var(--color-surface-soft);margin-top:8px;overflow:hidden}
+  .goal .track i{display:block;height:100%;background:var(--c1)}
+  .goal .cap{font-size:10px;color:var(--color-text-tertiary);margin-top:5px}
+  /* ---- D: A+ insight first extended ---- */
+  .d-controls{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+  .d-controls .lbl{font-size:var(--text-xs);color:var(--color-text-muted);margin-right:2px}
+  .opt-chip{border:1px solid var(--color-border);background:var(--color-surface);color:var(--color-text-muted);border-radius:var(--radius-full);padding:3px 9px;font-size:var(--text-xs);cursor:pointer;transition:all .15s ease}
+  .opt-chip:hover{border-color:var(--color-primary);color:var(--color-primary)}
+  .opt-chip.on{border-color:var(--color-primary);background:var(--color-primary-soft);color:var(--color-text)}
+  .d-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .d-card{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);min-width:0;overflow:hidden}
+  .d-card .card-h{padding:9px 12px}
+  .d-card .idx{font:10px var(--font-mono);color:var(--color-primary);border:1px solid var(--color-primary);border-radius:3px;padding:1px 4px}
+  .d-card .why{padding:7px 12px;font-size:var(--text-xs);color:var(--color-text-muted);background:var(--color-surface-soft)}
+  .d-card .why b{color:var(--color-text)}
+  .svgplot{width:100%;height:auto;display:block;overflow:visible}
+  .svgplot .bar{transition:opacity .12s ease}
+  .svgplot .bar:hover{opacity:.72;cursor:pointer}
+  .hit{fill:transparent;cursor:crosshair}
+  .crossline{stroke:var(--color-text-tertiary);stroke-width:1;stroke-dasharray:3 3;display:none;pointer-events:none}
+  .ramp{display:inline-block;width:13px;height:10px;border-radius:2px;margin-right:3px}
+  .state-panel{margin-top:12px;padding:48px 16px;text-align:center;background:var(--color-surface);border:1px dashed var(--color-border-strong);border-radius:var(--radius-md)}
+  .state-panel h3{margin:0 0 6px;font-size:var(--text-lg)}
+  .state-panel p{margin:0 0 14px;color:var(--color-text-muted);font-size:var(--text-sm)}
+  #sketch-tools{position:fixed;bottom:12px;right:12px;z-index:9999;font-family:var(--font-sans);font-size:12px;background:rgba(0,0,0,.72);color:#fff;padding:8px 12px;border-radius:8px;opacity:.42;transition:opacity .2s;display:flex;gap:8px;align-items:center}
+  #sketch-tools:hover{opacity:1}
+  #sketch-tools select,#sketch-tools button{background:#263043;color:#fff;border:1px solid #48546b;border-radius:4px;height:24px;cursor:pointer}
+  .annotation{position:fixed;pointer-events:none;background:#111827;color:#fff;font:11px var(--font-mono);padding:3px 6px;border-radius:4px;z-index:10000;display:none}
+  @media (max-width:900px){
+    .hero{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .hero-main{grid-column:1/-1}
+    .grid-2,.goals,.d-grid{grid-template-columns:1fr}
+    .table th:nth-child(4),.table td:nth-child(4){display:none}
+  }
+</style>
+</head>
+<body>
+<div id="variant-nav">
+  <button class="variant-tab active" data-v="a">A: Insight First</button>
+  <button class="variant-tab" data-v="b">B: Table First</button>
+  <button class="variant-tab" data-v="c">C: Goal / Velocity</button>
+  <button class="variant-tab" data-v="d">D: A+ Insight First Extended</button>
+  <span class="hint">Hover vào điểm/ô để xem tooltip · đổi period · toolbar góc phải</span>
+</div>
+<div class="stage">
+  <section id="variant-a" class="variant active"></section>
+  <section id="variant-b" class="variant"></section>
+  <section id="variant-c" class="variant"></section>
+  <section id="variant-d" class="variant"></section>
+</div>
+<div id="sketch-tools">
+  <select id="scheme" aria-label="Scheme"><option value="light">Light</option><option value="dark">Dark</option></select>
+  <button data-w="375">Phone</button><button data-w="768">Tablet</button><button data-w="1280">Full</button>
+  <button id="table-toggle">Table view</button>
+  <button id="ann-btn">Annotation: off</button>
+</div>
+<div class="annotation" id="annotation"></div>
+
+<script>
+const PERIODS = ['7 ngày qua','14 ngày qua','30 ngày qua','Tất cả'];
+let period = 0;
+const EST = [12,10,14,9,15,11,13,12,10,14,11,13];
+const ACT = [13,12,12,11,18,9,14,13,12,16,10,15];
+const TYPES = [
+  {name:'Backend',      est:52, act:61, color:'var(--c1)'},
+  {name:'Frontend',     est:30, act:27, color:'var(--c2)'},
+  {name:'Data / Planner',est:24, act:34, color:'var(--c3)'},
+  {name:'Review',       est:18, act:14, color:'var(--c4)'},
+];
+const COHORTS = [
+  {name:'CR-12 · v1.6', id:'PROJECT', est:52, act:61, acc:78, trend:[8,9,11,10,13,12,14]},
+  {name:'CR-09 · Planner', id:'PROJECT', est:30, act:35, acc:84, trend:[6,7,6,8,7,9,8]},
+  {name:'CR-14 · Theme', id:'PROJECT', est:18, act:16, acc:91, trend:[4,3,5,4,3,4,3]},
+  {name:'M1 · Auth & Backup', id:'MILESTONE', est:26, act:33, acc:75, trend:[5,6,7,6,8,7,9]},
+  {name:'M3 · Planner', id:'MILESTONE', est:22, act:24, acc:88, trend:[5,4,6,5,5,6,5]},
+  {name:'Backend', id:'WORK TYPE', est:52, act:61, acc:78, trend:[8,9,11,10,13,12,14]},
+  {name:'Review', id:'WORK TYPE', est:18, act:14, acc:91, trend:[3,3,2,4,2,3,2]},
+];
+/* ---- D dataset: giả lập từ các field thật (workSessions, estimatedMinutes, actualMinutes, workType) ---- */
+const DAYS = Array.from({length:12},(_,i)=>String(17+i).padStart(2,'0')+'/11');
+const ROLL = (() => { const out=[]; for(let i=0;i<12;i++){const s=Math.max(0,i-6);let se=0,sa=0;for(let j=s;j<=i;j++){se+=EST[j];sa+=ACT[j]} out.push(Math.max(0,100-Math.abs(sa-se)/se*100))} return out.map(v=>Number(v.toFixed(1))) })();
+const HEAT = [
+  [0,3,6,5,2,0,0],[1,5,7,8,4,1,0],[0,4,6,9,5,2,1],[2,6,8,7,3,1,0],
+  [1,4,7,6,5,0,0],[0,2,5,8,6,3,1],[3,7,9,6,4,2,0],[0,3,4,7,5,1,0],
+  [1,5,6,8,3,0,0],[0,4,7,6,2,1,0],[2,6,8,5,4,2,1],[0,2,3,6,3,0,0],
+];
+const WEEKS = [{l:'T1',v:58},{l:'T2',v:64},{l:'T3',v:51},{l:'T4',v:70},{l:'T5',v:66},{l:'T6',v:72}];
+const TARGET_WEEK = 64;
+const AGE = [
+  {l:'CR-12', a:8,b:5,c:4},{l:'CR-09', a:6,b:4,c:2},{l:'CR-14', a:9,b:3,c:1},{l:'Planner', a:5,b:6,c:7},
+];
+const MIX = [{l:'Backend',v:61,c:'var(--c1)'},{l:'Frontend',v:27,c:'var(--c2)'},{l:'Data / Planner',v:34,c:'var(--c3)'},{l:'Review',v:14,c:'var(--c4)'}];
+const BIAS = [
+  {l:'CR-12 · v1.6',v:23},{l:'M1 · Auth',v:17},{l:'Data / Planner',v:11},{l:'CR-14 · Theme',v:-10},{l:'Frontend',v:-14},{l:'Review',v:-22},
+];
+const FOCUS = {
+  days:['T2','T3','T4','T5','T6','T7','CN'],
+  focus:[4.2,5.1,3.6,5.8,4.9,2.1,3.4],
+  meeting:[1.2,.8,1.5,.9,1.1,.4,.7],
+  review:[.9,1.1,.8,1.2,.7,.3,.6],
+};
+const D_OPTIONS = [
+  {id:'acc', name:'1 · Estimate vs Actual + rolling accuracy', why:'So ngày lệch ước tính và xu hướng accuracy 7 ngày — biết mình đang sửa được không, không chỉ biết mình lệch.'},
+  {id:'heat', name:'2 · Capacity utilization heatmap', why:'4 tuần × 7 ngày: thấy ngày nào liên tục quá tải trước khi lên kế hoạch tuần sau.'},
+  {id:'vel', name:'3 · Velocity vs target theo tuần', why:'Burndown/velocity so với mục tiêu 64h — đo nhịp giao việc, không chỉ đo từng task.'},
+  {id:'age', name:'4 · Task age / overdue aging', why:'Chia 0–3 / 4–7 / >7 ngày theo project: task già là nguồn rủi ro bị quên.'},
+  {id:'mix', name:'5 · Work type mix', why:'Donut + legend: phân bố giờ focus giữa Backend / Frontend / Data / Review.'},
+  {id:'bias', name:'6 · Estimation bias theo cohort', why:'Diverging bar: dương = underestimate, âm = overestimate — chỉnh ước tính đúng nhóm.'},
+  {id:'focus', name:'7 · Focus vs Meeting / Review', why:'Stacked area: phân biệt deep work với thời gian bị ngắt, dữ liệu “năng suất” trung thực hơn.'},
+];
+const dOn = new Set(D_OPTIONS.map(o=>o.id));
+let dState = 'data'; // data | empty | error
+const totalEst = () => EST.slice(0, period===0?7:period===1?12:12).reduce((a,b)=>a+b,0);
+const totalAct = () => ACT.slice(0, period===0?7:period===1?12:12).reduce((a,b)=>a+b,0);
+const esc = s => String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function periodSeg(){
+  return '<div class="seg" data-periodseg>' + PERIODS.map((p,i)=>'<button class="'+(i===period?'on':'')+'" data-period="'+i+'">'+p+'</button>').join('') + '</div>';
+}
+function head(sub){
+  return '<div class="page-head"><div><h1>Thống kê hiệu suất &amp; Thời gian làm việc</h1><p>Phân tích thời gian ước tính, thời gian thực tế và nhịp độ năng suất</p></div>' + periodSeg() + '</div>'
+    + '<div class="tiny muted" style="margin-bottom:10px">' + sub + '</div>';
+}
+function legend(items){
+  return '<div class="legend">' + items.map((t,i)=>'<span><i style="background:'+t.color+'"></i>'+esc(t.name)+'</span>').join('') + '</div>';
+}
+function dualChart(){
+  const n = period===0?7:12;
+  const W=680,H=220, pad={l:38,r:12,t:12,b:28};
+  const max = 20, cw = (W-pad.l-pad.r)/n;
+  const lines = [0,5,10,15,20].map(v=>{
+    const y = pad.t+(max-v)/max*(H-pad.t-pad.b);
+    return '<line class="grid-line" x1="'+pad.l+'" y1="'+y+'" x2="'+(W-pad.r)+'" y2="'+y+'"/><text class="axis-txt" x="4" y="'+(y+3)+'">'+v+'h</text>';
+  }).join('');
+  const pts = arr => arr.slice(0,n).map((v,i)=>{
+    const x = pad.l + cw*(i+0.5);
+    const y = pad.t + (max-v)/max*(H-pad.t-pad.b);
+    return [x,y];
+  });
+  const pe = pts(EST), pa = pts(ACT);
+  const path = p => p.map((v,i)=>(i?'L':'M')+v[0].toFixed(1)+' '+v[1].toFixed(1)).join(' ');
+  const dots = (p,color,key) => p.map((v,i)=>'<circle class="dot" cx="'+v[0].toFixed(1)+'" cy="'+v[1].toFixed(1)+'" r="4" fill="'+color+'" stroke="var(--color-surface)" stroke-width="2" data-point="'+key+':'+i+'" style="cursor:pointer"/>').join('');
+  const labels = Array.from({length:n},(_,i)=>'<text class="axis-txt" x="'+(pad.l+cw*(i+0.5))+'" y="'+(H-8)+'" text-anchor="middle">'+ (i+1) +'</text>').join('');
+  return '<div class="plot-wrap"><svg class="plot" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'
+    + lines + '<line class="cross" id="cross-a" y1="'+pad.t+'" y2="'+(H-pad.b)+'"/>'
+    + '<path d="'+path(pe)+'" fill="none" stroke="var(--c1)" stroke-width="2"/>'
+    + '<path d="'+path(pa)+'" fill="none" stroke="var(--c3)" stroke-width="2" stroke-dasharray="5 3"/>'
+    + dots(pe,'var(--c1)','est') + dots(pa,'var(--c3)','act') + labels + '</svg>'
+    + '<div class="tip" id="tip-a"></div></div>';
+}
+function renderA(){
+  const ratio = (totalAct()/totalEst()*100).toFixed(0);
+  const max = Math.max(...TYPES.map(t=>t.act));
+  const bars = TYPES.map(t=>'<div class="barrow" data-bar="'+esc(t.name)+'" title="'+esc(t.name)+' · ước '+t.est+'h · thực '+t.act+'h">'
+    + '<span>'+esc(t.name)+'</span><div class="bartrack">'
+    + '<i class="barseg" style="width:'+(t.est/max*70)+'%;background:'+t.color+'"></i>'
+    + '<i class="barseg" style="width:'+(t.act/max*70)+'%;background:'+t.color+';opacity:.45"></i></div>'
+    + '<span class="mono">'+t.act+'h</span></div>').join('');
+  return head('Variant A — <b>Insight-first</b>: headline "thực tế vượt ước tính 12%" + 3 insight card + biểu đồ 2 series + phân bố work type. Trả lời "tôi đang làm gì sai trong ước tính?".')
+    + '<div class="hero"><div class="hero-main" data-anno><div class="eyebrow">Insight chính · ' + PERIODS[period] + '</div>'
+    + '<div class="big">+' + (ratio-100) + '%</div><div class="desc">Thời gian thực tế cao hơn ước tính — tập trung ở <b>Data / Planner</b> và <b>Backend</b>.</div></div>'
+    + '<div class="insight" data-anno><div class="lbl">Tổng thực tế</div><div class="num">'+totalAct()+'h</div><div class="delta up">↑ '+Math.round(totalAct()-totalEst())+'h vs ước tính</div></div>'
+    + '<div class="insight" data-anno><div class="lbl">Độ chính xác ước tính</div><div class="num">78%</div><div class="delta up">↑ 6% so kỳ trước</div></div>'
+    + '<div class="insight" data-anno><div class="lbl">Ngày làm vượt capacity</div><div class="num">3</div><div class="delta down">T4, T5, CN · 8h/ngày</div></div></div>'
+    + '<div class="grid-2"><div class="card"><div class="card-h"><h2>Ước tính vs Thực tế</h2><span class="sub">giờ / ngày</span></div>'
+    + legend([{name:'Ước tính',color:'var(--c1)'},{name:'Thực tế',color:'var(--c3)'}]) + dualChart() + '</div>'
+    + '<div class="card"><div class="card-h"><h2>Phân bố work type</h2><span class="sub">thực tế</span></div>' + legend(TYPES) + '<div class="bars">'+bars+'</div></div></div>';
+}
+function spark(arr,color){
+  const w=76,h=22,mx=Math.max(...arr),mn=Math.min(...arr);
+  const p=arr.map((v,i)=>(i?'L':'M')+(i/(arr.length-1)*w).toFixed(1)+' '+(h-(v-mn)/((mx-mn)||1)*(h-4)-2).toFixed(1)).join(' ');
+  return '<svg class="spark" viewBox="0 0 '+w+' '+h+'"><path d="'+p+'" fill="none" stroke="'+color+'" stroke-width="2"/></svg>';
+}
+function renderB(){
+  const rows = COHORTS.map(c=>{
+    const over = c.act>c.est;
+    return '<tr data-row="'+esc(c.name)+'" data-anno><td><span class="cohort">'+esc(c.name)+'<small>'+c.id+'</small></span></td>'
+      + '<td class="mono">'+c.est+'h</td><td class="mono">'+c.act+'h</td>'
+      + '<td><div class="inlinebar"><i style="width:'+Math.min(100,c.act/1.6)+'%;background:'+(over?'var(--color-danger)':'var(--c1)')+'"></i></div></td>'
+      + '<td class="mono">'+c.acc+'%</td><td>'+spark(c.trend,over?'var(--color-danger)':'var(--c1)')+'</td>'
+      + '<td><span class="tag '+(c.acc>=85?'ok':'danger')+'">'+(c.acc>=85?'Ổn':'Cần review')+'</span></td></tr>';
+  }).join('');
+  return head('Variant B — <b>Table-first cohort breakdown</b>: project / milestone / work type xếp chung một bảng, có estimate, actual, accuracy, sparkline 7 ngày. Trả lời "nhóm nào đang lệch?".')
+    + '<div class="card"><div class="card-h"><h2>Phân rã theo cohort</h2><span class="sub">7 dòng · 3 nhóm</span><div class="right"><button class="btn sm" data-group="project">Project</button><button class="btn sm" data-group="milestone">Milestone</button><button class="btn sm" data-group="type">Work type</button></div></div>'
+    + '<div style="overflow-x:auto"><table class="table"><thead><tr><th style="width:210px">Cohort</th><th style="width:80px">Ước tính</th><th style="width:80px">Thực tế</th><th style="width:140px">Chênh</th><th style="width:80px">Accuracy</th><th style="width:90px">7 ngày</th><th style="width:100px">Trạng thái</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+    + '<div class="tablefoot">Bấm một dòng để mở chi tiết · tất cả giá trị là giờ · sparkline là 7 ngày gần nhất</div></div>';
+}
+function renderC(){
+  const goals = [
+    {name:'Số task hoàn thành / tuần', n:'18', cur:18, cap:22, color:'var(--c1)'},
+    {name:'Giờ focus trung bình / ngày', n:'5.2h', cur:5.2, cap:6.5, color:'var(--c2)'},
+    {name:'Độ chính xác ước tính', n:'78%', cur:78, cap:90, color:'var(--c3)'},
+  ].map(g=>'<div class="goal" data-goal="'+esc(g.name)+'" data-anno><div class="name">'+esc(g.name)+'</div><div class="n">'+g.n+'</div>'
+    + '<div class="track"><i style="width:'+(g.cur/g.cap*100)+'%;background:'+g.color+'"></i></div><div class="cap">mục tiêu '+g.cap+'</div></div>').join('');
+  const W=680,H=240,pad={l:38,r:12,t:12,b:28},mx=24;
+  const line=(v)=>pad.t+(mx-v)/mx*(H-pad.t-pad.b);
+  const grid=[0,6,12,18,24].map(v=>'<line class="grid-line" x1="'+pad.l+'" y1="'+line(v)+'" x2="'+(W-pad.r)+'" y2="'+line(v)+'"/><text class="axis-txt" x="4" y="'+(line(v)+3)+'">'+v+'h</text>').join('');
+  const vel=[14,17,13,19,16,21,18];
+  const pts=vel.map((v,i)=>[pad.l+(W-pad.l-pad.r)*i/(vel.length-1),line(v)]);
+  const path=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+  const area=path+' L'+pts[pts.length-1][0].toFixed(1)+' '+(H-pad.b)+' L'+pts[0][0].toFixed(1)+' '+(H-pad.b)+' Z';
+  const dots=pts.map((p,i)=>'<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="4" fill="var(--c2)" stroke="var(--color-surface)" stroke-width="2" data-vel="'+i+'" style="cursor:pointer"/>').join('');
+  const labels=['T2','T3','T4','T5','T6','T7','CN'].map((d,i)=>'<text class="axis-txt" x="'+(pad.l+(W-pad.l-pad.r)*i/6)+'" y="'+(H-8)+'" text-anchor="middle">'+d+'</text>').join('');
+  return head('Variant C — <b>Goal / velocity trend</b>: 3 thanh mục tiêu + đường velocity 7 ngày + đường capacity 8h. Trả lời "tôi có đang tiến tới mục tiêu không?".')
+    + '<div class="goals">'+goals+'</div>'
+    + '<div class="card"><div class="card-h"><h2>Velocity so với năng lực</h2><span class="sub">giờ hoàn thành / ngày</span></div>'
+    + legend([{name:'Velocity',color:'var(--c2)'},{name:'Capacity 8h',color:'var(--color-text-tertiary)'}])
+    + '<div class="plot-wrap"><svg class="plot" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'+grid
+    + '<line class="grid-line" x1="'+pad.l+'" y1="'+line(8)+'" x2="'+(W-pad.r)+'" y2="'+line(8)+'" stroke-dasharray="5 3" style="stroke:var(--color-text-tertiary)"/>'
+    + '<path d="'+area+'" fill="var(--c2)" opacity=".1"/><path d="'+path+'" fill="none" stroke="var(--c2)" stroke-width="2"/>'
+    + dots+labels+'</svg><div class="tip" id="tip-c"></div></div>'
+    + '<div class="card-h" style="border-top:1px solid var(--color-border);border-bottom:0"><span class="tiny muted">Trung bình <b class="mono">16.9h</b> · vượt capacity 5/7 ngày · xu hướng <span class="up">↑ tăng</span></span></div></div>';
+}
+/* ---- D chart builders (SVG thuần, tooltip = delegated handler ở cuối file) ---- */
+function dCard(id,title,sub,body,why,legendHtml){
+  return '<article class="d-card" data-opt="'+id+'" data-anno>'
+    + '<div class="card-h"><span class="idx">'+(D_OPTIONS.findIndex(o=>o.id===id)+1)+'</span><h2>'+title+'</h2><span class="sub">'+sub+'</span></div>'
+    + (legendHtml||'') + '<div class="plot-wrap">'+body+'<div class="tip"></div></div>'
+    + '<div class="why">'+why+'</div></article>';
+}
+function dLegend(items){
+  return '<div class="legend">'+items.map(t=>{
+    const sw = t.ramp ? '<span class="ramp" style="background:linear-gradient(90deg,var(--seq-1),var(--seq-6))"></span>'
+      : '<i style="background:'+t.color+'"></i>';
+    return '<span>'+sw+esc(t.name)+'</span>';
+  }).join('')+'</div>';
+}
+function dSvg(w,h,inner,label){
+  return '<svg class="svgplot" viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+esc(label)+'">'+inner+'</svg>';
+}
+function dAxes(w,h,pad,max,ticks,unit){
+  return ticks.map(v=>{
+    const y=pad.t+(max-v)/max*(h-pad.t-pad.b);
+    return '<line class="grid-line" x1="'+pad.l+'" y1="'+y.toFixed(1)+'" x2="'+(w-pad.r)+'" y2="'+y.toFixed(1)+'"/>'
+      + '<text class="axis-txt" x="4" y="'+(y+3).toFixed(1)+'">'+v+unit+'</text>';
+  }).join('');
+}
+function dAccChart(){
+  const w=640,h=210,pad={l:38,r:12,t:12,b:26},n=period===0?7:12;
+  const max=20;
+  let s='<text class="axis-txt" x="'+(w-pad.r)+'" y="'+(h-4)+'" text-anchor="end">ngày</text>';
+  s+=dAxes(w,h,pad,max,[0,5,10,15,20],'h');
+  s+='<line class="crossline" data-cross y1="'+pad.t+'" y2="'+(h-pad.b)+'"/>';
+  const cw=(w-pad.l-pad.r)/n, cx=i=>pad.l+cw*(i+.5), yy=v=>pad.t+(max-v)/max*(h-pad.t-pad.b);
+  const path=a=>a.slice(0,n).map((v,i)=>(i?'L':'M')+cx(i).toFixed(1)+' '+yy(v).toFixed(1)).join(' ');
+  s+='<path d="'+path(EST)+'" fill="none" stroke="var(--c1)" stroke-width="2"/>';
+  s+='<path d="'+path(ACT)+'" fill="none" stroke="var(--c3)" stroke-width="2" stroke-dasharray="5 3"/>';
+  s+='<path d="'+path(ROLL)+'" fill="none" stroke="var(--c2)" stroke-width="2" opacity=".85"/>';
+  for(let i=0;i<n;i++){
+    s+='<rect class="hit" data-tip="acc:'+i+'" x="'+(cx(i)-cw/2)+'" y="'+pad.t+'" width="'+cw+'" height="'+(h-pad.t-pad.b)+'"/>';
+    s+='<circle cx="'+cx(i).toFixed(1)+'" cy="'+yy(EST[i]).toFixed(1)+'" r="4" fill="var(--c1)" stroke="var(--color-surface)" stroke-width="2" pointer-events="none"/>';
+    s+='<circle cx="'+cx(i).toFixed(1)+'" cy="'+yy(ACT[i]).toFixed(1)+'" r="4" fill="var(--c3)" stroke="var(--color-surface)" stroke-width="2" pointer-events="none"/>';
+    s+='<text class="axis-txt" x="'+cx(i).toFixed(1)+'" y="'+(h-8)+'" text-anchor="middle">'+DAYS[i]+'</text>';
+  }
+  return dSvg(w,h,s,'Ước tính, thực tế và accuracy trượt 7 ngày theo ngày');
+}
+function dHeatChart(){
+  const w=640,h=224,pad={l:38,r:12,t:12,b:28},cols=7,rows=4;
+  const cw=(w-pad.l-pad.r)/cols, ch=(h-pad.t-pad.b)/rows;
+  const ramp=['--seq-1','--seq-2','--seq-3','--seq-4','--seq-5','--seq-6'];
+  let s='';
+  const dow=['T2','T3','T4','T5','T6','T7','CN'];
+  for(let c=0;c<cols;c++) s+='<text class="axis-txt" x="'+(pad.l+cw*(c+.5)).toFixed(1)+'" y="'+(h-9)+'" text-anchor="middle">'+dow[c]+'</text>';
+  for(let r=0;r<rows;r++){
+    s+='<text class="axis-txt" x="4" y="'+(pad.t+ch*(r+.62)).toFixed(1)+'">T'+(r+1)+'</text>';
+    for(let c=0;c<cols;c++){
+      const v=HEAT[r][c], bucket=Math.min(5,Math.floor(v/2));
+      s+='<rect class="bar" data-tip="heat:'+r+':'+c+'" x="'+(pad.l+cw*c+2).toFixed(1)+'" y="'+(pad.t+ch*r+2).toFixed(1)+'" width="'+(cw-4).toFixed(1)+'" height="'+(ch-4).toFixed(1)+'" rx="3" fill="var('+ramp[bucket]+')" stroke="var(--color-border)" stroke-width="1"/>';
+      if(v>=7) s+='<text class="axis-txt" x="'+(pad.l+cw*(c+.5)).toFixed(1)+'" y="'+(pad.t+ch*(r+.65)).toFixed(1)+'" text-anchor="middle" style="fill:var(--color-text)">'+v+'h</text>';
+    }
+  }
+  return dSvg(w,h,s,'Bản đồ nhiệt utilization 4 tuần theo thứ trong tuần');
+}
+function dVelChart(){
+  const w=640,h=210,pad={l:38,r:12,t:12,b:26},max=80,ticks=[0,20,40,60,80];
+  let s=dAxes(w,h,pad,max,ticks,'h')+'<line class="crossline" data-cross y1="'+pad.t+'" y2="'+(h-pad.b)+'"/>';
+  const cw=(w-pad.l-pad.r)/WEEKS.length, cx=i=>pad.l+cw*(i+.5), yy=v=>pad.t+(max-v)/max*(h-pad.t-pad.b);
+  const ty=yy(TARGET_WEEK);
+  s+='<line x1="'+pad.l+'" y1="'+ty.toFixed(1)+'" x2="'+(w-pad.r)+'" y2="'+ty.toFixed(1)+'" stroke="var(--color-text-tertiary)" stroke-width="2" stroke-dasharray="6 4"/>';
+  s+='<text class="axis-txt" x="'+(w-pad.r-2)+'" y="'+(ty-5).toFixed(1)+'" text-anchor="end">target '+TARGET_WEEK+'h</text>';
+  const pts=WEEKS.map((d,i)=>[cx(i),yy(d.v)]);
+  s+='<path d="'+pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ')+'" fill="none" stroke="var(--c2)" stroke-width="2"/>';
+  WEEKS.forEach((d,i)=>{
+    s+='<rect class="hit" data-tip="vel:'+i+'" x="'+(cx(i)-cw/2)+'" y="'+pad.t+'" width="'+cw+'" height="'+(h-pad.t-pad.b)+'"/>';
+    s+='<circle cx="'+pts[i][0].toFixed(1)+'" cy="'+pts[i][1].toFixed(1)+'" r="5" fill="'+(d.v>=TARGET_WEEK?'var(--c4)':'var(--color-danger)')+'" stroke="var(--color-surface)" stroke-width="2" pointer-events="none"/>';
+    s+='<text class="axis-txt" x="'+cx(i).toFixed(1)+'" y="'+(h-8)+'" text-anchor="middle">'+d.l+'</text>';
+  });
+  return dSvg(w,h,s,'Velocity 6 tuần so với mục tiêu 64 giờ');
+}
+function dAgeChart(){
+  const w=640,h=210,pad={l:78,r:12,t:12,b:26},max=20;
+  let s=dAxes(w,h,pad,max,[0,5,10,15,20],' task');
+  const rowH=(h-pad.t-pad.b)/AGE.length, cols=['--c4','--c2','--color-warning'];
+  AGE.forEach((d,r)=>{
+    const y=pad.t+rowH*r+rowH*.28, bh=rowH*.44;
+    s+='<text class="axis-txt" x="4" y="'+(y+bh*.75).toFixed(1)+'" style="fill:var(--color-text-muted)">'+esc(d.l)+'</text>';
+    let x=pad.l;
+    [d.a,d.b,d.c].forEach((v,c)=>{
+      const bw=v/max*(w-pad.l-pad.r);
+      s+='<rect class="bar" data-tip="age:'+r+':'+c+'" x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+Math.max(0,bw-2).toFixed(1)+'" height="'+bh.toFixed(1)+'" rx="3" fill="var('+cols[c]+')"/>';
+      if(bw>36) s+='<text class="axis-txt" x="'+(x+bw/2).toFixed(1)+'" y="'+(y+bh*.7).toFixed(1)+'" text-anchor="middle" style="fill:var(--color-text)">'+v+'</text>';
+      x+=bw;
+    });
+  });
+  return dSvg(w,h,s,'Số task theo độ tuổi 0-3, 4-7 và trên 7 ngày');
+}
+function dMixChart(){
+  const w=640,h=210,cx=150,cy=105,R=74,r=44;
+  const total=MIX.reduce((a,b)=>a+b.v,0);
+  let a0=-Math.PI/2,s='';
+  MIX.forEach((d,i)=>{
+    const a1=a0+d.v/total*Math.PI*2, large=(a1-a0)>Math.PI?1:0;
+    const p=(rad,a)=>[(cx+rad*Math.cos(a)).toFixed(1),(cy+rad*Math.sin(a)).toFixed(1)];
+    const A=p(R,a0),B=p(R,a1),C=p(r,a1),D=p(r,a0);
+    s+='<path class="bar" data-tip="mix:'+i+'" d="M'+A[0]+' '+A[1]+' A'+R+' '+R+' 0 '+large+' 1 '+B[0]+' '+B[1]+' L'+C[0]+' '+C[1]+' A'+r+' '+r+' 0 '+large+' 0 '+D[0]+' '+D[1]+' Z" fill="'+d.c+'" stroke="var(--color-surface)" stroke-width="2"/>';
+    a0=a1;
+  });
+  s+='<text class="axis-txt" x="'+cx+'" y="'+(cy-2)+'" text-anchor="middle" style="font-size:16px;fill:var(--color-text)">'+total+'h</text>';
+  s+='<text class="axis-txt" x="'+cx+'" y="'+(cy+13)+'" text-anchor="middle">tổng thực tế</text>';
+  MIX.forEach((d,i)=>{
+    const y=45+i*37;
+    s+='<rect x="300" y="'+(y-10)+'" width="10" height="10" rx="2" fill="'+d.c+'"/>';
+    s+='<text class="axis-txt" x="318" y="'+y+'" style="fill:var(--color-text)">'+esc(d.l)+'</text>';
+    s+='<text class="axis-txt" x="300" y="'+(y+14)+'">'+d.v+'h · '+Math.round(d.v/total*100)+'%</text>';
+  });
+  return dSvg(w,h,s,'Phân bố giờ thực tế theo loại công việc');
+}
+function dBiasChart(){
+  const w=640,h=260,pad={l:120,r:16,t:14,b:28},mid=pad.l+(w-pad.l-pad.r)*.55,max=30;
+  const sx=v=>mid+v/max*((v>=0?w-pad.r-mid:mid-pad.l));
+  let s='';
+  [-30,-20,-10,0,10,20,30].forEach(v=>{
+    const x=sx(v);
+    s+='<line class="grid-line" x1="'+x.toFixed(1)+'" y1="'+pad.t+'" x2="'+x.toFixed(1)+'" y2="'+(h-pad.b)+'"'+(v===0?' stroke="var(--color-text-tertiary)" stroke-width="2"':'')+'/>';
+    s+='<text class="axis-txt" x="'+x.toFixed(1)+'" y="'+(h-9)+'" text-anchor="middle">'+(v>0?'+':'')+v+'%</text>';
+  });
+  s+='<text class="axis-txt" x="'+(mid+6).toFixed(1)+'" y="'+(pad.t+10)+'" style="fill:var(--color-danger)">underestimate →</text>';
+  s+='<text class="axis-txt" x="'+(mid-6).toFixed(1)+'" y="'+(pad.t+10)+'" text-anchor="end" style="fill:var(--c2)">← overestimate</text>';
+  const rowH=(h-pad.t-pad.b)/BIAS.length;
+  BIAS.forEach((d,i)=>{
+    const y=pad.t+rowH*i+rowH*.24, bh=Math.min(18,rowH*.5), x=sx(d.v), x0=Math.min(mid,x), bw=Math.abs(x-mid);
+    s+='<text class="axis-txt" x="4" y="'+(y+bh*.75).toFixed(1)+'" style="fill:var(--color-text-muted)">'+esc(d.l)+'</text>';
+    s+='<rect class="bar" data-tip="bias:'+i+'" x="'+x0.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+Math.max(2,bw).toFixed(1)+'" height="'+bh.toFixed(1)+'" rx="3" fill="'+(d.v>0?'var(--bias-under)':'var(--bias-over)')+'"/>';
+  });
+  return dSvg(w,h,s,'Độ lệch ước tính theo project và milestone');
+}
+function dFocusChart(){
+  const w=640,h=210,pad={l:38,r:12,t:12,b:26},max=10,keys=['focus','meeting','review'];
+  const cols=['var(--c2)','var(--c3)','var(--c4)'],n=FOCUS.days.length;
+  let s=dAxes(w,h,pad,max,[0,2,4,6,8,10],'h')+'<line class="crossline" data-cross y1="'+pad.t+'" y2="'+(h-pad.b)+'"/>';
+  const cx=i=>pad.l+(w-pad.l-pad.r)*i/(n-1), yy=v=>pad.t+(max-v)/max*(h-pad.t-pad.b);
+  const sums=FOCUS.days.map((_,i)=>keys.reduce((a,k)=>a+FOCUS[k][i],0));
+  const bands=keys.map((k,ki)=>{
+    const top=sums.map((_,i)=>keys.slice(0,ki+1).reduce((a,kk)=>a+FOCUS[kk][i],0));
+    return {k,ki,top};
+  });
+  bands.slice().reverse().forEach(({k,ki,top})=>{
+    const lower=sums.map((_,i)=>top[i]-FOCUS[k][i]);
+    const seg=top.map((v,i)=>(i?'L':'M')+cx(i).toFixed(1)+' '+yy(v).toFixed(1)).join(' ');
+    const back=lower.slice().reverse().map((v,ri)=>'L'+cx(n-1-ri).toFixed(1)+' '+yy(v).toFixed(1)).join(' ');
+    s+='<path d="'+seg+' '+back+' Z" fill="'+cols[ki]+'" opacity=".34"/>';
+  });
+  bands.forEach(({k,ki,top})=>{
+    s+='<path d="'+top.map((v,i)=>(i?'L':'M')+cx(i).toFixed(1)+' '+yy(v).toFixed(1)).join(' ')+'" fill="none" stroke="'+cols[ki]+'" stroke-width="2"/>';
+  });
+  FOCUS.days.forEach((d,i)=>{
+    s+='<rect class="hit" data-tip="focus:'+i+'" x="'+(cx(i)-(i===0?8:(w-pad.l-pad.r)/(n-1)/2))+'" y="'+pad.t+'" width="'+((i===0||i===n-1)?(w-pad.l-pad.r)/(n-1)/2+8:(w-pad.l-pad.r)/(n-1))+'" height="'+(h-pad.t-pad.b)+'"/>';
+    s+='<text class="axis-txt" x="'+cx(i).toFixed(1)+'" y="'+(h-8)+'" text-anchor="middle">'+d+'</text>';
+  });
+  return dSvg(w,h,s,'Giờ focus, meeting và review stacked theo ngày');
+}
+function renderD(){
+  const cards=[
+    ['acc','Ước tính vs Thực tế + accuracy trượt',FOCUS.days.length+' ngày · giờ + %',dAccChart(),
+      'Mỗi ngày: <b>giờ ước / giờ thực / accuracy 7 ngày trượt</b>. Đường đứt nét là thực tế; accuracy giảm → ước tính đang xấu đi.',
+      dLegend([{name:'Ước tính',color:'var(--c1)'},{name:'Thực tế',color:'var(--c3)'},{name:'Accuracy 7d',color:'var(--c2)'}])],
+    ['heat','Capacity utilization heatmap','4 tuần × 7 ngày · giờ/ngày',dHeatChart(),
+      'Ô càng đậm = giờ thực tế càng cao. <b>Hàng loạt ô đậm cùng thứ</b> là quá tải lặp lại — đừng xếp thêm việc khung đó.',
+      dLegend([{name:'0h → 8h+',ramp:true}])],
+    ['vel','Velocity so với target','6 tuần gần nhất · giờ hoàn thành',dVelChart(),
+      'Đường ngang gạch đứt = mục tiêu <b>64h/tuần</b>. Điểm đỏ = tuần thiếu mục tiêu; xanh = đạt/vượt.',
+      dLegend([{name:'Velocity',color:'var(--c2)'},{name:'Target 64h',color:'var(--color-text-tertiary)'}])],
+    ['age','Task age / overdue aging','4 project · số task',dAgeChart(),
+      'Xếp chồng theo độ tuổi task. <b>Phần >7 ngày</b> là rủi ro trễ bị quên — quét theo project để dọn dẹp.',
+      dLegend([{name:'0–3 ngày',color:'var(--c4)'},{name:'4–7 ngày',color:'var(--c2)'},{name:'>7 ngày',color:'var(--color-warning)'}])],
+    ['mix','Work type mix','tỷ lệ giờ thực tế',dMixChart(),
+      'Donut 4 nhóm, có <b>legend + số giờ + phần trăm</b>. Dùng để kiểm tra sự mất cân bằng giữa build và review.',
+      dLegend(MIX)],
+    ['bias','Estimation bias theo cohort','% chênh = (thực − ước)/ước',dBiasChart(),
+      '<b>Dương = underestimate</b> (tím), <b>âm = overestimate</b> (xanh). Chọn đúng project/milestone để sửa thói quen ước tính.',
+      dLegend([{name:'Underestimate (+)',color:'var(--bias-under)'},{name:'Overestimate (−)',color:'var(--bias-over)'}])],
+    ['focus','Focus vs Meeting / Review','7 ngày · giờ/ngày',dFocusChart(),
+      'Stacked area tách <b>deep work</b> khỏi họp/review. Giờ “làm việc” cao nhưng focus thấp là tín hiệu bị ngắt.',
+      dLegend([{name:'Focus / deep work',color:'var(--c2)'},{name:'Meeting',color:'var(--c3)'},{name:'Review',color:'var(--c4)'}])],
+  ];
+  const chips='<div class="d-controls"><span class="lbl">Bật/tắt từng option để sếp duyệt:</span>'
+    + D_OPTIONS.map(o=>'<button class="opt-chip '+(dOn.has(o.id)?'on':'')+'" data-opt-toggle="'+o.id+'" aria-pressed="'+dOn.has(o.id)+'">'+esc(o.name)+'</button>').join('')
+    + '</div><div class="d-controls"><span class="lbl">State:</span>'
+    + ['data','empty','error'].map(s=>'<button class="btn sm '+(dState===s?'':'')+'" data-dstate="'+s+'" style="'+(dState===s?'border-color:var(--color-primary);color:var(--color-primary)':'')+'">'+s+'</button>').join('')
+    + '<button class="btn sm" data-opt-all="on">Bật tất cả</button><button class="btn sm" data-opt-all="off">Tắt tất cả</button></div>';
+  if(dState!=='data'){
+    const empty=dState==='empty';
+    return head('Variant D — <b>A+ Insight First Extended</b>: giữ nguyên hero insight của A rồi thêm 7 option chart có thể bật/tắt riêng. Mỗi option có axis label, tooltip, legend, lý do “tại sao hữu ích”. Dùng toolbar State để xem empty/error.')
+      + chips
+      + '<div class="state-panel"><h3>'+(empty?'Chưa có dữ liệu analytics':'Không tải được dữ liệu analytics')+'</h3>'
+      + '<p>'+(empty?'Chưa có workSession nào trong kỳ này. Chart ẩn thay vì vẽ số 0 gây hiểu nhầm.'
+                    :'Lỗi truy vấn IndexedDB. Giữ dữ liệu hiện có, không ghi đè; thử lại hoặc báo lỗi.')+'</p>'
+      + '<button class="btn" data-dstate="data">'+ (empty?'Tạo dữ liệu mẫu':'Thử lại') +'</button></div>';
+  }
+  const shown=cards.filter(c=>dOn.has(c[0]));
+  const ratio=(totalAct()/totalEst()*100).toFixed(0);
+  const hero='<div class="hero"><div class="hero-main" data-anno><div class="eyebrow">Insight chính · ' + PERIODS[period] + '</div>'
+    + '<div class="big">+' + (ratio-100) + '%</div><div class="desc">Thời gian thực tế cao hơn ước tính — tập trung ở <b>Data / Planner</b> và <b>Backend</b>.</div></div>'
+    + '<div class="insight" data-anno><div class="lbl">Tổng thực tế</div><div class="num">'+totalAct()+'h</div><div class="delta up">↑ '+Math.round(totalAct()-totalEst())+'h vs ước tính</div></div>'
+    + '<div class="insight" data-anno><div class="lbl">Độ chính xác ước tính</div><div class="num">78%</div><div class="delta up">↑ 6% so kỳ trước</div></div>'
+    + '<div class="insight" data-anno><div class="lbl">Ngày làm vượt capacity</div><div class="num">3</div><div class="delta down">T4, T5, CN · 8h/ngày</div></div></div>';
+  return head('Variant D — <b>A+ Insight First Extended</b>: giữ nguyên hero insight của A rồi thêm 7 option chart có thể bật/tắt riêng. Mỗi option có axis label, tooltip, legend, lý do “tại sao hữu ích”. Dùng toolbar State để xem empty/error.')
+    + chips + hero
+    + (shown.length? '<div class="d-grid">'+shown.map(c=>dCard(c[0],c[1],c[2],c[3],c[4],c[5])).join('')+'</div>'
+       : '<div class="state-panel"><h3>Tất cả chart đang tắt</h3><p>Bật từng chip ở trên để sếp duyệt option muốn giữ lại.</p></div>');
+}
+function renderAll(){
+  document.getElementById('variant-a').innerHTML = renderA();
+  document.getElementById('variant-b').innerHTML = renderB();
+  document.getElementById('variant-c').innerHTML = renderC();
+  document.getElementById('variant-d').innerHTML = renderD();
+}
+let toastTimer;
+function toast(msg){
+  let el=document.getElementById('toast');
+  if(!el){el=document.createElement('div');el.id='toast';el.style='position:fixed;bottom:70px;left:50%;transform:translateX(-50%);z-index:10001;background:#111827;color:#fff;padding:8px 14px;border-radius:8px;font-size:12px';document.body.appendChild(el)}
+  el.textContent=msg;el.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.style.display='none',1600);
+}
+function showVariant(v){
+  document.querySelectorAll('.variant').forEach(el=>el.classList.remove('active'));
+  document.querySelectorAll('.variant-tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('variant-'+v).classList.add('active');
+  document.querySelector('.variant-tab[data-v="'+v+'"]').classList.add('active');
+}
+document.querySelectorAll('.variant-tab').forEach(b=>b.addEventListener('click',()=>showVariant(b.dataset.v)));
+document.addEventListener('click',e=>{
+  const p=e.target.closest('[data-period]');
+  if(p){ period=Number(p.dataset.period); renderAll(); toast('Period: '+PERIODS[period]); return; }
+  const row=e.target.closest('[data-row]');
+  if(row){ toast('Mở chi tiết cohort: '+row.dataset.row); return; }
+  const bar=e.target.closest('[data-bar]');
+  if(bar){ toast(bar.dataset.bar+' · '+bar.title); return; }
+  const goal=e.target.closest('[data-goal]');
+  if(goal){ toast('Mục tiêu: '+goal.dataset.goal); return; }
+  const grp=e.target.closest('[data-group]');
+  if(grp){ toast('Nhóm: '+grp.dataset.group); return; }
+  const vel=e.target.closest('[data-vel]');
+  if(vel){ toast('Ngày '+(Number(vel.dataset.vel)+1)+' · '+[14,17,13,19,16,21,18][Number(vel.dataset.vel)]+'h'); return; }
+  const opt=e.target.closest('[data-opt-toggle]');
+  if(opt){const id=opt.dataset.optToggle;if(dOn.has(id))dOn.delete(id);else dOn.add(id);renderAll();toast('Option '+id+' · '+(dOn.has(id)?'bật':'tắt'));return;}
+  const all=e.target.closest('[data-opt-all]');
+  if(all){if(all.dataset.optAll==='on')D_OPTIONS.forEach(o=>dOn.add(o.id));else dOn.clear();renderAll();return;}
+  const st=e.target.closest('[data-dstate]');
+  if(st){dState=st.dataset.dstate;renderAll();toast('State: '+dState);return;}
+});
+const AGE_LABEL=['0–3 ngày','4–7 ngày','>7 ngày'];
+const DOWN=['T2','T3','T4','T5','T6','T7','CN'];
+function dTipText(raw){
+  const p=raw.split(':'),k=p[0];
+  if(k==='acc'){const i=Number(p[1]);return DAYS[i]+' · ước '+EST[i]+'h · thực '+ACT[i]+'h · accuracy 7d '+ROLL[i]+'%';}
+  if(k==='heat'){const r=Number(p[1]),c=Number(p[2]);return 'Tuần '+(r+1)+' · '+DOWN[c]+' · '+HEAT[r][c]+'h';}
+  if(k==='vel'){const i=Number(p[1]);return WEEKS[i].l+' · '+WEEKS[i].v+'h · target '+TARGET_WEEK+'h';}
+  if(k==='age'){const r=Number(p[1]),c=Number(p[2]);return AGE[r].l+' · '+AGE_LABEL[c]+' · '+AGE[r][['a','b','c'][c]]+' task';}
+  if(k==='mix'){const i=Number(p[1]);return MIX[i].l+' · '+MIX[i].v+'h · '+Math.round(MIX[i].v/MIX.reduce((a,b)=>a+b.v,0)*100)+'%';}
+  if(k==='bias'){const i=Number(p[1]);return BIAS[i].l+' · chênh '+(BIAS[i].v>0?'+':'')+BIAS[i].v+'% · '+(BIAS[i].v>0?'underestimate':'overestimate');}
+  if(k==='focus'){const i=Number(p[1]);return FOCUS.days[i]+' · focus '+FOCUS.focus[i]+'h · meeting '+FOCUS.meeting[i]+'h · review '+FOCUS.review[i]+'h';}
+  return raw;
+}
+document.addEventListener('mousemove',e=>{
+  const mark=e.target.closest('[data-tip]');
+  if(!mark)return;
+  const wrap=mark.closest('.plot-wrap'); if(!wrap)return;
+  const tip=wrap.querySelector('.tip'); if(!tip)return;
+  tip.textContent=dTipText(mark.dataset.tip);tip.style.display='block';
+  const box=wrap.getBoundingClientRect();
+  tip.style.left=Math.min(Math.max(4,e.clientX-box.left+10),Math.max(4,box.width-260))+'px';
+  tip.style.top=Math.max(0,e.clientY-box.top-28)+'px';
+  const cross=wrap.querySelector('[data-cross]');
+  if(cross){const x=Number(mark.getAttribute('x'))+Number(mark.getAttribute('width'))/2;
+    cross.setAttribute('x1',x);cross.setAttribute('x2',x);cross.style.display='block';}
+});
+document.addEventListener('mouseout',e=>{
+  if(!e.target.closest('[data-tip]'))return;
+  const wrap=e.target.closest('.plot-wrap');
+  if(wrap){const t=wrap.querySelector('.tip');if(t)t.style.display='none';const c=wrap.querySelector('[data-cross]');if(c)c.style.display='none';}
+});
+document.addEventListener('mousemove',e=>{
+  const dot=e.target.closest('[data-point]');
+  if(!dot) return;
+  const [key,i]=dot.dataset.point.split(':');
+  const tip=document.getElementById('tip-a');
+  if(!tip) return;
+  tip.textContent='Ngày '+(Number(i)+1)+' · '+(key==='est'?'Ước tính ':'Thực tế ')+(key==='est'?EST:ACT)[Number(i)]+'h';
+  tip.style.display='block';
+  const box=tip.parentElement.getBoundingClientRect();
+  tip.style.left=Math.min(e.clientX-box.left+10,box.width-170)+'px';
+  tip.style.top=(e.clientY-box.top-28)+'px';
+});
+document.addEventListener('mouseout',e=>{ if(e.target.closest('[data-point]')){const t=document.getElementById('tip-a');if(t)t.style.display='none'} });
+document.getElementById('scheme').addEventListener('change',e=>document.documentElement.dataset.scheme=e.target.value);
+document.querySelectorAll('#sketch-tools button[data-w]').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelector('.stage').style.maxWidth=b.dataset.w==='1280'?'1280px':b.dataset.w+'px';
+  toast('Viewport '+b.dataset.w+'px');
+}));
+document.getElementById('table-toggle').addEventListener('click',()=>{showVariant('b');toast('Table view')});
+let ann=false;
+document.getElementById('ann-btn').addEventListener('click',e=>{ann=!ann;e.target.textContent='Annotation: '+(ann?'on':'off')});
+document.addEventListener('mouseover',e=>{
+  const el=e.target.closest('[data-anno],.insight,.goal');
+  if(!ann||!el)return;
+  const s=getComputedStyle(el);const a=document.getElementById('annotation');
+  a.textContent=(el.className||'el')+' · font '+s.fontSize+' · pad '+s.padding+' · radius '+s.borderRadius;
+  a.style.display='block';a.style.left=Math.min(e.clientX+12,innerWidth-260)+'px';a.style.top=(e.clientY+14)+'px';
+});
+document.addEventListener('mouseout',()=>document.getElementById('annotation').style.display='none');
+renderAll();
+</script>
+</body>
+</html>

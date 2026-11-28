@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sketch 020 — Dashboard Redesign</title>
+<link rel="stylesheet" href="../themes/default.css">
+<style>
+  :root[data-scheme="dark"] {
+    --color-bg:#141922; --color-surface:#1c2330; --color-surface-soft:#232b3a;
+    --color-border:#2c3646; --color-border-strong:#3c4860;
+    --color-text:#f7fbff; --color-text-muted:#b8c7dc; --color-text-tertiary:#8fa3bd;
+    --color-primary-soft:#243a6d; --color-warning-bg:#3a2d13;
+    --chart-1:#5b8def; --chart-2:#17a5a5; --chart-3:#8964d4;
+    --danger-soft:#3b2429; --success-soft:#1e3730;
+  }
+  :root {
+    --chart-1:#2f62d8; --chart-2:#13c2c2; --chart-3:#7a52c7;
+    --danger-soft:#faecee; --success-soft:#e7f5ef;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:52px 16px 60px;background:var(--color-bg);color:var(--color-text);font-family:var(--font-sans);font-size:var(--text-base)}
+  button,input,select{font:inherit;color:inherit}
+  #variant-nav{position:fixed;top:0;left:0;right:0;z-index:9998;background:var(--color-surface);border-bottom:1px solid var(--color-border);padding:8px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .variant-tab{background:transparent;border:1px solid var(--color-border);border-radius:var(--radius-sm);padding:5px 10px;cursor:pointer;color:var(--color-text-muted)}
+  .variant-tab:hover{border-color:var(--color-primary);color:var(--color-primary)}
+  .variant-tab.active{background:var(--color-primary);color:#fff;border-color:var(--color-primary)}
+  .hint{margin-left:auto;color:var(--color-text-tertiary);font-size:var(--text-xs)}
+  .stage{max-width:1280px;margin:0 auto}
+  .variant{display:none}
+  .variant.active{display:block}
+  .page-head{display:flex;align-items:flex-end;gap:var(--space-3);margin-bottom:var(--space-4);flex-wrap:wrap}
+  .page-head h1{margin:0;font-size:var(--text-2xl);letter-spacing:-.02em}
+  .page-head p{margin:2px 0 0;color:var(--color-text-muted);font-size:var(--text-sm)}
+  .today{margin-left:auto;font-family:var(--font-mono);font-size:var(--text-sm);color:var(--color-text-muted)}
+  .card{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);box-shadow:var(--shadow-sm);overflow:hidden}
+  .card-h{display:flex;align-items:center;gap:var(--space-2);padding:10px 14px;border-bottom:1px solid var(--color-border);flex-wrap:wrap}
+  .card-h h2{margin:0;font-size:var(--text-base);font-weight:700}
+  .card-h .sub{color:var(--color-text-tertiary);font-size:var(--text-xs)}
+  .card-h .right{margin-left:auto;display:flex;gap:6px;align-items:center}
+  .btn{border:1px solid var(--color-border);background:var(--color-surface);border-radius:var(--radius-sm);height:var(--control-h);padding:0 10px;cursor:pointer;transition:all .15s ease;white-space:nowrap;font-size:var(--text-sm)}
+  .btn:hover{border-color:var(--color-primary);color:var(--color-primary)}
+  .btn.primary{background:var(--color-primary);border-color:var(--color-primary);color:#fff}
+  .btn.primary:hover{background:var(--color-primary-hover);color:#fff}
+  .btn.sm{height:24px;padding:0 8px;font-size:var(--text-xs)}
+  .tag{display:inline-flex;align-items:center;gap:4px;padding:1px 6px;border-radius:var(--radius-full);border:1px solid var(--color-border);font-size:var(--text-xs);white-space:nowrap}
+  .tag.warn{color:var(--color-warning);border-color:var(--color-warning);background:var(--color-warning-bg)}
+  .tag.danger{color:var(--color-danger);border-color:var(--color-danger);background:var(--danger-soft)}
+  .tag.ok{color:var(--color-success);border-color:var(--color-success);background:var(--success-soft)}
+  .mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+  .muted{color:var(--color-text-muted)}
+  .tiny{font-size:var(--text-xs)}
+  /* ============ A · command center ============ */
+  .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+  .kpi{padding:12px 14px;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);transition:all .15s ease;cursor:pointer}
+  .kpi:hover{border-color:var(--color-primary);transform:translateY(-1px)}
+  .kpi .k-label{font-size:var(--text-xs);color:var(--color-text-muted);letter-spacing:.03em;text-transform:uppercase}
+  .kpi .k-val{font-family:var(--font-mono);font-size:24px;font-weight:700;margin-top:4px;letter-spacing:-.02em}
+  .kpi .k-val small{font-size:var(--text-sm);font-weight:400;color:var(--color-text-muted)}
+  .kpi .k-foot{font-size:var(--text-xs);color:var(--color-text-tertiary);margin-top:4px}
+  .kpi.alert .k-val{color:var(--color-danger)}
+  .grid-a{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:12px}
+  .focusrow{display:grid;grid-template-columns:3px minmax(0,1fr) 96px 78px 64px;gap:10px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--color-border);transition:background .15s ease;cursor:pointer}
+  .focusrow:last-child{border-bottom:0}
+  .focusrow:hover{background:var(--color-surface-soft)}
+  .bar{width:3px;height:32px;border-radius:9px;background:var(--color-primary)}
+  .bar.hi{background:var(--color-danger)}
+  .bar.mid{background:var(--color-warning)}
+  .ftitle{font-weight:600;font-size:var(--text-base);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fmeta{font-size:var(--text-xs);color:var(--color-text-tertiary);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .gauge-wrap{padding:16px;text-align:center}
+  .gauge{position:relative;width:180px;height:180px;margin:0 auto}
+  .gauge svg{transform:rotate(-90deg)}
+  .gauge .track{stroke:var(--color-border);stroke-width:14;fill:none}
+  .gauge .fill{stroke:var(--color-primary);stroke-width:14;fill:none;stroke-linecap:round;transition:stroke-dashoffset .3s ease}
+  .gauge .fill.over{stroke:var(--color-danger)}
+  .gauge .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .gauge .center b{font-family:var(--font-mono);font-size:26px}
+  .gauge .center span{font-size:var(--text-xs);color:var(--color-text-muted)}
+  .gauge-note{margin-top:14px;padding:8px 10px;border:1px solid var(--color-border);border-radius:var(--radius-sm);font-size:var(--text-sm);text-align:left}
+  .gauge-note.over{border-color:var(--color-danger);background:var(--danger-soft)}
+  .mini-bars{display:flex;align-items:flex-end;gap:6px;height:64px;margin-top:14px}
+  .mini-bars i{flex:1;background:var(--color-primary);border-radius:4px 4px 0 0;min-height:3px;opacity:.85}
+  .mini-bars i.over{background:var(--color-danger)}
+  .mini-labels{display:flex;gap:6px;margin-top:4px}
+  .mini-labels span{flex:1;text-align:center;font-size:10px;color:var(--color-text-tertiary)}
+  /* ============ B · weekly timeline ============ */
+  .week{overflow-x:auto}
+  .week-grid{display:grid;grid-template-columns:120px repeat(7,minmax(88px,1fr));min-width:800px}
+  .week-grid>div{border-bottom:1px solid var(--color-border);border-right:1px solid var(--color-border)}
+  .week-grid>div:last-child{border-right:0}
+  .wh{padding:8px;text-align:center;background:var(--color-surface-soft);font-size:var(--text-xs);font-weight:700}
+  .wh small{display:block;color:var(--color-text-tertiary);font-weight:400;font-family:var(--font-mono)}
+  .wlabel{padding:8px;font-size:var(--text-sm);font-weight:600;background:var(--color-surface-soft);display:flex;align-items:center}
+  .wlabel small{display:block;color:var(--color-text-tertiary);font-weight:400;font-family:var(--font-mono)}
+  .cell{padding:6px;min-height:74px;cursor:pointer;transition:background .15s ease}
+  .cell:hover{background:var(--color-surface-soft)}
+  .cell.on{background:var(--color-primary-soft)}
+  .cell .hours{font-family:var(--font-mono);font-size:var(--text-xs);color:var(--color-text-muted);margin-bottom:5px}
+  .cell .hours.over{color:var(--color-danger);font-weight:700}
+  .pill{display:block;padding:3px 5px;border-radius:var(--radius-sm);font-size:10px;margin-bottom:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-left:3px solid var(--chart-1);background:var(--color-primary-soft)}
+  .pill.c2{border-left-color:var(--chart-2)}
+  .pill.c3{border-left-color:var(--chart-3)}
+  .heat{display:grid;grid-template-columns:repeat(14,1fr);gap:3px}
+  .heat i{aspect-ratio:1;border-radius:3px;background:var(--chart-1);cursor:pointer;transition:transform .15s ease;outline:1px solid var(--color-border)}
+  .heat i:hover{transform:scale(1.2);outline:2px solid var(--color-text)}
+  .heat-legend{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:10px;color:var(--color-text-tertiary)}
+  .heat-legend i{width:12px;height:12px;border-radius:2px;background:var(--chart-1)}
+  /* ============ C · triage ============ */
+  .triage-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:12px}
+  .qrow{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--color-border);transition:background .15s ease}
+  .qrow:last-child{border-bottom:0}
+  .qrow:hover{background:var(--color-surface-soft)}
+  .rank{font-family:var(--font-mono);font-size:var(--text-lg);color:var(--color-text-tertiary);width:26px;text-align:center}
+  .qmain{flex:1;min-width:0}
+  .qmain .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .qmain .m{font-size:var(--text-xs);color:var(--color-text-tertiary);margin-top:3px}
+  .why{font-size:var(--text-xs);color:var(--color-warning);white-space:nowrap}
+  .sideblock{padding:12px 14px;border-bottom:1px solid var(--color-border)}
+  .sideblock:last-child{border-bottom:0}
+  .sideblock h3{margin:0 0 8px;font-size:var(--text-sm)}
+  .action{display:flex;width:100%;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--color-border);border-radius:var(--radius-sm);background:var(--color-surface);cursor:pointer;font-size:var(--text-sm);margin-bottom:6px;transition:all .15s ease}
+  .action:hover{border-color:var(--color-primary);background:var(--color-primary-soft)}
+  .seg{display:flex;border:1px solid var(--color-border);border-radius:var(--radius-sm);overflow:hidden}
+  .seg button{border:0;border-right:1px solid var(--color-border);background:var(--color-surface);padding:0 10px;height:var(--control-h);cursor:pointer;color:var(--color-text-muted);font-size:var(--text-xs)}
+  .seg button:last-child{border-right:0}
+  .seg button.on{background:var(--color-primary-soft);color:var(--color-primary);font-weight:700}
+  #sketch-tools{position:fixed;bottom:12px;right:12px;z-index:9999;font-family:var(--font-sans);font-size:12px;background:rgba(0,0,0,.72);color:#fff;padding:8px 12px;border-radius:8px;opacity:.42;transition:opacity .2s;display:flex;gap:8px;align-items:center}
+  #sketch-tools:hover{opacity:1}
+  #sketch-tools select,#sketch-tools button{background:#263043;color:#fff;border:1px solid #48546b;border-radius:4px;height:24px;cursor:pointer}
+  .annotation{position:fixed;pointer-events:none;background:#111827;color:#fff;font:11px var(--font-mono);padding:3px 6px;border-radius:4px;z-index:10000;display:none}
+  @media (max-width:900px){
+    .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .grid-a,.triage-layout{grid-template-columns:1fr}
+    .focusrow{grid-template-columns:3px minmax(0,1fr) 78px}
+    .focusrow>.col-hours,.focusrow>.col-est{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="variant-nav">
+  <button class="variant-tab active" data-v="a">A: Command Center</button>
+  <button class="variant-tab" data-v="b">B: Weekly Timeline</button>
+  <button class="variant-tab" data-v="c">C: Minimal Triage</button>
+  <span class="hint">Bấm KPI/ô lịch/task để đổi trạng thái · toolbar góc phải đổi viewport &amp; Dark</span>
+</div>
+<div class="stage">
+  <section id="variant-a" class="variant active"></section>
+  <section id="variant-b" class="variant"></section>
+  <section id="variant-c" class="variant"></section>
+</div>
+<div id="sketch-tools">
+  <select id="scheme" aria-label="Scheme"><option value="light">Light</option><option value="dark">Dark</option></select>
+  <button data-w="375">Phone</button><button data-w="768">Tablet</button><button data-w="1280">Full</button>
+  <button id="reset-btn">Reset</button>
+  <button id="ann-btn">Annotation: off</button>
+</div>
+<div class="annotation" id="annotation"></div>
+
+<script>
+const PROJECTS = {
+  p1:'CR-12 · TaskMate v1.6', p2:'CR-09 · Planner Engine', p3:'CR-14 · Theme & Docs'
+};
+const MILES = { m1:'M1 · Auth & Backup', m2:'M2 · Theme', m3:'M3 · Planner' };
+const TASKS = [
+  {id:'t1', name:'Review API contract cho CR-12', p:'p1', m:'m1', est:3, status:'Đang làm', due:'Hôm nay', late:true, cls:'hi'},
+  {id:'t2', name:'Viết unit test allocation planner', p:'p2', m:'m3', est:4, status:'Đang làm', due:'28/11', late:false, cls:'mid'},
+  {id:'t3', name:' Chuẩn hoá backup schema v15', p:'p1', m:'m1', est:2, status:'Mở', due:'29/11', late:false, cls:''},
+  {id:'t4', name:'Audit dark mode workbench', p:'p3', m:'m2', est:3, status:'Mở', due:'02/12', late:false, cls:''},
+  {id:'t5', name:'Cập nhật copy splash screen', p:'p3', m:'m2', est:1, status:'Mở', due:'04/12', late:false, cls:''},
+];
+const WEEK = [
+  {d:'T2', date:'24/11', planned:8, done:7.5, tasks:['t1','t3']},
+  {d:'T3', date:'25/11', planned:8, done:8,   tasks:['t2']},
+  {d:'T4', date:'26/11', planned:8, done:4,   tasks:['t1','t4']},
+  {d:'T5', date:'27/11', planned:8, done:0,   tasks:['t2','t3']},
+  {d:'T6', date:'28/11', planned:8, done:0,   tasks:['t1','t2','t4']},
+  {d:'T7', date:'29/11', planned:2, done:0,   tasks:['t5']},
+  {d:'CN', date:'30/11', planned:0, done:0,   tasks:[]},
+];
+let doneDelta = 0;
+const doneVal = d => Math.max(0, Math.min(d.planned, d.done + doneDelta));
+const weekTotal = () => WEEK.reduce((a,d)=>a+doneVal(d),0);
+const focusId = () => TASKS.find(t=>t.selected) ? TASKS.find(t=>t.selected).id : null;
+const esc = s => String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function head(sub){
+  return '<div class="page-head"><div><h1>Bảng tổng quan</h1><p>Theo dõi tiến độ, khối lượng công việc và cảnh báo hôm nay</p></div>'
+    + '<div class="today">28/11/2026 · Thứ Sáu · <span class="mono">' + weekTotal().toFixed(1) + 'h</span> / 42h tuần</div></div>'
+    + '<div class="tiny muted" style="margin-bottom:10px">' + sub + '</div>';
+}
+function renderA(){
+  const kpis = [
+    ['Cần xử lý hôm nay','5','task · 2 quá hạn','alert'],
+    ['Giờ đã phân bổ','13.5','/ 8h capacity',''],
+    ['Tiến độ tuần','19.5','/ 42h đã chạy',''],
+    ['Mốc sắp tới','M1','Auth & Backup · 02/12',''],
+  ].map((k,i)=>'<div class="kpi ' + k[3] + '" data-kpi="' + i + '" data-anno><div class="k-label">' + k[0] + '</div><div class="k-val">' + k[1] + '</div><div class="k-foot">' + k[2] + '</div></div>').join('');
+  const rows = TASKS.map((t,i)=>'<div class="focusrow' + (focusId()===t.id?' on':'') + '" data-task="' + t.id + '" data-anno>'
+    + '<div class="bar ' + t.cls + '"></div>'
+    + '<div><div class="ftitle">' + esc(t.name.trim()) + '</div><div class="fmeta">' + PROJECTS[t.p] + ' · ' + MILES[t.m] + '</div></div>'
+    + '<div class="col-hours"><span class="tag ' + (t.late?'danger':'ok') + '">' + (t.late?'Quá hạn':t.status) + '</span></div>'
+    + '<div class="col-est mono tiny">' + t.est + 'h · ' + t.due + '</div>'
+    + '<div><button class="btn sm" data-plan="' + t.id + '">Plan</button></div></div>').join('');
+  const pct = Math.min(100,Math.round(13.5/8*100));
+  const bars = WEEK.map(d=>{
+    const h = doneVal(d), ratio = d.planned ? h/d.planned : 0;
+    return '<i class="' + (ratio>1?'over':'') + '" style="height:' + Math.max(4,Math.round(ratio*100)) + '%" title="' + d.d + ': ' + h + '/' + d.planned + 'h"></i>';
+  }).join('');
+  return head('Variant A — <b>Command center</b>: 4 KPI + focus queue + capacity gauge. Trả lời "hôm nay tôi làm gì, có quá tải không?" trong một màn hình.')
+    + '<div class="kpis">' + kpis + '</div>'
+    + '<div class="grid-a"><div class="card"><div class="card-h"><h2>Focus queue</h2><span class="sub">Ưu tiên theo hạn + quá hạn</span><div class="right"><button class="btn sm" data-sort>Hạn</button><button class="btn sm primary" data-all>Xem tất cả</button></div></div>' + rows + '</div>'
+    + '<div class="card"><div class="card-h"><h2>Capacity hôm nay</h2><span class="sub">28/11</span></div><div class="gauge-wrap">'
+    + '<div class="gauge"><svg width="180" height="180" viewBox="0 0 180 180"><circle class="track" cx="90" cy="90" r="72"/><circle class="fill ' + (pct>100?'over':'') + '" cx="90" cy="90" r="72" stroke-dasharray="452.4" stroke-dashoffset="' + (452.4*(1-Math.min(1,pct/100))) + '"/></svg>'
+    + '<div class="center"><b>13.5h</b><span>đã phân bổ</span></div></div>'
+    + '<div class="gauge-note over"><b>Cảnh báo quá tải</b><div class="tiny muted">Vượt 5.5h so với capacity 8h. Gợi ý dời 2 task sang T7.</div></div>'
+    + '<div class="mini-bars">' + bars + '</div><div class="mini-labels">' + WEEK.map(d=>'<span>' + d.d + '</span>').join('') + '</div>'
+    + '</div></div></div>';
+}
+function renderB(){
+  const header = '<div class="wh">Ngày<small>giờ</small></div>' + WEEK.map(d=>'<div class="wh">' + d.d + '<small>' + d.date + '</small></div>').join('');
+  const rows = TASKS.map(t=>{
+    const cells = WEEK.map((d,j)=>{
+      const has = d.tasks.includes(t.id);
+      return '<div class="cell' + (focusId()===t.id&&has?' on':'') + '" data-cell="' + t.id + ':' + j + '" data-anno>'
+        + (has ? '<span class="pill ' + (j%3===0?'':'c'+(2+(j%2))) + '" title="' + esc(t.name.trim()) + '">' + esc(t.name.trim()) + '</span>' : '')
+        + (has && d.planned>=8 ? '<span class="hours">2h</span>' : '')
+        + '</div>';
+    }).join('');
+    return '<div class="wlabel">' + esc(t.name.trim()) + '<small>' + t.est + 'h · ' + PROJECTS[t.p].split(' · ')[0] + '</small></div>' + cells;
+  }).join('');
+  const heat = Array.from({length:14},(_,i)=>{
+    const v = (i*7)%10;
+    return '<i style="opacity:' + (0.2+v*0.08) + '" data-heat="' + i + '" title="Ngày ' + (i+1) + ': ' + (v/2).toFixed(1) + 'h"></i>';
+  }).join('');
+  return head('Variant B — <b>Weekly timeline + heatmap</b>: 7 ngày × task, quá tải hiện bằng cột giờ đỏ; nhiệt độ 14 ngày bên dưới. Trả lời "tuần này phân bổ thế nào?".')
+    + '<div class="card"><div class="card-h"><h2>Timeline tuần 48</h2><span class="sub">24–30/11 · kéo ngang trên mobile</span><div class="right"><button class="btn sm" data-horizon="7">7 ngày</button><button class="btn sm" data-horizon="14">14 ngày</button></div></div>'
+    + '<div class="week"><div class="week-grid">' + header + rows + '</div></div></div>'
+    + '<div class="card" style="margin-top:12px"><div class="card-h"><h2>Nhiệt độ làm việc</h2><span class="sub">14 ngày gần nhất</span></div><div style="padding:14px"><div class="heat">' + heat + '</div>'
+    + '<div class="heat-legend"><span>Ít</span>' + [0.2,0.45,0.7,0.95].map(o=>'<i style="opacity:'+o+'"></i>').join('') + '<span>Nhiều</span></div></div></div>';
+}
+function renderC(){
+  const queue = TASKS.slice().sort((a,b)=>(b.late?1:0)-(a.late?1:0)).map((t,i)=>
+    '<div class="qrow' + (focusId()===t.id?' on':'') + '" data-task="' + t.id + '" data-anno><div class="rank">' + (i+1) + '</div>'
+    + '<div class="qmain"><div class="t">' + esc(t.name.trim()) + '</div><div class="m">' + PROJECTS[t.p] + ' · ' + MILES[t.m] + ' · ' + t.est + 'h</div></div>'
+    + '<div class="why">' + (t.late ? '⚠ Quá hạn · ' + t.due : t.due) + '</div>'
+    + '<button class="btn sm" data-plan="' + t.id + '">Plan</button></div>').join('');
+  return head('Variant C — <b>Minimal triage</b>: chỉ một danh sách xếp hạng + sidebar hành động. Không KPI, không gauge. Trả lời "việc nào tiếp theo?".')
+    + '<div class="triage-layout"><div class="card"><div class="card-h"><h2>Queue hôm nay</h2><span class="sub">5 task · 13.5h ước tính</span><div class="right"><div class="seg"><button class="on" data-mode="due">Hạn</button><button data-mode="prio">Ưu tiên</button></div></div></div>' + queue + '</div>'
+    + '<div class="card"><div class="sideblock"><h3>Hành động nhanh</h3>'
+    + '<button class="action" data-act="plan"><span>Phân bổ vào lịch</span><span class="mono">13.5h</span></button>'
+    + '<button class="action" data-act="defer"><span>Dời quá hạn sang T7</span><span class="mono">2 task</span></button>'
+    + '<button class="action" data-act="open"><span>Mở Planner</span><span>→</span></button></div>'
+    + '<div class="sideblock"><h3>Năng lực còn lại</h3><div class="mono" style="font-size:22px;color:var(--color-danger)">−5.5h</div><div class="tiny muted">Đã gán 13.5h / capacity 8h</div></div>'
+    + '<div class="sideblock"><h3>Mốc gần</h3><div class="tiny"><b>M1 · Auth & Backup</b><div class="muted">02/12 · 3 task còn mở</div></div></div></div></div>';
+}
+function renderAll(){
+  document.getElementById('variant-a').innerHTML = renderA();
+  document.getElementById('variant-b').innerHTML = renderB();
+  document.getElementById('variant-c').innerHTML = renderC();
+}
+let toastTimer;
+function toast(msg){
+  let el = document.getElementById('toast');
+  if(!el){ el=document.createElement('div'); el.id='toast'; el.style='position:fixed;bottom:70px;left:50%;transform:translateX(-50%);z-index:10001;background:#111827;color:#fff;padding:8px 14px;border-radius:8px;font-size:12px'; document.body.appendChild(el); }
+  el.textContent=msg; el.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.display='none',1600);
+}
+function showVariant(v){
+  document.querySelectorAll('.variant').forEach(el=>el.classList.remove('active'));
+  document.querySelectorAll('.variant-tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('variant-'+v).classList.add('active');
+  document.querySelector('.variant-tab[data-v="'+v+'"]').classList.add('active');
+}
+document.querySelectorAll('.variant-tab').forEach(b=>b.addEventListener('click',()=>showVariant(b.dataset.v)));
+document.addEventListener('click', e=>{
+  const task = e.target.closest('[data-task]');
+  if(task){ const t = TASKS.find(x=>x.id===task.dataset.task); TASKS.forEach(x=>x.selected = x.id===t.id ? !x.selected : false); renderAll(); toast('Chọn ' + t.name.trim()); return; }
+  const cell = e.target.closest('[data-cell]');
+  if(cell){ const [id,j] = cell.dataset.cell.split(':'); const d = WEEK[Number(j)]; toast(d.d + ' · ' + d.planned + 'h capacity · ' + d.tasks.length + ' task'); return; }
+  const h = e.target.closest('[data-heat]');
+  if(h){ toast('Nhiệt độ ngày ' + (Number(h.dataset.heat)+1) + ' · ' + h.title.split(': ')[1]); return; }
+  const kpi = e.target.closest('[data-kpi]');
+  if(kpi){ toast('KPI ' + Number(kpi.dataset.kpi+1) + ' · bấm để lọc (mock)'); return; }
+  const plan = e.target.closest('[data-plan]');
+  if(plan){ const t = TASKS.find(x=>x.id===plan.dataset.plan); toast('Đã mở AllocationModal cho ' + t.name.trim()); return; }
+  const act = e.target.closest('[data-act]');
+  if(act){ toast('Hành động ' + act.dataset.act + ' · cập nhật state (mock)'); return; }
+  const mode = e.target.closest('[data-mode]');
+  if(mode){ mode.parentElement.querySelectorAll('button').forEach(x=>x.classList.remove('on')); mode.classList.add('on'); toast('Sắp theo ' + mode.textContent); return; }
+  const horizon = e.target.closest('[data-horizon]');
+  if(horizon){ toast('Horizon ' + horizon.dataset.horizon + ' ngày'); return; }
+  const all = e.target.closest('[data-all]');
+  if(all){ toast('Điều hướng tới /tasks'); return; }
+  const sort = e.target.closest('[data-sort]');
+  if(sort){ toast('Đổi sort: hạn gần nhất'); return; }
+});
+document.getElementById('scheme').addEventListener('change',e=>document.documentElement.dataset.scheme=e.target.value);
+document.querySelectorAll('#sketch-tools button[data-w]').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelector('.stage').style.maxWidth = b.dataset.w==='1280' ? '1280px' : b.dataset.w+'px';
+  toast('Viewport ' + b.dataset.w + 'px');
+}));
+document.getElementById('reset-btn').addEventListener('click',()=>{ TASKS.forEach(t=>t.selected=false); doneDelta=0; renderAll(); toast('Đặt lại trạng thái'); });
+let ann=false;
+document.getElementById('ann-btn').addEventListener('click',e=>{ ann=!ann; e.target.textContent='Annotation: '+(ann?'on':'off'); });
+document.addEventListener('mouseover',e=>{
+  const el=e.target.closest('[data-anno],.kpi,.action');
+  if(!ann||!el) return;
+  const s=getComputedStyle(el); const a=document.getElementById('annotation');
+  a.textContent=(el.className||'el')+' · font '+s.fontSize+' · pad '+s.padding+' · radius '+s.borderRadius;
+  a.style.display='block'; a.style.left=Math.min(e.clientX+12,innerWidth-260)+'px'; a.style.top=(e.clientY+14)+'px';
+});
+document.addEventListener('mouseout',()=>document.getElementById('annotation').style.display='none');
+renderAll();
+</script>
+</body>
+</html>

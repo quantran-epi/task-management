@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sketch 019 — Weekly Capacity Quick Pick</title>
+<link rel="stylesheet" href="../themes/default.css">
+<style>
+  :root[data-scheme="dark"] {
+    --color-bg:#141922; --color-surface:#1c2330; --color-surface-soft:#232b3a;
+    --color-border:#2c3646; --color-border-strong:#3c4860;
+    --color-text:#f7fbff; --color-text-muted:#b8c7dc; --color-text-tertiary:#8fa3bd;
+    --color-primary-soft:#243a6d; --color-warning-bg:#3a2d13;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:52px 16px 60px;background:var(--color-bg);color:var(--color-text);font-family:var(--font-sans);font-size:var(--text-base)}
+  button,input,select{font:inherit;color:inherit}
+  #variant-nav{position:fixed;top:0;left:0;right:0;z-index:9998;background:var(--color-surface);border-bottom:1px solid var(--color-border);padding:8px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .variant-tab{background:transparent;border:1px solid var(--color-border);border-radius:var(--radius-sm);padding:5px 10px;cursor:pointer;color:var(--color-text-muted)}
+  .variant-tab:hover{border-color:var(--color-primary);color:var(--color-primary)}
+  .variant-tab.active{background:var(--color-primary);color:#fff;border-color:var(--color-primary)}
+  .hint{margin-left:auto;color:var(--color-text-tertiary);font-size:var(--text-xs)}
+  .stage{max-width:1120px;margin:0 auto}
+  .variant{display:none}
+  .variant.active{display:block}
+  .settings-card{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);box-shadow:var(--shadow-sm);overflow:hidden}
+  .card-head{display:flex;align-items:center;gap:var(--space-3);padding:12px 14px;border-bottom:1px solid var(--color-border);flex-wrap:wrap}
+  .card-head h1{margin:0;font-size:var(--text-lg);letter-spacing:-.01em}
+  .card-sub{font-size:var(--text-sm);color:var(--color-text-muted)}
+  .total{margin-left:auto;font-size:var(--text-sm);color:var(--color-text-muted)}
+  .total b{font-family:var(--font-mono);font-size:var(--text-lg);color:var(--color-primary)}
+  .card-foot{display:flex;align-items:center;gap:var(--space-2);padding:10px 14px;border-top:1px solid var(--color-border);background:var(--color-surface-soft);flex-wrap:wrap}
+  .btn{border:1px solid var(--color-border);background:var(--color-surface);border-radius:var(--radius-sm);height:var(--control-h);padding:0 10px;cursor:pointer;transition:all .15s ease;white-space:nowrap}
+  .btn:hover{border-color:var(--color-primary);color:var(--color-primary)}
+  .btn.primary{background:var(--color-primary);border-color:var(--color-primary);color:#fff}
+  .btn.primary:hover{background:var(--color-primary-hover);color:#fff}
+  .legend{margin-left:auto;color:var(--color-text-tertiary);font-size:var(--text-xs)}
+  .note{padding:10px 14px;background:var(--color-primary-soft);color:var(--color-text);font-size:var(--text-sm);border-bottom:1px solid var(--color-border)}
+  .note b{font-family:var(--font-mono)}
+  /* ---- Before/after diagnostic ---- */
+  .diagnostic{margin-bottom:14px;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);overflow:hidden}
+  .diagnostic summary{cursor:pointer;padding:9px 14px;font-size:var(--text-sm);color:var(--color-text-muted);list-style:none}
+  .diagnostic summary:hover{color:var(--color-primary)}
+  .diagnostic summary::before{content:'▸ ';font-family:var(--font-mono)}
+  .diagnostic[open] summary::before{content:'▾ '}
+  .diag-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;padding:0 14px 14px}
+  .diag-col{border:1px solid var(--color-border);border-radius:var(--radius-sm);padding:10px}
+  .diag-col.bad{background:var(--color-warning-bg)}
+  .diag-col.good{background:var(--color-primary-soft)}
+  .diag-label{font-size:var(--text-xs);font-weight:700;letter-spacing:.04em;margin-bottom:8px}
+  .diag-row{display:grid;grid-template-columns:92px 1fr;gap:8px;align-items:center}
+  .diag-row strong{font-size:var(--text-sm)}
+  /* Cố tình tái hiện lỗi: Space + Col 14/10, chips wrap ragged */
+  .broken-chips{display:flex;flex-wrap:wrap;gap:4px;max-width:210px}
+  .broken-chips button{height:24px;padding:0 8px;white-space:nowrap;border:1px solid var(--color-border-strong);background:var(--color-surface);border-radius:var(--radius-sm);font-size:var(--text-xs)}
+  .fixed-chips{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+  .fixed-chips button{height:24px;padding:0 2px;white-space:nowrap;border:1px solid var(--color-border-strong);background:var(--color-surface);border-radius:var(--radius-sm);font-size:var(--text-xs)}
+  /* ---- Variant A ---- */
+  .a-row{display:grid;grid-template-columns:minmax(104px,1fr) minmax(168px,1.2fr) minmax(360px,3fr);gap:var(--space-3);align-items:center;padding:8px 14px;border-bottom:1px solid var(--color-border);transition:background .15s ease}
+  .a-row:last-child{border-bottom:0}
+  .a-row:hover{background:var(--color-surface-soft)}
+  .a-row.on{background:var(--color-primary-soft)}
+  .dname strong{display:block;font-size:var(--text-base)}
+  .dname span{font-family:var(--font-mono);font-size:var(--text-xs);color:var(--color-text-tertiary)}
+  .hourbox{display:inline-flex;align-items:center;gap:var(--space-1)}
+  .hourbox input{width:64px;height:var(--control-h);border:1px solid var(--color-border);border-radius:var(--radius-sm);background:var(--color-surface);text-align:center;font-family:var(--font-mono)}
+  .hourbox input:focus{outline:2px solid var(--color-primary);outline-offset:1px}
+  .hourbox small{color:var(--color-text-muted);font-size:var(--text-xs)}
+  .chips7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--space-1)}
+  .chip{height:var(--control-h);border:1px solid var(--color-border);background:var(--color-surface);border-radius:var(--radius-sm);cursor:pointer;font-family:var(--font-mono);font-size:var(--text-sm);white-space:nowrap;transition:all .15s ease}
+  .chip:hover{border-color:var(--color-primary);color:var(--color-primary)}
+  .chip.on{background:var(--color-primary);border-color:var(--color-primary);color:#fff;font-weight:700}
+  /* ---- Variant B ---- */
+  .b-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px 14px}
+  .b-tile{border:1px solid var(--color-border);border-radius:var(--radius-sm);padding:10px;transition:all .15s ease}
+  .b-tile:hover{border-color:var(--color-primary)}
+  .b-tile.on{border-color:var(--color-primary);background:var(--color-primary-soft)}
+  .b-top{display:flex;align-items:center;gap:var(--space-2);margin-bottom:8px}
+  .b-top strong{font-size:var(--text-base)}
+  .b-val{margin-left:auto;font-family:var(--font-mono);color:var(--color-primary);font-weight:700}
+  .b-controls{display:flex;gap:var(--space-2);align-items:center}
+  .strip{display:flex;gap:2px;flex:1;min-width:0;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+  .tick{flex:1 0 22px;height:26px;border:1px solid var(--color-border);background:var(--color-surface-soft);border-radius:3px;cursor:pointer;font:10px var(--font-mono);color:var(--color-text-muted);transition:all .15s ease}
+  .tick:hover{border-color:var(--color-primary)}
+  .tick.on{background:var(--color-primary);border-color:var(--color-primary);color:#fff}
+  select.mini{height:var(--control-h);border:1px solid var(--color-border);background:var(--color-surface);border-radius:var(--radius-sm);padding:0 6px;font-size:var(--text-xs)}
+  /* ---- Variant C ---- */
+  .c-row{padding:10px 14px;border-bottom:1px solid var(--color-border)}
+  .c-row:last-child{border-bottom:0}
+  .c-row:hover{background:var(--color-surface-soft)}
+  .c-top{display:flex;align-items:center;gap:var(--space-3);margin-bottom:8px}
+  .c-top .dname{flex:1}
+  .stepper{display:inline-flex;border:1px solid var(--color-border);border-radius:var(--radius-sm);overflow:hidden}
+  .stepper button{width:28px;height:var(--control-h);border:0;background:var(--color-surface);cursor:pointer;transition:background .15s ease}
+  .stepper button:hover{background:var(--color-primary-soft)}
+  .stepper span{min-width:74px;height:var(--control-h);display:grid;place-items:center;font-family:var(--font-mono);border-left:1px solid var(--color-border);border-right:1px solid var(--color-border)}
+  .c-bottom{display:flex;align-items:center;gap:var(--space-3)}
+  .c-bottom input[type=range]{flex:1;accent-color:var(--color-primary);min-width:0}
+  .c-bottom small{color:var(--color-text-tertiary);font-size:var(--text-xs);white-space:nowrap}
+  #sketch-tools{position:fixed;bottom:12px;right:12px;z-index:9999;font-family:var(--font-sans);font-size:12px;background:rgba(0,0,0,.72);color:#fff;padding:8px 12px;border-radius:8px;opacity:.42;transition:opacity .2s;display:flex;gap:8px;align-items:center}
+  #sketch-tools:hover{opacity:1}
+  #sketch-tools select,#sketch-tools button{background:#263043;color:#fff;border:1px solid #48546b;border-radius:4px;height:24px;cursor:pointer}
+  .annotation{position:fixed;pointer-events:none;background:#111827;color:#fff;font:11px var(--font-mono);padding:3px 6px;border-radius:4px;z-index:10000;display:none}
+  @media (max-width:760px){
+    .diag-body{grid-template-columns:1fr}
+    .a-row{grid-template-columns:1fr;gap:6px;padding:10px 12px}
+    .a-row .hourbox{justify-self:start}
+    .chips7{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .b-list{grid-template-columns:1fr}
+    .b-controls{flex-wrap:wrap}
+    .total{margin-left:0;width:100%}
+  }
+</style>
+</head>
+<body>
+<div id="variant-nav">
+  <button class="variant-tab active" data-v="a">A: Chip grid 7 cột</button>
+  <button class="variant-tab" data-v="b">B: Hour strip + preset</button>
+  <button class="variant-tab" data-v="c">C: Slider + stepper</button>
+  <span class="hint">Bấm chip/stick → đổi giờ · toolbar góc phải đổi 375/768/1280</span>
+</div>
+
+<div class="stage">
+  <details class="diagnostic">
+    <summary>So sánh với lỗi hiện tại — bấm để mở (Space + Col 14/10 tại 375px)</summary>
+    <div class="diag-body">
+      <div class="diag-col bad">
+        <div class="diag-label">TRƯỚC · 0h / 4h / 8h vỡ dòng không kiểm soát</div>
+        <div class="diag-row"><strong>Thứ Hai</strong><div class="broken-chips"><button>0h</button><button>4h</button><button>8h</button></div></div>
+      </div>
+      <div class="diag-col good">
+        <div class="diag-label">SAU · grid cố định, mỗi chip một ô</div>
+        <div class="diag-row"><strong>Thứ Hai</strong><div class="fixed-chips"><button class="chip on">0</button><button class="chip">2</button><button class="chip">4</button><button class="chip on">6</button><button class="chip">8</button><button class="chip">10</button><button class="chip">12</button></div></div>
+      </div>
+    </div>
+  </details>
+
+  <section id="variant-a" class="variant active"></section>
+  <section id="variant-b" class="variant"></section>
+  <section id="variant-c" class="variant"></section>
+</div>
+
+<div id="sketch-tools">
+  <select id="scheme" aria-label="Scheme"><option value="light">Light</option><option value="dark">Dark</option></select>
+  <button data-w="375">Phone</button><button data-w="768">Tablet</button><button data-w="1280">Full</button>
+  <button id="reset-btn">Reset</button>
+  <button id="ann-btn">Annotation: off</button>
+</div>
+<div class="annotation" id="annotation"></div>
+
+<script>
+const DAYS = [
+  {key:1, name:'Thứ Hai',   short:'T2'},
+  {key:2, name:'Thứ Ba',    short:'T3'},
+  {key:3, name:'Thứ Tư',    short:'T4'},
+  {key:4, name:'Thứ Năm',   short:'T5'},
+  {key:5, name:'Thứ Sáu',   short:'T6'},
+  {key:6, name:'Thứ Bảy',   short:'T7'},
+  {key:0, name:'Chủ Nhật',  short:'CN'},
+];
+const PRESETS = [0,2,4,6,8,10,12];
+const DEFAULT = [8,8,8,8,8,0,0];
+let hours = DEFAULT.slice();
+let focus = 0;
+const total = () => hours.reduce((a,b)=>a+b,0);
+const fmt = h => h + 'h' + (h % 1 ? ' ' + Math.round((h % 1) * 60) + 'm' : '');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function head(note){
+  return '<div class="settings-card"><div class="card-head"><div><h1>Mẫu công suất cơ bản hàng tuần</h1>'
+    + '<div class="card-sub">Settings · Capacity · giờ làm việc mặc định theo ngày</div></div>'
+    + '<div class="total">Tổng hàng tuần: <b data-total>' + fmt(total()) + '</b></div></div>'
+    + '<div class="note">' + note + '</div>';
+}
+const foot = '<div class="card-foot"><button class="btn" data-act="weekday">Áp dụng 8h cho ngày thường</button>'
+  + '<button class="btn" data-act="weekend">Đặt cuối tuần = 0h</button>'
+  + '<button class="btn primary" data-act="save">Lưu thay đổi</button>'
+  + '<span class="legend">Chạm một ô để chọn · không còn nút nào tự xuống dòng</span></div></div>';
+
+function renderA(){
+  const rows = DAYS.map((d,i) => '<div class="a-row' + (focus===i?' on':'') + '" data-anno>'
+    + '<div class="dname"><strong>' + d.name + '</strong><span>dayOfWeek ' + d.key + '</span></div>'
+    + '<div class="hourbox"><input type="number" min="0" max="24" step="0.25" value="' + hours[i] + '" data-input="' + i + '" aria-label="' + d.name + ' hours"><small>giờ</small></div>'
+    + '<div class="chips7" role="group" aria-label="Chọn nhanh giờ ' + d.name + '">'
+    + PRESETS.map(h => '<button class="chip' + (hours[i]===h?' on':'') + '" data-set="' + i + ':' + h + '" aria-label="Set ' + d.name + ' to ' + h + 'h">' + h + '</button>').join('')
+    + '</div></div>').join('');
+  return head('Variant A — <b>7 chip cố định mỗi hàng</b>; tại 375px chuyển có chủ đích thành 4 + 3 chip, không wrap ragged.')
+    + rows + foot;
+}
+function renderB(){
+  const tiles = DAYS.map((d,i) => '<div class="b-tile' + (focus===i?' on':'') + '" data-tile="' + i + '">'
+    + '<div class="b-top"><strong>' + d.name + '</strong><span class="b-val">' + fmt(hours[i]) + '</span></div>'
+    + '<div class="b-controls"><div class="strip" role="group" aria-label="Thanh giờ ' + d.name + '">'
+    + Array.from({length:13},(_,h) => '<button class="tick' + (Math.round(hours[i])===h?' on':'') + '" data-set="' + i + ':' + h + '" title="' + h + 'h">' + (h%2===0?h:'') + '</button>').join('')
+    + '</div><select class="mini" data-preset="' + i + '" aria-label="Preset ' + d.name + '"><option value="">Preset…</option><option value="0">Nghỉ · 0h</option><option value="4">Giảm tải · 4h</option><option value="8">Hành chính · 8h</option></select></div></div>').join('');
+  return head('Variant B — <b>segmented hour strip</b> trượt ngang trên mobile (không xuống dòng) + preset dropdown riêng từng ngày.')
+    + '<div class="b-list">' + tiles + '</div>' + foot;
+}
+function renderC(){
+  const rows = DAYS.map((d,i) => '<div class="c-row' + (focus===i?' on':'') + '" data-anno>'
+    + '<div class="c-top"><div class="dname"><strong>' + d.name + '</strong><span>dayOfWeek ' + d.key + '</span></div>'
+    + '<div class="stepper"><button data-step="' + i + ':-0.25" aria-label="Giảm ' + d.name + '">−</button><span>' + fmt(hours[i]) + '</span><button data-step="' + i + ':0.25" aria-label="Tăng ' + d.name + '">+</button></div></div>'
+    + '<div class="c-bottom"><input type="range" min="0" max="12" step="0.25" value="' + hours[i] + '" data-range="' + i + '" aria-label="Slider giờ ' + d.name + '"><small>0h</small><small>12h</small></div></div>').join('');
+  return head('Variant C — <b>2 hàng: stepper + slider</b>. Bỏ hẳn quick-pick; kéo/đẩy trực tiếp, giá trị luôn một dòng.')
+    + rows + foot;
+}
+function renderAll(){
+  document.getElementById('variant-a').innerHTML = renderA();
+  document.getElementById('variant-b').innerHTML = renderB();
+  document.getElementById('variant-c').innerHTML = renderC();
+  document.querySelectorAll('[data-total]').forEach(el => el.textContent = fmt(total()));
+}
+function setHour(i,h){
+  hours[i] = Math.max(0,Math.min(12,Math.round(Number(h)*4)/4));
+  focus = i;
+  renderAll();
+  toast(DAYS[i].name + ' → ' + fmt(hours[i]) + ' · tổng ' + fmt(total()));
+}
+
+let toastTimer;
+function toast(msg){
+  let el = document.getElementById('toast');
+  if(!el){ el = document.createElement('div'); el.id='toast'; el.style='position:fixed;bottom:70px;left:50%;transform:translateX(-50%);z-index:10001;background:#111827;color:#fff;padding:8px 14px;border-radius:8px;font-size:12px'; document.body.appendChild(el); }
+  el.textContent = msg; el.style.display='block';
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>el.style.display='none',1600);
+}
+function showVariant(v){
+  document.querySelectorAll('.variant').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.variant-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('variant-'+v).classList.add('active');
+  document.querySelector('.variant-tab[data-v="'+v+'"]').classList.add('active');
+}
+document.querySelectorAll('.variant-tab').forEach(b => b.addEventListener('click',()=>showVariant(b.dataset.v)));
+
+document.addEventListener('click', e => {
+  const set = e.target.closest('[data-set]');
+  if(set){ const [i,h] = set.dataset.set.split(':').map(Number); setHour(i,h); return; }
+  const step = e.target.closest('[data-step]');
+  if(step){ const [i,d] = step.dataset.step.split(':').map(Number); setHour(i,hours[i]+d); return; }
+  const act = e.target.closest('[data-act]');
+  if(!act) return;
+  if(act.dataset.act==='weekday'){ hours = hours.map((h,i)=>i<5?8:h); toast('Ngày thường → 8h · tổng ' + fmt(total())); }
+  if(act.dataset.act==='weekend'){ hours = hours.map((h,i)=>i>4?0:h); toast('Cuối tuần → 0h · tổng ' + fmt(total())); }
+  if(act.dataset.act==='save'){ toast('Đã lưu 7 capacityRules vào IndexedDB'); }
+  renderAll();
+});
+document.addEventListener('input', e => {
+  const i = e.target.dataset.input !== undefined ? Number(e.target.dataset.input) : (e.target.dataset.range !== undefined ? Number(e.target.dataset.range) : null);
+  if(i===null) return;
+  hours[i] = Math.max(0,Math.min(24,Number(e.target.value)||0));
+  focus = i;
+  renderAll();
+});
+document.addEventListener('change', e => {
+  const i = e.target.dataset.preset !== undefined ? Number(e.target.dataset.preset) : null;
+  if(i===null || e.target.value==='') return;
+  setHour(i,Number(e.target.value));
+});
+document.getElementById('scheme').addEventListener('change',e=>document.documentElement.dataset.scheme=e.target.value);
+document.querySelectorAll('#sketch-tools button[data-w]').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelector('.stage').style.maxWidth = b.dataset.w === '1280' ? '1280px' : b.dataset.w + 'px';
+  toast('Viewport ' + b.dataset.w + 'px');
+}));
+document.getElementById('reset-btn').addEventListener('click',()=>{ hours = DEFAULT.slice(); focus=0; renderAll(); toast('Đặt lại mẫu 8h / ngày thường'); });
+let ann = false;
+document.getElementById('ann-btn').addEventListener('click',e=>{ ann=!ann; e.target.textContent='Annotation: '+(ann?'on':'off'); });
+document.addEventListener('mouseover', e => {
+  const el = e.target.closest('[data-anno],.chip,.tick,.hourbox');
+  if(!ann || !el) return;
+  const s = getComputedStyle(el);
+  const a = document.getElementById('annotation');
+  a.textContent = (el.className||'el') + ' · font ' + s.fontSize + ' · pad ' + s.padding + ' · radius ' + s.borderRadius;
+  a.style.display='block'; a.style.left=Math.min(e.clientX+12,innerWidth-260)+'px'; a.style.top=(e.clientY+14)+'px';
+});
+document.addEventListener('mouseout', ()=>document.getElementById('annotation').style.display='none');
+renderAll();
+</script>
+</body>
+</html>
