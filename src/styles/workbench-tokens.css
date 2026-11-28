@@ -11,12 +11,15 @@
      by applyCssVariables() from src/styles/tokens.ts onto the theme wrapper. */
   --handle-line-color: var(--border-strong);
   --handle-line-color-hover: var(--accent);
-  /* Chrome tint follows the active palette/mode; islands keep their own opaque surface. */
-  --chrome-gradient: linear-gradient(135deg, color-mix(in srgb, var(--accent) 7%, transparent), transparent 60%), var(--bg-frame);
+  /* Single app-wide gradient follows the active palette/mode; islands keep their own opaque surface. */
+  --app-gradient: radial-gradient(900px 420px at 12% -8%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%), var(--bg-frame);
 }
-.workbench-titlebar,
-.workbench-stripe {
-  background: var(--chrome-gradient);
+.taskmate-workbench-theme {
+  background: var(--app-gradient);
+  background-attachment: local;
+  background-size: 100% 100%;
+  background-position: 0 0;
+  min-height: 100%;
 }
 
 /* Resizable divider styles */
@@ -103,13 +106,6 @@ html, body, #root {
 
 /* Islands Frame Container */
 .workbench-islands-frame {
-  background:
-    radial-gradient(
-      600px 300px at 0 0,
-      color-mix(in srgb, var(--project-color) var(--project-gradient-strength, 18%), transparent),
-      transparent
-    ),
-    var(--bg-frame);
   color: var(--fg);
   font-family: var(--font-ui);
   font-size: var(--font-size-ui);

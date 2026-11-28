@@ -96,7 +96,6 @@ export function Stripe({ slot, items, bottomItems }: StripeProps) {
 
   return (
     <aside
-      className="workbench-stripe"
       aria-label={`${slot} tool window stripe`}
       style={{
         width: isHorizontal ? '100%' : 'var(--stripe-width, 36px)',

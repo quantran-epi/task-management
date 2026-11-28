@@ -78,7 +78,7 @@ export function TitleBar({
 
   return (
     <>
-      <header className="workbench-titlebar" data-tauri-drag-region style={dragStyle}>
+      <header data-tauri-drag-region style={dragStyle}>
         {/* Left: App Logo & Brand Name */}
         <div
           style={{

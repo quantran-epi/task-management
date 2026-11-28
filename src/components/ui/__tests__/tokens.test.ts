@@ -79,23 +79,30 @@ describe('tokens — single source parity', () => {
     for (const hex of ['#2f62d8', '#6a9bff', '#338555', '#4ade80', '#d1484f', '#ff8289']) {
       expect(code.includes(hex)).toBe(false);
     }
-    // No app-wide gradient on the theme wrapper: chrome gradient lives only on TitleBar/Stripes.
-    expect(code).not.toMatch(/--app-gradient\s*:/);
-    expect(code).not.toMatch(/\.taskmate-workbench-theme\s*\{[^}]*background\s*:/);
-    expect(code).toMatch(/--chrome-gradient:[^;]*var\(--accent\)/);
-    expect(code).toMatch(/--chrome-gradient:[^;]*var\(--bg-frame\)/);
-    for (const name of ['workbench-titlebar', 'workbench-stripe']) {
-      expect(code).toMatch(new RegExp('\\.' + name + '[^{}]*\\{[^}]*var\\(--chrome-gradient\\)'));
-    }
+    // Single app-wide gradient on the theme wrapper; no per-chrome gradient or opaque frame.
+    expect(code).not.toMatch(/--chrome-gradient\s*:/);
+    expect(code).not.toMatch(/\.workbench-titlebar/);
+    expect(code).not.toMatch(/\.workbench-stripe/);
+    expect(code).toMatch(/--app-gradient\s*:[^;]*var\(--accent\)/);
+    expect(code).toMatch(/--app-gradient\s*:[^;]*var\(--bg-frame\)/);
+
+    const wrapperBlock = code.match(/\.taskmate-workbench-theme\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(wrapperBlock).toMatch(/background:\s*var\(--app-gradient\)/);
+    expect(wrapperBlock).toMatch(/background-attachment:\s*local/);
+    expect(wrapperBlock).toMatch(/background-size:\s*100%\s+100%/);
+    expect(wrapperBlock).not.toMatch(/background-attachment:\s*fixed/);
+
+    const frameBlock = code.match(/\.workbench-islands-frame\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(frameBlock).not.toMatch(/background\s*:/);
 
     const titleBar = read('src/workbench/TitleBar.tsx');
-    expect(titleBar).toMatch(/<header\b[^>]*className="workbench-titlebar"/);
+    expect(titleBar).not.toMatch(/className="workbench-titlebar"/);
     const dragStyle = titleBar.match(/const dragStyle: CSSProperties = \{([\s\S]*?)\n  \};/);
     expect(dragStyle).not.toBeNull();
     expect(dragStyle?.[1]).not.toMatch(/background\s*:/);
 
     const stripe = read('src/workbench/toolwindows/Stripe.tsx');
-    expect(stripe).toMatch(/<aside\b[^>]*className="workbench-stripe"/);
+    expect(stripe).not.toMatch(/className="workbench-stripe"/);
     const asideStyle = stripe.match(/<aside\b[\s\S]*?style=\{([\s\S]*?)\n      \}\}/);
     expect(asideStyle).not.toBeNull();
     expect(asideStyle?.[1]).not.toMatch(/background\s*:/);
