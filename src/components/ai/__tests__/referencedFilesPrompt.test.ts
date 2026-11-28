@@ -95,7 +95,7 @@ describe('neutral tool routing prompts (quick 261128-09x)', () => {
     const rule9Matches = chatSource.match(/9\. ILLUSTRATED DOCUMENTS:[^\n]*/g);
     expect(rule9Matches?.length).toBe(2);
     for (const rule of rule9Matches!) {
-      expect(rule).toContain('```svg');
+      expect(rule).toContain('\\`\\`\\`svg');
       expect(rule).toMatch(/generate_file|generate_pptx/);
       expect(rule.toLowerCase()).toContain('retry');
     }

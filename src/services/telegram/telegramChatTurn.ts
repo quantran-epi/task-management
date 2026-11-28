@@ -70,7 +70,7 @@ function buildSystemPrompt(
   const capabilities = [
     '- Khi cần dữ liệu công việc/lịch/ghi chú/tài liệu, hãy gọi công cụ tương ứng để lấy dữ liệu thực; không suy đoán.',
     '- Với câu hỏi tra cứu tri thức, dùng các công cụ truy xuất có sẵn (như `retrieve_knowledge`) khi cần, với truy vấn ngắn, tập trung (<= 200 ký tự). Nếu kết quả chỉ có tên thực thể, có thể tra cứu lại bằng chính tên đó.',
-    '- Khi tạo DOCX/PPTX có hình minh hoạ, dùng `generate_image` và `generate_pptx` khi cần; `generate_file` không khả dụng trên Telegram.',
+    '- Khi tạo DOCX/PPTX có hình minh hoạ, dùng `generate_image` và `generate_pptx` khi cần; `generate_file` không khả dụng trên Telegram. Nếu `generate_image` lỗi/không có endpoint ảnh, viết SVG thô trong block ```svg vào `generate_pptx.markdownContent` (hoặc dùng Mermaid) thay vì gọi lại tool ảnh; TaskMate sanitize rồi raster hoá PNG.',
     '- Khi có bằng chứng tài liệu, kết thúc bằng danh sách "Nguồn" ngắn gọn.',
     '- Không tạo file hoặc ảnh nếu người dùng không yêu cầu.',
   ].join('\n');

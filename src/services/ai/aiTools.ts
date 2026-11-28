@@ -1843,7 +1843,7 @@ export const AI_DATABASE_TOOLS: AiToolDefinition[] = [
     function: {
       name: 'generate_file',
       description:
-        'Generate and prepare a downloadable file in specified format (Word .docx, Excel .xlsx, PowerPoint .pptx, Markdown .md, plain text .txt, or CSV .csv). You can provide structured text/markdown via "content", OR full JavaScript code via "script" executed directly in the browser sandbox with ExcelJS, docx, or pptxgen for advanced styling, formulas, custom tables, and formatting. DOCX/PPTX embed images written as ![alt](src) in content, including data: URLs returned by generate_image, http(s) URLs, attachment:/a: tokens, and ```mermaid blocks which are rasterized automatically. When the user asks for a document with illustrations, use generate_image when an image is needed and paste its "markdown" value into content.',
+        'Generate and prepare a downloadable file in specified format (Word .docx, Excel .xlsx, PowerPoint .pptx, Markdown .md, plain text .txt, or CSV .csv). You can provide structured text/markdown via "content", OR full JavaScript code via "script" executed directly in the browser sandbox with ExcelJS, docx, or pptxgen for advanced styling, formulas, custom tables, and formatting. DOCX/PPTX embed images written as ![alt](src) in content, including data: URLs returned by generate_image, http(s) URLs, attachment:/a: tokens, raw SVG in a ```svg block or data:image/svg+xml;base64,... and ```mermaid blocks; SVG is sanitized then rasterized to PNG. When the user asks for a document with illustrations, prefer generate_image; if that endpoint/model is unavailable or fails, write SVG into a ```svg block in content (or use Mermaid) instead of retrying generate_image when the capability is clearly absent.',
       parameters: {
         type: 'object',
         properties: {
@@ -1878,7 +1878,7 @@ export const AI_DATABASE_TOOLS: AiToolDefinition[] = [
     function: {
       name: 'generate_pptx',
       description:
-        'Generate and prepare a downloadable PowerPoint presentation (.pptx). CRITICAL: Provide complete slide definitions via "slides" array or full markdown text via "markdownContent". The file will be saved directly with this content. Markdown images ![alt](src) are embedded as real slide images (data: URLs from generate_image, http(s) URLs, attachment:/a: tokens); ```mermaid blocks are rendered to PNG automatically. For illustration requests, use generate_image when an image is needed and insert its "markdown" value into markdownContent. Note: slides[] cannot carry images — use markdownContent with ![alt](src) when the deck needs images.',
+        'Generate and prepare a downloadable PowerPoint presentation (.pptx). CRITICAL: Provide complete slide definitions via "slides" array or full markdown text via "markdownContent". The file will be saved directly with this content. Markdown images ![alt](src) are embedded as real slide images (data: URLs from generate_image, http(s) URLs, attachment:/a: tokens, raw SVG in a ```svg block or data:image/svg+xml;base64,...); ```mermaid blocks are rendered to PNG automatically and SVG is sanitized then rasterized to PNG. For illustration requests, prefer generate_image and insert its "markdown" value into markdownContent; if the image endpoint/model is unavailable or fails, write SVG into a ```svg block in markdownContent (or use Mermaid) instead of retrying generate_image when the capability is clearly absent. Note: slides[] cannot carry images — use markdownContent with ![alt](src) when the deck needs images.',
       parameters: {
         type: 'object',
         properties: {
@@ -1925,7 +1925,7 @@ export const AI_DATABASE_TOOLS: AiToolDefinition[] = [
     function: {
       name: 'generate_image',
       description:
-        'Generate an image based on a descriptive text prompt using an OpenAI-compatible image model (e.g. DALL-E 3, Flux, Stable Diffusion). Returns the generated image data URL and markdown embed to display directly in the conversation. When the user also asks for a document, pass the returned "markdown" value into generate_file "content" or generate_pptx "markdownContent" so the image is embedded in the file.',
+        'Generate an image based on a descriptive text prompt using an OpenAI-compatible image model (e.g. DALL-E 3, Flux, Stable Diffusion). This is the preferred raster path. If the image endpoint/model is unavailable or fails, do not retry when the capability is clearly absent: write SVG in a ```svg block into generate_file "content" or generate_pptx "markdownContent" (data:image/svg+xml;base64,... also works; Mermaid is another option) — TaskMate sanitizes and rasterizes it to PNG before embedding. Returns the generated image data URL and markdown embed to display directly in the conversation. When the user also asks for a document, pass the returned "markdown" value into generate_file "content" or generate_pptx "markdownContent" so the image is embedded in the file.',
       parameters: {
         type: 'object',
         properties: {
@@ -5284,6 +5284,9 @@ export async function executeAiTool(
       } catch {
         // ignore
       }
+    }
+    if (normalized === 'generate_image') {
+      msg += ` Fallback: viết SVG trong block \`\`\`svg vào generate_file.content hoặc generate_pptx.markdownContent (Telegram dùng generate_pptx), hoặc dùng Mermaid; không gọi lại generate_image khi endpoint/model không khả dụng.`;
     }
     return JSON.stringify({ error: `Tool execution failed: ${msg}` });
   }
