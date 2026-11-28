@@ -21,10 +21,12 @@ const SOURCE_META: Record<ToolCatalogSource, { color: string; label: string; ico
 
 export interface AiToolCatalogCardProps {
   db?: TaskPlannerDatabase;
+  /** Bumped by SettingsView when MCP config changes — reloads the read-only inventory. */
+  reloadToken?: number;
 }
 
 /** Read-only inventory of every AI tool, including where each one is dispatched. */
-export const AiToolCatalogCard: React.FC<AiToolCatalogCardProps> = ({ db = defaultDb }) => {
+export const AiToolCatalogCard: React.FC<AiToolCatalogCardProps> = ({ db = defaultDb, reloadToken }) => {
   const message = useMessage();
   const { token } = useAntdToken();
   const [entries, setEntries] = useState<ToolCatalogEntry[]>([]);
@@ -68,7 +70,7 @@ export const AiToolCatalogCard: React.FC<AiToolCatalogCardProps> = ({ db = defau
     return () => {
       active = false;
     };
-  }, [db]);
+  }, [db, reloadToken]);
 
   const filtered = useMemo(() => {
     const needle = foldForSearch(search);

@@ -21,7 +21,7 @@ import { db as defaultDb, type TaskPlannerDatabase } from '../../db';
 import { TEAM_TOOL_DEFINITIONS } from './office/teamTools';
 import { CHAT_HISTORY_TOOL_DEFINITIONS } from './chatHistoryTools';
 import { discoverAllMcpTools } from './mcpClient';
-import { getGraphitiMcpToolDefinitions } from './graphitiMcpClient';
+import { getGraphitiMcpToolDefinitions, invalidateGraphitiMcpDiscovery } from './graphitiMcpClient';
 
 /**
  * D-12: the DB read tools an employee may call. Team-scoped tools
@@ -401,6 +401,7 @@ export async function getAllAvailableToolDefinitions(
 
   let graphitiTools: AiToolDefinition[] = [];
   try {
+    invalidateGraphitiMcpDiscovery();
     graphitiTools = await getGraphitiMcpToolDefinitions(db);
   } catch (error) {
     console.warn('[chatTurnTools] Graphiti discovery failed for tool catalog:', error);

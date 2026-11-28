@@ -56,6 +56,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const notification = useNotification();
   const { modal, contextHolder } = useTaskMateModal();
   const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [mcpConfigRevision, setMcpConfigRevision] = useState(0);
 
   React.useEffect(() => {
     if (defaultActiveTab) {
@@ -264,9 +265,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <Space direction="vertical" style={{ width: '100%' }} size="middle">
           <Text strong>Quy ước & công cụ AI</Text>
           <GlobalConventionsCard db={db} />
-          <McpConfigCard db={db} />
+          <McpConfigCard db={db} onConfigChange={() => setMcpConfigRevision((n) => n + 1)} />
           <GraphitiSqlConfigCard db={db} />
-          <AiToolCatalogCard db={db} />
+          <AiToolCatalogCard db={db} reloadToken={mcpConfigRevision} />
           <OracleAiToolConfigCard db={db} />
           <SshFsAiToolConfigCard db={db} />
           <NineRouterConfigCard db={db} />

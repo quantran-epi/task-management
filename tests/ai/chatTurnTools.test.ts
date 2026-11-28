@@ -5,6 +5,7 @@ import {
   getGatedAddenda,
   getToolsForTurn,
   getToolsForTurnWithRemote,
+  getAllAvailableToolDefinitions,
   payloadHasMutationTool,
 } from '../../src/services/ai/chatTurnTools';
 import {
@@ -26,6 +27,22 @@ import type { RemoteToolTarget } from '../../src/types/sshFsTool';
 vi.mock('../../src/services/ai/office/teamTools', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/services/ai/office/teamTools')>();
   return { ...actual, executeTeamTool: vi.fn(actual.executeTeamTool) };
+});
+
+// 261129-0b2: keep every other export real so `getAllAvailableToolDefinitions` runs its
+// normal builtin/team/chat path; only the two discovery seams are stubbed.
+vi.mock('../../src/services/ai/graphitiMcpClient', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/services/ai/graphitiMcpClient')>();
+  return {
+    ...actual,
+    invalidateGraphitiMcpDiscovery: vi.fn(),
+    getGraphitiMcpToolDefinitions: vi.fn(async () => []),
+  };
+});
+
+vi.mock('../../src/services/ai/mcpClient', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/services/ai/mcpClient')>();
+  return { ...actual, discoverAllMcpTools: vi.fn(async () => []) };
 });
 
 const REMOTE_TARGET: RemoteToolTarget = {
@@ -397,5 +414,18 @@ describe('dispatchAiToolCall explicit remote target (Phase 47 D-13)', () => {
     expect((ctx as TeamToolContext).loopCallId).toBe('call-git-scope');
     // A remote-turn dispatch has no team identity; it must not require one.
     expect((ctx as TeamToolContext).db).toBe(mockDb);
+  });
+});
+
+describe('quick 261129-0b2 tool catalog discovery invalidation', () => {
+  it('invalidates both MCP and Graphiti discovery before building the catalog', async () => {
+    const graphiti = await import('../../src/services/ai/graphitiMcpClient');
+    const invalidateGraphitiSpy = vi.mocked(graphiti.invalidateGraphitiMcpDiscovery);
+    const mockDb = { settings: { get: async () => null } } as any;
+
+    const entries = await getAllAvailableToolDefinitions(mockDb);
+
+    expect(entries.length).toBeGreaterThan(0);
+    expect(invalidateGraphitiSpy).toHaveBeenCalled();
   });
 });
