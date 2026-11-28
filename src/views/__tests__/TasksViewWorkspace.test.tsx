@@ -66,9 +66,13 @@ describe('TasksView workspace chrome', () => {
     const quickAdd = screen.getByLabelText('Thêm nhanh tên tác vụ và ước tính') as HTMLInputElement;
     expect(quickAdd.id).toBe('quick-add-input');
     expect(quickAdd.dataset.shortcutId).toBe('quick-add-input');
-    // Deck head owns the only tasklist title; PageHeader keeps only its extra action.
+    // Deck head owns the only title and both primary actions in one group.
     expect(container.querySelectorAll('.tm-tasklist__deck-title')).toHaveLength(1);
-    expect(container.querySelector('.tm-tasklist__page-header')?.className).toContain('tm-tasklist__page-header');
+    expect(container.querySelector('.tm-tasklist__page-header')).toBeNull();
+    const actions = container.querySelector('.tm-tasklist__deck-actions') as HTMLElement;
+    expect(actions).not.toBeNull();
+    expect(screen.getByLabelText('Tự động phân bổ').closest('.tm-tasklist__deck-actions')).toBe(actions);
+    expect(screen.getByLabelText('Thêm nhanh tác vụ').closest('.tm-tasklist__deck-actions')).toBe(actions);
   });
 
   it('passes the filtered tasks array straight to TaskTable', () => {

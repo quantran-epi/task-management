@@ -7,19 +7,6 @@
   min-width: 0;
 }
 
-/* Deck head is the single title source; keep PageHeader only for its extra action. */
-.tm-tasklist__page-header {
-  margin-bottom: 0;
-}
-
-.tm-tasklist__page-header > div:first-child > div:first-child {
-  display: none;
-}
-
-.tm-tasklist__page-header > div:first-child {
-  justify-content: flex-end;
-}
-
 .tm-tasklist__toolstrip {
   display: flex;
   flex-direction: column;
@@ -211,6 +198,13 @@
   font-weight: 600;
   color: var(--fg-strong);
   white-space: nowrap;
+}
+
+.tm-tasklist__deck-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-8);
+  flex: 0 0 auto;
 }
 
 .tm-tasklist__deck-add {

@@ -15,7 +15,6 @@ import { readVisibleColumns, TaskTable } from '../components/tasks/TaskTable';
 import { BatchActionBar } from '../components/tasks/BatchActionBar';
 import { TaskDrawer } from '../components/tasks/TaskDrawer';
 import { FeasibilityModal } from '../components/planner/FeasibilityModal';
-import { PageHeader } from '../components/common/PageHeader';
 import { useTaskFilters } from '../hooks/useTaskFilters';
 import { DEFAULT_TASK_FILTER_STATE } from '../utils/filter';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
@@ -303,22 +302,7 @@ export const TasksView: React.FC<TasksViewProps> = ({ db = defaultDb, initialCrI
   return (
     <div className="tm-tasklist">
       {contextHolder}
-      {/* 1. Page Header */}
-      <PageHeader
-        className="tm-tasklist__page-header"
-        title="Danh sách tác vụ"
-        extra={
-          <Button
-            icon={<ThunderboltOutlined />}
-            onClick={() => handleOpenFeasibility()}
-            aria-label="Tự động phân bổ"
-          >
-            Tự động phân bổ
-          </Button>
-        }
-      />
-
-      {/* 2–3. Dense table deck — sketch 017 winner A; deck head owns the only title/subtitle. */}
+      {/* Dense table deck — deck head owns the page title and both primary actions. */}
       <section className="tm-tasklist__deck" aria-label="Bảng danh sách tác vụ">
         <div className="tm-tasklist__deck-head">
           <div className="tm-tasklist__deck-identity">
@@ -329,15 +313,24 @@ export const TasksView: React.FC<TasksViewProps> = ({ db = defaultDb, initialCrI
             <span className="tm-tasklist__deck-stat tm-tasklist__deck-stat--late">Quá hạn <b>{deckStats.late}</b></span>
             <span className="tm-tasklist__deck-stat">Tổng <b>{deckStats.total}</b></span>
           </div>
-          <Button
-            className="tm-tasklist__deck-add"
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => setQuickAddOpen(true)}
-            aria-label="Thêm nhanh tác vụ"
-          >
-            Thêm
-          </Button>
+          <div className="tm-tasklist__deck-actions">
+            <Button
+              icon={<ThunderboltOutlined />}
+              onClick={() => handleOpenFeasibility()}
+              aria-label="Tự động phân bổ"
+            >
+              Tự động phân bổ
+            </Button>
+            <Button
+              className="tm-tasklist__deck-add"
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => setQuickAddOpen(true)}
+              aria-label="Thêm nhanh tác vụ"
+            >
+              Thêm
+            </Button>
+          </div>
         </div>
 
         <div className="tm-tasklist__toolstrip">
