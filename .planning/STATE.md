@@ -28,6 +28,7 @@ See: .planning/PROJECT.md (updated 2026-11-21)
 Phase: 52 (cr-milestones-t-ng-m-c-tri-n-khai-gi-a-cr-v-task-milestoneid) — COMPLETE
 Plan: 5 of 5 — complete
 Status: Verification passed (11/11 must-haves, `52-VERIFICATION.md`)
+Last activity: 2026-11-28 - Completed quick task 261128-vfk: right-click context menus cho 6 thành phần (aed6444d, 9c75f247, 69cfac3b, a0c8e0a3).
 Last activity: 2026-11-28 - Completed quick task 261128-tb5: safe SVG fallback rasterizes to PNG media in AI chat DOCX/PPTX (5ca27247..17e5d996).
 Last activity: 2026-11-28 - Completed quick task 261128-ral: DOCX/PPTX image media survives AI chat re-download (f4ddb354).
 Last activity: 2026-11-28 - Completed quick task 261128-sro: advanced task filter date range pickers on separate rows (460823c2, fb1972d6).
@@ -228,6 +229,7 @@ Progress: [██████████] 100%
 | 261128-ral | Giữ media DOCX/PPTX qua artifact AI chat khi tải lại; script sandbox nhận ảnh, generate_pptx hướng markdownContent, BMP, backup schema | 2026-11-28 | f4ddb354 | Verified (Chrome light/dark + 32 scoped tests) | [261128-ral-fix-docx-pptx-image-artifacts](./quick/261128-ral-fix-docx-pptx-image-artifacts/) |
 | 261128-tb5 | Fallback SVG an toàn cho ảnh DOCX/PPTX: whitelist DOMParser, raster canvas PNG, hợp đồng ```svg trong tool/error/prompt; raster cũ giữ nguyên | 2026-11-28 | 5ca27247, df97d45b, 126c52c6, 75992f27, 17e5d996 | Verified (Chrome UAT 3 ca + 33 scoped tests) | [261128-tb5-svg-fallback-for-docx-pptx-image-artifac](./quick/261128-tb5-svg-fallback-for-docx-pptx-image-artifac/) |
 | 261128-sro | Task list advanced filter: mỗi date range picker một dòng full-width trong popover, select giữ grid 2 cột | 2026-11-28 | 460823c2, fb1972d6 | Verified (Chrome 1280/768 light/dark + 1 scoped test) | [261128-sro-fix-task-filter-popover-range-picker-row](./quick/261128-sro-fix-task-filter-popover-range-picker-row/) |
+| 261128-vfk | Context menu right-click cho CR table, doc list, doc-set rows, system tree, notification rows, attention list | 2026-11-28 | aed6444d, 9c75f247, 69cfac3b, a0c8e0a3 | Scoped tests + tsc (3 pre-existing failures outside scope) | [261128-vfk-implement-6-nh-m-context-menu-u-ti-n-cao](./quick/261128-vfk-implement-6-nh-m-context-menu-u-ti-n-cao/) |
 
 ## Accumulated Context
 
