@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { Tree, SearchInput, Button, Empty, Tag, Typography, Dropdown, useMessage, useTaskMateModal } from '../../components/ui';
+import { Tree, SearchInput, Button, Empty, Tag, Typography, Dropdown, Modal, Input, useMessage, useTaskMateModal } from '../../components/ui';
 import type { MenuProps } from 'antd';
-import { InboxOutlined, PlusOutlined, ThunderboltOutlined, ToolOutlined, BugOutlined, FolderOutlined, FolderOpenOutlined, FileTextOutlined, ExportOutlined, EditOutlined, DeleteOutlined, CloudServerOutlined, CodeOutlined, RocketOutlined } from '../../components/ui/icon';
+import { InboxOutlined, PlusOutlined, ThunderboltOutlined, ToolOutlined, BugOutlined, FolderOutlined, FolderOpenOutlined, FileTextOutlined, ExportOutlined, EditOutlined, DeleteOutlined, CloudServerOutlined, CodeOutlined, RocketOutlined, FlagOutlined } from '../../components/ui/icon';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db as defaultDb, type TaskPlannerDatabase } from '../../db';
 import {
@@ -17,13 +17,16 @@ import { useLayoutStore } from '../store/layoutStore';
 import { ChangeRequestModal } from '../../components/changeRequests/ChangeRequestModal';
 import { TaskDrawer } from '../../components/tasks/TaskDrawer';
 import type { DataNode } from 'antd/es/tree';
-import type { ChangeRequest, CrStatus, CrType, Task } from '../../types/models';
+import type { ChangeRequest, CrMilestone, CrStatus, CrType, Task } from '../../types/models';
+import { deleteCrMilestoneWithCascade, updateCrMilestone } from '../../db/repositories/crMilestoneRepo';
 import { foldForSearch, searchIncludes } from '../../utils/searchText';
 
 export interface CRExplorerProps {
   db?: TaskPlannerDatabase | undefined;
   onSelectChangeRequest?: ((changeRequestId: string | null) => void) | undefined;
 }
+
+export const UNGROUPED_MILESTONE_KEY = 'ungrouped';
 
 export const CR_TYPE_ICON: Record<CrType, React.ReactNode> = {
   NEW_FEATURE: <ThunderboltOutlined style={{ color: 'var(--accent)' }} />,
@@ -74,20 +77,20 @@ export function CRExplorer({ db = defaultDb, onSelectChangeRequest }: CRExplorer
   const [editingCR, setEditingCR] = useState<ChangeRequest | null>(null);
   const [expandedKeys, setExpandedKeys] = useState<React.Key[]>([]);
   const [drawerTaskId, setDrawerTaskId] = useState<string | null>(null);
+  const [editingMilestone, setEditingMilestone] = useState<CrMilestone | null>(null);
+  const [milestoneName, setMilestoneName] = useState('');
 
   const openTab = useLayoutStore((s) => s.openTab);
   const { openGit, openTerminal, disabledReason } = useSystemActions();
 
   const changeRequests = useLiveQuery(() => getAllChangeRequests(db), [db]) ?? [];
   const tasks = useLiveQuery(() => db.tasks.toArray(), [db]) ?? [];
+  const milestones = useLiveQuery(() => db.crMilestones.toArray(), [db]) ?? [];
   const systems = useLiveQuery(() => getAllSystems(db), [db]) ?? [];
   const systemMap = useMemo(() => new Map(systems.map((s) => [s.id, s])), [systems]);
+  const milestoneMap = useMemo(() => new Map(milestones.map((m) => [m.id, m])), [milestones]);
 
   const crKeys = useMemo(() => changeRequests.map((cr) => `cr:${cr.id}`), [changeRequests]);
-
-  // Collapsed by default — the user opens what they need. While searching, every CR is
-  // revealed so the filter result is visible; clearing the search restores the user's state.
-  const effectiveExpandedKeys = searchQuery.trim() ? crKeys : expandedKeys;
 
   const openCrDetail = (cr: ChangeRequest) => {
     onSelectChangeRequest?.(cr.id);
@@ -109,6 +112,76 @@ export function CRExplorer({ db = defaultDb, onSelectChangeRequest }: CRExplorer
       params: { itemType: 'task', itemId: task.id },
     });
   }, [openTab]);
+
+  const openMilestoneDetail = useCallback((milestone: CrMilestone) => {
+    openTab({
+      id: `cr-milestone-${milestone.id}`,
+      title: milestone.name,
+      viewType: 'cr_milestone_detail',
+      closable: true,
+      params: { milestoneId: milestone.id },
+    });
+  }, [openTab]);
+
+  const getMilestoneMenu = useCallback(
+    (milestone: CrMilestone): NonNullable<MenuProps['items']> => [
+      {
+        key: 'open-detail',
+        icon: <ExportOutlined style={{ color: 'var(--accent, #3871e1)' }} />,
+        label: 'Xem chi tiết mốc',
+        onClick: () => openMilestoneDetail(milestone),
+      },
+      {
+        key: 'rename',
+        icon: <EditOutlined />,
+        label: 'Đổi tên',
+        onClick: () => {
+          setEditingMilestone(milestone);
+          setMilestoneName(milestone.name);
+        },
+      },
+      {
+        key: 'delete',
+        icon: <DeleteOutlined style={{ color: 'var(--danger, #c54e58)' }} />,
+        danger: true,
+        label: 'Xóa mốc',
+        onClick: () => {
+          modal.confirm({
+            title: `Xóa mốc «${milestone.name}»?`,
+            content: 'Tác vụ trong mốc chuyển về «Chưa gán mốc»; tác vụ và ghi chú vẫn được giữ lại.',
+            okText: 'Xóa',
+            okType: 'danger',
+            cancelText: 'Hủy',
+            onOk: async () => {
+              try {
+                await deleteCrMilestoneWithCascade(milestone.id, db);
+                message.success('Đã xóa mốc');
+              } catch {
+                message.error('Không thể xóa mốc');
+              }
+            },
+          });
+        },
+      },
+    ],
+    [db, message, modal, openMilestoneDetail]
+  );
+
+  const saveMilestoneName = async () => {
+    if (!editingMilestone) return;
+    const trimmed = milestoneName.trim();
+    if (!trimmed) {
+      message.error('Nhập tên mốc');
+      return;
+    }
+    try {
+      await updateCrMilestone(editingMilestone.id, { name: trimmed }, db);
+      message.success('Đã đổi tên mốc');
+      setEditingMilestone(null);
+    } catch {
+      message.error('Không thể đổi tên mốc');
+    }
+  };
 
   const { getTaskMenuItems, reminderModal, contextHolder: taskMenuContextHolder } = useTaskMenuItems({
     db,
@@ -228,6 +301,16 @@ export function CRExplorer({ db = defaultDb, onSelectChangeRequest }: CRExplorer
   const treeData = useMemo<DataNode[]>(() => {
     const q = foldForSearch(searchQuery);
     const matches = (value: string | undefined) => Boolean(q) && Boolean(value) && searchIncludes(value!, q);
+    const taskNode = (task: Task): DataNode => ({
+      key: `task:${task.id}`,
+      title: (
+        <Dropdown menu={{ items: getExplorerTaskMenuItems(task) }} trigger={['contextMenu']}>
+          <TaskLeafTitle task={task} />
+        </Dropdown>
+      ),
+      icon: <FileTextOutlined style={{ color: 'var(--fg-muted, #6c707e)' }} />,
+      isLeaf: true,
+    });
 
     return changeRequests
       .map((cr) => {
@@ -236,20 +319,57 @@ export function CRExplorer({ db = defaultDb, onSelectChangeRequest }: CRExplorer
         const visibleTasks = crMatches ? crTasks : crTasks.filter((t) => matches(t.name));
         if (!crMatches && visibleTasks.length === 0) return null;
 
-        const taskNodes: DataNode[] = visibleTasks.map((task) => ({
-          key: `task:${task.id}`,
-          title: (
-            <Dropdown menu={{ items: getExplorerTaskMenuItems(task) }} trigger={['contextMenu']}>
-              <TaskLeafTitle task={task} />
-            </Dropdown>
-          ),
-          icon: <FileTextOutlined style={{ color: 'var(--fg-muted, #6c707e)' }} />,
-          isLeaf: true,
-        }));
+        const crMilestones = milestones.filter((m) => m.crId === cr.id);
+        const validMilestoneIds = new Set(crMilestones.map((m) => m.id));
+        // Stale milestoneId (deleted milestone or moved CR) falls into the ungrouped bucket,
+        // matching taskRepo's invariant repair on reload.
+        const ungroupedTasks = visibleTasks.filter((t) => !t.milestoneId || !validMilestoneIds.has(t.milestoneId));
 
-        const children: DataNode[] =
-          taskNodes.length > 0
-            ? taskNodes
+        const milestoneNodes: DataNode[] = crMilestones
+          .map((milestone) => {
+            const groupTasks = visibleTasks.filter((t) => t.milestoneId === milestone.id);
+            if (!crMatches && groupTasks.length === 0 && !matches(milestone.name)) return null;
+            return {
+              key: `milestone:${milestone.id}`,
+              title: (
+                <Dropdown menu={{ items: getMilestoneMenu(milestone) ?? [] }} trigger={['contextMenu']}>
+                  <span
+                    data-testid={`cr-explorer-node-milestone-${milestone.id}`}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--gap-6)', minWidth: 0, flex: 1 }}
+                  >
+                    <Typography.Text ellipsis style={{ flex: 1, minWidth: 0, fontSize: 'var(--font-size-ui)', lineHeight: 1.2 }}>
+                      {milestone.name}
+                    </Typography.Text>
+                    {milestone.targetDate && (
+                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-small)', color: 'var(--fg-muted, #6c707e)' }}>
+                        {milestone.targetDate}
+                      </span>
+                    )}
+                    <span style={{ fontSize: 'var(--font-size-small)', color: 'var(--fg-muted, #6c707e)' }}>{groupTasks.length}</span>
+                  </span>
+                </Dropdown>
+              ),
+              icon: <FlagOutlined style={{ color: 'var(--accent, #3871e1)' }} />,
+              children: groupTasks.length > 0
+                ? groupTasks.map(taskNode)
+                : [{ key: `empty-milestone:${milestone.id}`, title: <MutedRow label="Chưa có tác vụ" />, isLeaf: true, selectable: false }],
+            };
+          })
+          .filter(Boolean) as DataNode[];
+
+        if (ungroupedTasks.length > 0) {
+          milestoneNodes.push({
+            key: `milestone:${UNGROUPED_MILESTONE_KEY}:${cr.id}`,
+            title: <MutedRow label="Chưa gán mốc" />,
+            icon: <InboxOutlined style={{ color: 'var(--fg-muted, #6c707e)' }} />,
+            children: ungroupedTasks.map(taskNode),
+          });
+        }
+
+        const children: DataNode[] = milestoneNodes.length > 0
+          ? milestoneNodes
+          : visibleTasks.length > 0
+            ? visibleTasks.map(taskNode) // CR with no milestones keeps the current flat layout.
             : [{ key: `empty-tasks:${cr.id}`, title: <MutedRow label="Chưa có tác vụ" />, isLeaf: true, selectable: false }];
 
         return {
@@ -291,7 +411,7 @@ export function CRExplorer({ db = defaultDb, onSelectChangeRequest }: CRExplorer
         };
       })
       .filter(Boolean) as DataNode[];
-  }, [changeRequests, tasks, searchQuery, systemMap, getExplorerTaskMenuItems]);
+  }, [changeRequests, tasks, milestones, searchQuery, systemMap, getExplorerTaskMenuItems, getMilestoneMenu]);
 
   const handleSelect = (selectedKeys: React.Key[]) => {
     const key = selectedKeys[0]?.toString();
@@ -302,11 +422,32 @@ export function CRExplorer({ db = defaultDb, onSelectChangeRequest }: CRExplorer
       if (cr) openCrDetail(cr);
       return;
     }
+    if (key.startsWith('milestone:')) {
+      const [, id] = key.split(':');
+      const milestone = id ? milestoneMap.get(id) : undefined;
+      if (milestone) openMilestoneDetail(milestone);
+      return;
+    }
     if (key.startsWith('task:')) {
       const task = tasks.find((t) => t.id === key.slice(5));
       if (task) openTaskInsight(task);
     }
   };
+
+  // Collapse-aware search: reveal CR + milestone parents when a nested task/name matches.
+  const searchKeys = useMemo(() => {
+    if (!searchQuery.trim()) return null;
+    const keys = [...crKeys];
+    for (const node of treeData) {
+      for (const child of node.children ?? []) {
+        keys.push(String(child.key));
+        for (const grandChild of child.children ?? []) keys.push(String(grandChild.key));
+      }
+    }
+    return keys;
+  }, [searchQuery, treeData, crKeys]);
+
+  const effectiveExpandedKeys = searchKeys ?? expandedKeys;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
@@ -411,6 +552,25 @@ export function CRExplorer({ db = defaultDb, onSelectChangeRequest }: CRExplorer
         onClose={() => setDrawerTaskId(null)}
         db={db}
       />
+
+      <Modal
+        title="Đổi tên mốc"
+        open={editingMilestone !== null}
+        onCancel={() => setEditingMilestone(null)}
+        onOk={() => void saveMilestoneName()}
+        okText="Lưu"
+        cancelText="Hủy"
+        destroyOnClose
+      >
+        <Input
+          autoFocus
+          data-testid="cr-explorer-milestone-rename-input"
+          value={milestoneName}
+          maxLength={120}
+          onChange={(e) => setMilestoneName(e.target.value)}
+          onPressEnter={() => void saveMilestoneName()}
+        />
+      </Modal>
     </div>
   );
 }

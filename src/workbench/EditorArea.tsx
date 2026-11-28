@@ -42,6 +42,7 @@ import { DashboardView } from '../views/DashboardView';
 import { TelegramMonitorView } from '../views/TelegramMonitorView';
 import { ItemInsightView } from '../views/ItemInsightView';
 import { ChangeRequestDetailView } from '../views/ChangeRequestDetailView';
+import { CrMilestoneDetailView } from '../views/CrMilestoneDetailView';
 import { SystemCatalogView } from '../views/SystemCatalogView';
 import { SystemDetailView } from '../views/SystemDetailView';
 import { MermaidAssistantView } from '../views/MermaidAssistantView';
@@ -77,6 +78,7 @@ export function getEditorTabIcon(viewType: EditorViewType, size = 13): React.Rea
     case 'telegram':
       return <JetBrainsTelegramIcon size={size} />;
     case 'cr_detail':
+    case 'cr_milestone_detail':
       return <JetBrainsProjectIcon size={size} />;
     case 'systems':
     case 'system_detail':
@@ -661,6 +663,13 @@ export function EditorArea({ db }: EditorAreaProps) {
         return (
           <ChangeRequestDetailView
             changeRequestId={String(tab.params?.changeRequestId ?? '')}
+            {...dbProp}
+          />
+        );
+      case 'cr_milestone_detail':
+        return (
+          <CrMilestoneDetailView
+            milestoneId={String(tab.params?.milestoneId ?? '')}
             {...dbProp}
           />
         );

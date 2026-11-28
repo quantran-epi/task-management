@@ -11,6 +11,7 @@ export type EditorViewType =
   | 'settings'
   | 'config-profiles'
   | 'cr_detail'
+  | 'cr_milestone_detail'
   | 'dashboard'
   | 'telegram'
   | 'insight'
