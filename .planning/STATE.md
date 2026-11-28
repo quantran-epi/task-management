@@ -59,6 +59,7 @@ Last activity: 2026-11-28 - Completed quick task 261128-itv: tách rail/toolbar/
 Last activity: 2026-11-28 - Completed quick task 261128-ism: task detail Notes wrap title dài 120 ký tự, header không bị nút "Thêm ghi chú" che; 11 scoped tests + Chrome light/dark 1280/768/375 verified.
 Last activity: 2026-11-28 - Completed quick task 261128-kl5: căn giữa nội dung badge CR trong ô tên tác vụ task list.
 Last activity: 2026-11-28 - Completed quick task 261128-k1q: bỏ subtitle thừa và mở rộng dropdown filter task list.
+Last activity: 2026-11-28 - Completed quick tasks 261128-suc/261128-t09: gradient được thử trên TitleBar/Stripe rồi đảo về nền tổng app liền mạch (local attachment), 15 scoped tests + Chrome 4 palette × 2 mode verified.
 
 ## Session Continuity: Phase 28 replan (isolated worktree, 2026-11-17)
 
