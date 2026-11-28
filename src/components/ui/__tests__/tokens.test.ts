@@ -79,9 +79,26 @@ describe('tokens — single source parity', () => {
     for (const hex of ['#2f62d8', '#6a9bff', '#338555', '#4ade80', '#d1484f', '#ff8289']) {
       expect(code.includes(hex)).toBe(false);
     }
-    // Outer gradient is derived from live accent/bg vars — no fixed palette duplication.
-    expect(code).toMatch(/--app-gradient:[^;]*var\(--accent\)/);
-    expect(code).toMatch(/--app-gradient:[^;]*var\(--bg-frame\)/);
+    // No app-wide gradient on the theme wrapper: chrome gradient lives only on TitleBar/Stripes.
+    expect(code).not.toMatch(/--app-gradient\s*:/);
+    expect(code).not.toMatch(/\.taskmate-workbench-theme\s*\{[^}]*background\s*:/);
+    expect(code).toMatch(/--chrome-gradient:[^;]*var\(--accent\)/);
+    expect(code).toMatch(/--chrome-gradient:[^;]*var\(--bg-frame\)/);
+    for (const name of ['workbench-titlebar', 'workbench-stripe']) {
+      expect(code).toMatch(new RegExp('\\.' + name + '[^{}]*\\{[^}]*var\\(--chrome-gradient\\)'));
+    }
+
+    const titleBar = read('src/workbench/TitleBar.tsx');
+    expect(titleBar).toMatch(/<header\b[^>]*className="workbench-titlebar"/);
+    const dragStyle = titleBar.match(/const dragStyle: CSSProperties = \{([\s\S]*?)\n  \};/);
+    expect(dragStyle).not.toBeNull();
+    expect(dragStyle?.[1]).not.toMatch(/background\s*:/);
+
+    const stripe = read('src/workbench/toolwindows/Stripe.tsx');
+    expect(stripe).toMatch(/<aside\b[^>]*className="workbench-stripe"/);
+    const asideStyle = stripe.match(/<aside\b[\s\S]*?style=\{([\s\S]*?)\n      \}\}/);
+    expect(asideStyle).not.toBeNull();
+    expect(asideStyle?.[1]).not.toMatch(/background\s*:/);
   });
 
   it.each<ThemeMode>(['light', 'dark'])('applyCssVariables writes exact %s token values', (mode) => {
