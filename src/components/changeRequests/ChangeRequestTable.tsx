@@ -85,6 +85,7 @@ export const ChangeRequestTable: React.FC<ChangeRequestTableProps> = ({
   const { openChat } = useAIChat();
 
   const [reminderTargetCR, setReminderTargetCR] = useState<ChangeRequest | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ record: ChangeRequest; x: number; y: number } | null>(null);
 
   const dbSystems = useLiveQuery(() => db.systems.toArray(), [db]) ?? [];
   const systems = propSystems ?? dbSystems;
@@ -409,6 +410,12 @@ export const ChangeRequestTable: React.FC<ChangeRequestTableProps> = ({
         dataSource={changeRequests}
         columns={columns}
         loading={loading}
+        onRow={(record) => ({
+          onContextMenu: (e) => {
+            e.preventDefault();
+            setContextMenu({ record, x: e.clientX, y: e.clientY });
+          },
+        })}
         pagination={{
           current: pagination.current,
           pageSize: pagination.pageSize,
@@ -433,6 +440,30 @@ export const ChangeRequestTable: React.FC<ChangeRequestTableProps> = ({
         }}
         size="middle"
       />
+
+      {contextMenu && (
+        <Dropdown
+          menu={{
+            items: getCRMenuItems(contextMenu.record),
+            onClick: () => setContextMenu(null),
+          }}
+          open={true}
+          onOpenChange={(open) => {
+            if (!open) setContextMenu(null);
+          }}
+        >
+          <span
+            style={{
+              position: 'fixed',
+              left: contextMenu.x,
+              top: contextMenu.y,
+              width: 1,
+              height: 1,
+              pointerEvents: 'none',
+            }}
+          />
+        </Dropdown>
+      )}
 
       {reminderTargetCR && (
         <QuickReminderModal

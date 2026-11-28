@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { TaskPlannerDatabase } from '../../../src/db';
 import { createSystem } from '../../../src/db/repositories/systemRepo';
 import { ChangeRequestTable } from '../../../src/components/changeRequests/ChangeRequestTable';
@@ -124,5 +124,29 @@ describe('ChangeRequestTable — targets pills and crId task counts (ENT-NORM-02
     );
 
     expect(screen.getByText('Chưa chọn')).toBeInTheDocument();
+  });
+
+  it('opens the CR menu on right-click and edits the clicked CR', () => {
+    const onEdit = vi.fn();
+    render(
+      <ChangeRequestTable
+        changeRequests={[cr()]}
+        tasks={[]}
+        systems={[parent, subsystem]}
+        onEditChangeRequest={onEdit}
+        onDeleteChangeRequest={vi.fn()}
+        db={db}
+      />
+    );
+
+    fireEvent.contextMenu(screen.getByText('SmartCard Instant Payment'), { clientX: 200, clientY: 300 });
+
+    expect(screen.getByText('Hỏi Trợ lý AI')).toBeInTheDocument();
+    expect(screen.getByText('Thêm nhắc nhở')).toBeInTheDocument();
+    expect(screen.getByText('Sửa CR')).toBeInTheDocument();
+    expect(screen.getByText('Xóa CR')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Sửa CR'));
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    expect(onEdit.mock.calls[0]?.[0]).toMatchObject({ id: '11111111-1111-4111-8111-111111111111' });
   });
 });

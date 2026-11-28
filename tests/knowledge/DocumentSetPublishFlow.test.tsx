@@ -199,6 +199,23 @@ describe('document-set management', () => {
     staleDb.close();
   });
 
+  it('opens doc row menu on right-click and renames without selecting the row', async () => {
+    const database = await seedTabDb();
+    await renderTab(database, { configured: false });
+
+    const row = screen.getByTestId('doc-row-doc-a');
+    fireEvent.contextMenu(row, { clientX: 120, clientY: 140 });
+
+    expect(screen.getByText('Sửa nhanh')).toBeInTheDocument();
+    expect(screen.getByText('Đổi tên')).toBeInTheDocument();
+    expect(screen.getByText('Sao chép đường dẫn')).toBeInTheDocument();
+    expect(screen.getByText('Xoá khỏi bộ')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Đổi tên'));
+    await waitFor(() => expect(screen.getByLabelText('Tên tài liệu')).toHaveValue('Alpha'));
+    database.close();
+  });
+
   it('offers retained-attempt reconciliation for Publishing state', async () => {
     const attemptId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     const database = await seedTabDb({

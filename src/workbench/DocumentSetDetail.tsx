@@ -150,43 +150,45 @@ const DocumentRowView = memo(function DocumentRowView({
     else if (key === 'remove') actions.onRemove(row);
   }, [actions, row]);
   return (
-    <div
-      data-testid={`doc-row-${row.id}`}
-      role="option"
-      aria-selected={selected}
-      aria-label={row.title}
-      onClick={() => onSelect(row.id)}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        height: DOC_ROW_HEIGHT,
-        padding: '0 12px',
-        cursor: 'pointer',
-        boxSizing: 'border-box',
-        borderBottom: '1px solid var(--ant-color-border, #f0f0f0)',
-        background: selected ? 'var(--ant-color-primary-bg, #e6f4ff)' : undefined,
-        fontSize: 12,
-      }}
-    >
-      <Text type="secondary" style={{ width: 28, flexShrink: 0 }}>{row.no}</Text>
-      <Text strong ellipsis style={{ flex: '1 1 30%', minWidth: 0 }}>{row.title}</Text>
-      <Text type="secondary" ellipsis style={{ flex: '1 1 30%', minWidth: 0 }}>{row.path}</Text>
-      <Text type="secondary" style={{ width: 70, flexShrink: 0 }}>{formatBytes(row.sizeBytes)}</Text>
-      <Text type="secondary" style={{ width: 92, flexShrink: 0 }}>{row.updatedAt.slice(0, 10)}</Text>
-      <Tag color={ui.color} icon={ui.icon}>{STATUS_SHORT[row.status]}</Tag>
-      <Dropdown menu={{ items: menuItems, onClick: onMenuClick }} trigger={['click']} placement="bottomRight">
-        <Button
-          type="text"
-          size="small"
-          className="doc-row-action"
-          aria-label={`Thao tác: ${row.title}`}
-          data-testid={`doc-row-menu-${row.id}`}
-          onClick={(event) => event.stopPropagation()}
-          icon={<MoreOutlined />}
-        />
-      </Dropdown>
-    </div>
+    <Dropdown menu={{ items: menuItems, onClick: onMenuClick }} trigger={['contextMenu']}>
+      <div
+        data-testid={`doc-row-${row.id}`}
+        role="option"
+        aria-selected={selected}
+        aria-label={row.title}
+        onClick={() => onSelect(row.id)}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          height: DOC_ROW_HEIGHT,
+          padding: '0 12px',
+          cursor: 'pointer',
+          boxSizing: 'border-box',
+          borderBottom: '1px solid var(--ant-color-border, #f0f0f0)',
+          background: selected ? 'var(--ant-color-primary-bg, #e6f4ff)' : undefined,
+          fontSize: 12,
+        }}
+      >
+        <Text type="secondary" style={{ width: 28, flexShrink: 0 }}>{row.no}</Text>
+        <Text strong ellipsis style={{ flex: '1 1 30%', minWidth: 0 }}>{row.title}</Text>
+        <Text type="secondary" ellipsis style={{ flex: '1 1 30%', minWidth: 0 }}>{row.path}</Text>
+        <Text type="secondary" style={{ width: 70, flexShrink: 0 }}>{formatBytes(row.sizeBytes)}</Text>
+        <Text type="secondary" style={{ width: 92, flexShrink: 0 }}>{row.updatedAt.slice(0, 10)}</Text>
+        <Tag color={ui.color} icon={ui.icon}>{STATUS_SHORT[row.status]}</Tag>
+        <Dropdown menu={{ items: menuItems, onClick: onMenuClick }} trigger={['click']} placement="bottomRight">
+          <Button
+            type="text"
+            size="small"
+            className="doc-row-action"
+            aria-label={`Thao tác: ${row.title}`}
+            data-testid={`doc-row-menu-${row.id}`}
+            onClick={(event) => event.stopPropagation()}
+            icon={<MoreOutlined />}
+          />
+        </Dropdown>
+      </div>
+    </Dropdown>
   );
 });
 
