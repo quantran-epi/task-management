@@ -2,14 +2,18 @@ import type { TaskPlannerDatabase } from '../db';
 import { stripAnsiSequences } from '../services/diagramSaveBridge';
 import type { ChatGeneratedFileImage } from '../types/models';
 
-// ponytail: DOCX/PPTX export ceiling — extend to vector/SVG embedding if fidelity demands it.
-// webp/SVG stay rejected: docx.ImageRun accepts only jpg|png|gif|bmp; transcoding needs a new dependency.
+// ponytail: DOCX/PPTX export ceiling — SVG is rasterized to PNG here, never embedded raw into docx.ImageRun.
+// webp/SVG stay rejected by extensionForMime: docx.ImageRun accepts only jpg|png|gif|bmp; no new dependency.
+// Internal url(#id) references are also blocked until a tested safe-reference filter exists.
 export const DOCUMENT_IMAGE_LIMITS = {
   maxImageBytes: 10 * 1024 * 1024,
   maxTotalBytes: 20 * 1024 * 1024,
   maxImages: 20,
   fetchTimeoutMs: 10000,
 } as const;
+
+const MAX_SVG_SOURCE_CHARS = 200_000;
+const SVG_FENCE_RE = /```svg\s*\r?\n([\s\S]*?)```/gi;
 
 export type DocumentImageExtension = 'png' | 'jpeg' | 'gif' | 'bmp';
 
@@ -30,7 +34,73 @@ export interface MermaidRenderer {
   render: (id: string, code: string) => Promise<{ svg: string }>;
 }
 
+export interface DocumentImageRasterizer {
+  rasterize?: (svg: string, w: number, h: number) => Promise<Uint8Array | null>;
+}
+
+export type DocumentImageDeps = Partial<MermaidRenderer> & DocumentImageRasterizer;
+
 const DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|gif|bmp);base64,([A-Za-z0-9+/=\s]+)$/i;
+const SVG_DATA_IMAGE_RE = /^data:image\/svg\+xml(?:;charset=[^;,]+)?;base64,([A-Za-z0-9+/=\s]+)$/i;
+
+const SVG_ALLOWED_ELEMENTS = new Set([
+  'svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan',
+  'defs', 'title', 'desc', 'lineargradient', 'radialgradient', 'stop', 'clippath', 'mask', 'pattern',
+]);
+const SVG_ALLOWED_ATTRIBUTES = new Set([
+  'xmlns', 'width', 'height', 'viewBox', 'preserveAspectRatio', 'd', 'fill', 'stroke', 'stroke-width',
+  'stroke-linecap', 'stroke-linejoin', 'opacity', 'fill-opacity', 'stroke-opacity', 'x', 'y', 'x1', 'y1',
+  'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'points', 'transform', 'offset', 'stop-color', 'stop-opacity',
+  'gradientUnits', 'gradientTransform', 'clipPathUnits', 'maskUnits', 'patternUnits', 'patternContentUnits',
+  'clip-path', 'mask', 'id', 'font-size', 'font-family', 'text-anchor', 'dominant-baseline', 'dx', 'dy',
+  'display',
+]);
+const SVG_FORBIDDEN_VALUE_RE = /url\(|@import|javascript:|data:|vbscript:|file:|expression\(|\\/i;
+
+export function sanitizeSvgForRaster(svg: string): string | null {
+  if (!svg || svg.length > MAX_SVG_SOURCE_CHARS || /<!doctype|<!entity/i.test(svg)) return null;
+  if (typeof DOMParser === 'undefined') return null;
+  let doc: Document;
+  try {
+    doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+  } catch {
+    return null;
+  }
+  if (doc.querySelector('parsererror')) return null;
+  const walker = doc.createTreeWalker(doc, NodeFilter.SHOW_ALL);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeType !== Node.ELEMENT_NODE && node.nodeType !== Node.DOCUMENT_NODE) return null;
+  }
+  const root = doc.documentElement;
+  if (!root || root.localName !== 'svg' || (root.namespaceURI && root.namespaceURI !== 'http://www.w3.org/2000/svg')) return null;
+
+  for (const node of Array.from(root.getElementsByTagName('*')).concat(root)) {
+    if (!SVG_ALLOWED_ELEMENTS.has(node.localName.toLowerCase())) return null;
+    for (const attr of Array.from(node.attributes)) {
+      if (!SVG_ALLOWED_ATTRIBUTES.has(attr.name)) return null;
+      if (SVG_FORBIDDEN_VALUE_RE.test(attr.value.toLowerCase())) return null;
+    }
+  }
+  // XMLSerializer owns escaping; re-parse would be redundant.
+  return new XMLSerializer().serializeToString(root);
+}
+
+export async function renderSvgToPng(
+  svg: string,
+  deps?: DocumentImageRasterizer
+): Promise<ResolvedDocumentImage | null> {
+  try {
+    const clean = sanitizeSvgForRaster(svg);
+    if (!clean) return null;
+    const { width, height } = dimensionsFromSvg(clean);
+    const data = await (deps?.rasterize ?? rasterizeSvg)(clean, width, height);
+    if (!data || !data.length || data.length > DOCUMENT_IMAGE_LIMITS.maxImageBytes) return null;
+    return { data, extension: 'png', width, height };
+  } catch (err) {
+    console.warn('[documentImageResolver] SVG raster failed:', err);
+    return null;
+  }
+}
 const SERIALIZED_EXTENSIONS = new Set(['png', 'jpeg', 'gif', 'bmp']);
 const IMAGE_MARKDOWN_RE = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
 const MERMAID_FENCE_RE = /```mermaid\s*\r?\n([\s\S]*?)```/gi;
@@ -202,6 +272,16 @@ async function resolveInlineImage(
   alt: string,
   db?: TaskPlannerDatabase
 ): Promise<ResolvedDocumentImage | null> {
+  const svgMatch = src.match(SVG_DATA_IMAGE_RE);
+  if (svgMatch) {
+    const svgBytes = bytesFromBase64(svgMatch[1]!);
+    if (!svgBytes.length || svgBytes.length > DOCUMENT_IMAGE_LIMITS.maxImageBytes) return null;
+    const svg = new TextDecoder('utf-8').decode(svgBytes);
+    const image = await renderSvgToPng(svg);
+    if (image && alt) image.alt = alt;
+    return image;
+  }
+
   const dataMatch = src.match(DATA_IMAGE_RE);
   if (dataMatch) {
     const extension = extensionForMime(`image/${dataMatch[1]}`)!;
@@ -263,7 +343,7 @@ export async function resolveDocumentImage(
 export async function prepareDocumentImages(
   markdown: string,
   db?: TaskPlannerDatabase,
-  deps?: Parameters<typeof renderMermaidToPng>[1]
+  deps?: DocumentImageDeps
 ): Promise<PreparedDocumentImages> {
   const images = new Map<string, ResolvedDocumentImage>();
   let totalBytes = 0;
@@ -296,6 +376,18 @@ export async function prepareDocumentImages(
     if (!image || !addImage(`mermaid:${code}`, image)) continue;
     const dataUrl = `data:image/png;base64,${base64FromBytes(image.data)}`;
     prepared = prepared.replace(block, `![Sơ đồ](${dataUrl})`);
+  }
+
+  const svgFences: { block: string; code: string }[] = [];
+  for (const match of stripAnsiSequences(prepared).matchAll(SVG_FENCE_RE)) {
+    const code = (match[1] || '').trim();
+    if (code) svgFences.push({ block: match[0], code });
+  }
+  for (const { block, code } of svgFences) {
+    const image = await renderSvgToPng(code, deps);
+    if (!image || !addImage(`svg:${code}`, image)) continue;
+    const dataUrl = `data:image/png;base64,${base64FromBytes(image.data)}`;
+    prepared = prepared.replace(block, `![SVG](${dataUrl})`);
   }
 
   return { markdown: prepared, images };
