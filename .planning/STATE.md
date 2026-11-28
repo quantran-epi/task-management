@@ -28,6 +28,7 @@ See: .planning/PROJECT.md (updated 2026-11-21)
 Phase: 52 (cr-milestones-t-ng-m-c-tri-n-khai-gi-a-cr-v-task-milestoneid) — COMPLETE
 Plan: 5 of 5 — complete
 Status: Verification passed (11/11 must-haves, `52-VERIFICATION.md`)
+Last activity: 2026-11-28 - Completed quick task 261129-101: refresh landing page AI-first Tauri workbench (82bb0c47). Chrome 375/768/1280 + dark verified.
 Last activity: 2026-11-28 - Completed quick task 261129-0b2: AI tool catalog reload on MCP config change + Graphiti discovery invalidation (e572a375). UAT Chrome còn thiếu, cần verify lại.
 Last activity: 2026-11-28 - Completed quick task 261128-vyx: CR Explorer milestone hierarchy, detail view và redesign section mốc (c20d21d6).
 Last activity: 2026-11-28 - Completed quick task 261128-tb5: safe SVG fallback rasterizes to PNG media in AI chat DOCX/PPTX (5ca27247..17e5d996).
