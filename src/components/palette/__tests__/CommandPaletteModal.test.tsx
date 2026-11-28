@@ -7,7 +7,6 @@ import { ThemeAppHolder } from '../../ui';
 import { CommandPaletteModal } from '../CommandPaletteModal';
 import { TaskPlannerDatabase } from '../../../db';
 import type { Task } from '../../../types/models';
-import { generateId } from '../../../utils/uuid';
 
 const QUERY = 'palettematch';
 
@@ -17,10 +16,11 @@ describe('CommandPaletteModal results', () => {
   const makeTask = (index: number): Task => {
     const now = new Date().toISOString();
     return {
-      id: generateId(),
+      // Dexie toArray() trả theo primary key; id tăng dần để cửa sổ ảo có thứ tự xác định.
+      id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
       crId: 'cr-fixed-id',
       name: `${QUERY} tác vụ ${index}`,
-      status: 'Todo',
+      status: 'Open',
       progress: 0,
       priority: 'Medium',
       estimateMinutes: 60,
@@ -110,7 +110,8 @@ describe('CommandPaletteModal results', () => {
   it('empty state giữ nguyên thông điệp', async () => {
     renderModal();
     const input = screen.getByPlaceholderText(/Tìm công việc/);
-    fireEvent.change(input, { target: { value: 'khong-co-ket-qua-nao-ca' } });
+    // Global query luôn có item "Tạo công việc"; empty state chỉ xảy ra khi prefix @ không có task.
+    fireEvent.change(input, { target: { value: '@ khong-co-task-nao-ca' } });
     await waitFor(() => {
       expect(screen.getByText('Không tìm thấy kết quả phù hợp')).toBeDefined();
     });

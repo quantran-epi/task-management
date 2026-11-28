@@ -5,6 +5,7 @@ import { useAIChat } from '../../context/AIChatContext';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db as defaultDb, type TaskPlannerDatabase } from '../../db';
 import { useLayoutStore } from '../../workbench/store/layoutStore';
+import { VirtualizedList } from '../../workbench/virtual/VirtualizedList';
 import type { NavigateFunction } from '../../types/navigation';
 import type { Task, ChangeRequest, System, Note } from '../../types/models';
 import { foldForSearch, searchIncludes } from '../../utils/searchText';
@@ -570,13 +571,17 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             />
           </div>
         ) : (
-          <div style={{ maxHeight: 380, overflowY: 'auto' }}>
+          <>
             {filteredItems.length === 0 ? (
               <Empty description="Không tìm thấy kết quả phù hợp" style={{ margin: '24px 0' }} />
             ) : (
-              <List
-                size="small"
-                dataSource={filteredItems}
+              <VirtualizedList
+                items={filteredItems}
+                height={380}
+                estimateSize={() => 56}
+                scrollToIndex={selectedIndex}
+                role="listbox"
+                aria-label="Kết quả tìm kiếm lệnh"
                 renderItem={(item, idx) => {
                   const isSelected = idx === selectedIndex;
                   return (
@@ -617,7 +622,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                 }}
               />
             )}
-          </div>
+          </>
         )}
 
         {/* Footer info bar */}
