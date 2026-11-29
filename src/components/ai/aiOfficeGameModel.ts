@@ -102,7 +102,10 @@ export function assignSeats(
     result[leadId] = SEATS[0]!;
     taken.add(0);
   }
-  for (const id of unique.filter((row) => row !== leadId).sort()) {
+  // R6F/U4: the director desk is static scenery, never an overflow chair. Without a lead,
+  // only nine task seats exist; cap the employee roster so no two agents share a chair.
+  const employees = unique.filter((row) => row !== leadId).sort().slice(0, MAX_EMPLOYEES);
+  for (const id of employees) {
     const sticky = stickySlots[id];
     let slot = sticky !== undefined && sticky >= 1 && sticky <= MAX_EMPLOYEES && !taken.has(sticky)
       ? sticky
@@ -279,7 +282,8 @@ export function deriveGameView(input: GameViewInput): GameView {
 
   const rosterIds = members.slice(0, 1 + MAX_EMPLOYEES).map((member) => member.id);
   const seats = assignSeats(rosterIds, soleLeadId, input.stickySlots);
-  const agents: GameAgentView[] = members.slice(0, 1 + MAX_EMPLOYEES).map((member) => {
+  const seatedIds = new Set(Object.keys(seats));
+  const agents: GameAgentView[] = members.filter((member) => seatedIds.has(member.id)).map((member) => {
     const row = activeByAgent.get(member.id);
     const teamId = row ? teamByBatch.get(row.batchId) : undefined;
     const base: GameAgentView = {
