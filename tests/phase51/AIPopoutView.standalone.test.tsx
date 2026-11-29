@@ -271,4 +271,86 @@ describe('standalone chat shell', () => {
     db.close();
     await TaskPlannerDatabase.delete(dbName);
   });
+
+  it('matches chat header chrome and keeps the switcher inside a narrow viewport (F-01/F-02)', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/views/AIPopoutView.tsx'), 'utf8');
+    const barBlock = source.slice(
+      source.indexOf('data-testid="chat-standalone-panel-switch"'),
+      source.indexOf('<Segmented', source.indexOf('data-testid="chat-standalone-panel-switch"'))
+    );
+    expect(barBlock).toContain('height: 34');
+    expect(barBlock).toContain('var(--bg-elev');
+    expect(barBlock).toContain('var(--border');
+    expect(barBlock).toContain("boxSizing: 'border-box'");
+    expect(barBlock).not.toContain('token.colorBorderSecondary');
+    expect(source).toContain('minWidth: 0');
+    expect(source).toContain("width: 'min(100%, 320px)'");
+
+    render(<AIChatProvider><AIPopoutView standaloneChat /></AIChatProvider>);
+    expect(screen.getByRole('radiogroup', { name: 'Chọn bảng điều khiển AI' })).toBeInTheDocument();
+    expect(screen.getByTestId('chat-standalone-panel-switch')).toBeInTheDocument();
+  });
+
+  it('exposes the panel switch as two real radios activatable without a mouse (F-04)', async () => {
+    render(<AIChatProvider><AIPopoutView standaloneChat /></AIChatProvider>);
+
+    const chatRadio = screen.getByRole('radio', { name: 'AI Chat' });
+    const officeRadio = screen.getByRole('radio', { name: 'Văn phòng AI' });
+    expect(chatRadio).toBeChecked();
+    expect(officeRadio).not.toBeChecked();
+
+    fireEvent.click(officeRadio);
+    expect(await screen.findByTestId('ai-office-view')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Văn phòng AI' })).toBeChecked();
+    expect(screen.getByLabelText('Nội dung tin nhắn trò chuyện AI')).not.toBeVisible();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'AI Chat' }));
+    expect(screen.getByLabelText('Nội dung tin nhắn trò chuyện AI')).toBeVisible();
+    expect(screen.queryByTestId('ai-office-view')).not.toBeInTheDocument();
+  });
+
+  it('keeps theme and settings reachable in office while preserving draft and unmanaged state (F-03/F-05/F-06)', async () => {
+    const dbName = `StandaloneOfficeControlsDB_${Math.random().toString(36).slice(2)}`;
+    const db = new TaskPlannerDatabase(dbName);
+    await db.open();
+    await createEmployee(
+      { name: 'Nhân viên thật', role: 'Frontend Dev', capability: 'React UI', persona: 'Senior Frontend', model: 'model-a' },
+      db
+    );
+
+    const view = render(<AIChatProvider><AIPopoutView standaloneChat db={db} /></AIChatProvider>);
+    const composer = screen.getByLabelText('Nội dung tin nhắn trò chuyện AI');
+    fireEvent.change(composer, { target: { value: 'nháp giữ qua office' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Văn phòng AI' }));
+    expect(await screen.findByTestId('ai-office-view')).toBeInTheDocument();
+    expect(await screen.findByText('Nhân viên thật')).toBeInTheDocument();
+
+    const themeToggle = screen.getByTestId('chat-standalone-office-theme-toggle');
+    const gear = screen.getByTestId('chat-standalone-office-settings');
+    expect(themeToggle).toHaveAccessibleName('Chuyển đổi giao diện sáng/tối (Văn phòng AI)');
+    expect(gear).toHaveAccessibleName('Mở Cài đặt AI (Văn phòng AI)');
+
+    const modeBefore = localStorage.getItem('taskmate_theme');
+    fireEvent.click(themeToggle);
+    await waitFor(() => {
+      expect(localStorage.getItem('taskmate_theme')).toMatch(/^(dark|light)$/);
+      expect(localStorage.getItem('taskmate_theme')).not.toBe(modeBefore);
+    });
+    expect(themeToggle).toHaveAccessibleName('Chuyển đổi giao diện sáng/tối (Văn phòng AI)');
+
+    fireEvent.click(gear);
+    expect(await screen.findByText('AI Settings · tất cả')).toBeInTheDocument();
+
+    expect(composer).toHaveValue('nháp giữ qua office');
+    expect(messages.error).not.toHaveBeenCalledWith('Chưa có quyền dùng Chat. Liên hệ admin để được cấp quyền.');
+    expect(messages.error).not.toHaveBeenCalledWith('Chính sách thiết bị hết hạn');
+    const source = readFileSync(resolve(process.cwd(), 'src/views/AIPopoutView.tsx'), 'utf8');
+    expect(source).not.toMatch(/standaloneChat\s*&&\s*\(/);
+    expect(source).toContain("? 'unmanaged'");
+    expect(source).toContain('devicePolicy={standaloneChat ? undefined : devicePolicy}');
+
+    view.unmount();
+    db.close();
+    await TaskPlannerDatabase.delete(dbName);
+  });
 });
