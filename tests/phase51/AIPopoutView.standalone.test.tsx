@@ -23,7 +23,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: invokeMock }));
 vi.mock('../../src/components/ui/message', () => ({ useMessage: () => messages }));
 
 const { tauriListen, webviewWindow, tauriWindow } = vi.hoisted(() => ({
-  tauriListen: { listen: vi.fn() },
+  tauriListen: { listen: vi.fn(), emitTo: vi.fn().mockResolvedValue(undefined) },
   webviewWindow: {
     getCurrentWebviewWindow: vi.fn(),
   },
@@ -302,6 +302,7 @@ describe('standalone chat shell', () => {
     fireEvent.click(officeRadio);
     expect(await screen.findByTestId('ai-office-view')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Văn phòng AI' })).toBeChecked();
+    expect(await screen.findByText('Chưa có nhân viên AI nào')).toBeInTheDocument();
     expect(screen.getByLabelText('Nội dung tin nhắn trò chuyện AI')).not.toBeVisible();
 
     fireEvent.click(screen.getByRole('radio', { name: 'AI Chat' }));
@@ -340,6 +341,8 @@ describe('standalone chat shell', () => {
 
     fireEvent.click(gear);
     expect(await screen.findByText('AI Settings · tất cả')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Đóng Cài đặt AI'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(composer).toHaveValue('nháp giữ qua office');
     expect(messages.error).not.toHaveBeenCalledWith('Chưa có quyền dùng Chat. Liên hệ admin để được cấp quyền.');
@@ -350,6 +353,7 @@ describe('standalone chat shell', () => {
     expect(source).toContain('devicePolicy={standaloneChat ? undefined : devicePolicy}');
 
     view.unmount();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     db.close();
     await TaskPlannerDatabase.delete(dbName);
   });

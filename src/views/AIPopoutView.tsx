@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Segmented, useAntdToken } from '../components/ui';
+import { IconButton, Segmented, Tooltip, useAntdToken } from '../components/ui';
+import { MoonOutlined, SettingOutlined, SunOutlined } from '../components/ui/icon';
+import { useThemeMode } from '../hooks/useThemeMode';
 import { db as defaultDb, type TaskPlannerDatabase } from '../db';
 import { chatWindowDb } from '../db/chatWindowDb';
 import { AIChatDrawer, type ActiveScope } from '../components/ai/AIChatDrawer';
@@ -35,6 +37,7 @@ export interface AIPopoutViewProps {
 export const AIPopoutView: React.FC<AIPopoutViewProps> = ({ db, standaloneChat = false }) => {
   const activeDb = db ?? (standaloneChat ? chatWindowDb : defaultDb);
   const { token } = useAntdToken();
+  const { mode, toggle } = useThemeMode();
   const { setPendingDraft } = useAIChat();
   const [pinned, setPinned] = useState<boolean>(true);
   const [isTauri] = useState<boolean>(() => isTauriApp());
@@ -247,29 +250,60 @@ export const AIPopoutView: React.FC<AIPopoutViewProps> = ({ db, standaloneChat =
           style={{
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'center',
-            height: 38,
+            justifyContent: 'space-between',
+            gap: 'var(--gap-8)',
+            height: 34,
             padding: '0 10px',
+            boxSizing: 'border-box',
             flexShrink: 0,
-            borderBottom: `1px solid ${token.colorBorderSecondary}`,
+            background: 'var(--bg-elev, #f7f8fa)',
+            borderBottom: '1px solid var(--border, #e9eaee)',
           }}
         >
-          <Segmented
-            aria-label="Chọn bảng điều khiển AI"
-            value={panel}
-            onChange={(value) => setPanel(value as 'chat' | 'office')}
-            style={{ width: '100%', maxWidth: 320 }}
-            options={[
-              {
-                label: <span data-testid="chat-standalone-panel-chat">AI Chat</span>,
-                value: 'chat',
-              },
-              {
-                label: <span data-testid="chat-standalone-panel-office">Văn phòng AI</span>,
-                value: 'office',
-              },
-            ]}
-          />
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', justifyContent: 'center' }}>
+            <Segmented
+              aria-label="Chọn bảng điều khiển AI"
+              name="chat-standalone-panel"
+              value={panel}
+              onChange={(value) => setPanel(value as 'chat' | 'office')}
+              style={{ width: 'min(100%, 320px)', minWidth: 0 }}
+              options={[
+                {
+                  label: <span data-testid="chat-standalone-panel-chat">AI Chat</span>,
+                  value: 'chat',
+                },
+                {
+                  label: <span data-testid="chat-standalone-panel-office">Văn phòng AI</span>,
+                  value: 'office',
+                },
+              ]}
+            />
+          </div>
+          {panel === 'office' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap-4)', flexShrink: 0 }}>
+              <Tooltip title={mode === 'dark' ? 'Giao diện: Sáng' : 'Giao diện: Tối'}>
+                <IconButton
+                  type="text"
+                  size="small"
+                  icon={mode === 'dark' ? <SunOutlined /> : <MoonOutlined />}
+                  onClick={toggle}
+                  aria-label="Chuyển đổi giao diện sáng/tối (Văn phòng AI)"
+                  data-testid="chat-standalone-office-theme-toggle"
+                  style={{ width: 28, height: 28, minWidth: 28, padding: 0, borderRadius: 4, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                />
+              </Tooltip>
+              <Tooltip title="AI settings">
+                <IconButton
+                  type="text"
+                  icon={<SettingOutlined />}
+                  onClick={() => setSettingsOpen(true)}
+                  aria-label="Mở Cài đặt AI (Văn phòng AI)"
+                  data-testid="chat-standalone-office-settings"
+                  style={{ width: 28, height: 28, minWidth: 28, padding: 0, borderRadius: 4, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                />
+              </Tooltip>
+            </div>
+          )}
         </div>
       ) : null}
       <div style={{ display: panel === 'office' && standaloneChat ? 'none' : 'flex', flex: 1, minHeight: 0 }}>
