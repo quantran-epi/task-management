@@ -54,6 +54,19 @@ describe('sketch 024 A — assignment board', () => {
     expect(leader).toContain('Rationale: Cần review');
     expect(agent).toContain('@[Emp One](agent:emp-1)');
     expect(agent).not.toContain('delegate_batch');
+    expect(agent).toContain('lệnh trực tiếp từ CEO');
+  });
+
+  it('F1/F2: draft giữ khi blocked/refused; guard synchronous chặn same-tick', () => {
+    const src = readFileSync('src/components/ai/AIOfficeGame.tsx', 'utf8');
+    const successBlock = src.slice(src.indexOf('const outcome = await sendAssignmentCommand'), src.indexOf('setStatus({ text: `Đã gửi assignment'));
+    expect(successBlock).toContain("outcome === 'blocked' || outcome === 'refused'");
+    expect(successBlock).toContain('draft vẫn giữ lại');
+    expect(successBlock.indexOf('setAssignmentDrafts(')).toBeGreaterThan(successBlock.indexOf('draft vẫn giữ lại'));
+    expect(src).toContain('if (assignmentSendingRef.current) return;');
+    expect(src).toContain('assignmentSendingRef.current = true;');
+    expect(src).toContain('if (needInputSendingRef.current) return;');
+    expect(src).toContain('needInputSendingRef.current = true;');
   });
 
   it('write path đi qua coordinator.send, không ghi seat map/localRuns hay agentPose per row', () => {

@@ -366,6 +366,8 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const [assignmentConfirmOpen, setAssignmentConfirmOpen] = useState(false);
   const [assignmentRationale, setAssignmentRationale] = useState('');
   const [assignmentSending, setAssignmentSending] = useState(false);
+  const assignmentSendingRef = useRef(false);
+  const needInputSendingRef = useRef(false);
   const assignmentDraftsHydratedRef = useRef(false);
   const assignmentRationaleRef = useRef<HTMLTextAreaElement>(null);
   const replyNeedInputRef = useRef<(agentId: string, assignmentId: string, text: string) => Promise<void>>(async () => undefined);
@@ -684,18 +686,20 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
 
   /** CEO → Leader or direct agent mention through the ONE coordinator.send write path. */
   const sendAssignmentCommand = useCallback(async (command: string) => {
-    if (assignmentSending) return 'blocked';
+    if (assignmentSendingRef.current) return 'blocked';
     if (!can('user', 'dispatch')) {
       setStatus({ text: 'Role gate: chỉ CEO/Leader được giao assignment.', blocked: true });
       return 'blocked';
     }
+    assignmentSendingRef.current = true;
     setAssignmentSending(true);
     try {
       return await sendCeoCommand(db, command);
     } finally {
+      assignmentSendingRef.current = false;
       setAssignmentSending(false);
     }
-  }, [assignmentSending]);
+  }, []);
 
   /** CEO → Leader only. Message goes through coordinator.send; never dispatch directly. */
   const delegateToLeader = useCallback(async (command: string) => {
@@ -876,7 +880,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   };
 
   const sendAssignment = async () => {
-    if (assignmentSending) return;
+    if (assignmentSendingRef.current) return;
     const rationale = assignmentRationale.trim();
     if (!rationale) {
       setStatus({ text: 'Nhập rationale trước khi giao.', blocked: true });
@@ -892,11 +896,11 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     const command = assignmentCommand(selectedDraft, selectedAssignmentTarget, rationale);
     setAssignmentConfirmOpen(false);
     const outcome = await sendAssignmentCommand(command);
-    setAssignmentDrafts((old) => old.filter((draft) => draft.draftId !== selectedDraft.draftId));
     if (outcome === 'blocked' || outcome === 'refused') {
-      setStatus({ text: 'Không gửi được assignment; transcript vẫn giữ lại lệnh đã soạn.', blocked: true });
+      setStatus({ text: 'Không gửi được assignment; draft vẫn giữ lại để sửa và gửi lại.', blocked: true });
       return;
     }
+    setAssignmentDrafts((old) => old.filter((draft) => draft.draftId !== selectedDraft.draftId));
     setSelectedDraftId(null);
     setAssignmentTargetId(null);
     setStatus({ text: `Đã gửi assignment qua coordinator.send · ${isLeader ? 'chờ leader rationale + approve' : `mention ${selectedAssignmentTarget.name}`} · draftId xoá.`, blocked: false });
@@ -2761,11 +2765,12 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
                   placeholder="Phản hồi cho leader/agent…"
                   aria-label={`Phản hồi ${agent.name}`}
                 />
-                <button type="button" disabled={needInputSending} onClick={async () => {
-                  if (needInputSending) return;
+                <button type="button" disabled={needInputSending || needInputSendingRef.current} onClick={async () => {
+                  if (needInputSendingRef.current) return;
+                  needInputSendingRef.current = true;
                   setNeedInputSending(true);
                   try { await replyNeedInput(agent.id, agent.active?.assignmentId ?? '', needInputReply[key] ?? ''); }
-                  finally { setNeedInputSending(false); }
+                  finally { needInputSendingRef.current = false; setNeedInputSending(false); }
                 }}>Phản hồi</button>
               </div>
             );

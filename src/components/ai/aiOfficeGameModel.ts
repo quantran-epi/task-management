@@ -567,7 +567,7 @@ export function assignmentCommand(
     return `Ủy quyền cho Leader: hãy xét ${task} ${reason} Nêu rationale và chờ duyệt trước khi delegate_batch.`;
   }
   const mention = `@[${target.name}](agent:${target.id})`;
-  return `${mention} ${task} ${reason} Chỉ gửi trao đổi; không tự dispatch thay Leader.`;
+  return `${mention} ${task} ${reason} Đây là lệnh trực tiếp từ CEO; thực hiện trong phạm vi agent, không dispatch cho người khác.`;
 }
 
 /** UX vòng 2 — small pure helpers, event-driven (never called from rAF). */
