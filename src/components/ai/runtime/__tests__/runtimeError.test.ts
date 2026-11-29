@@ -4,9 +4,17 @@ import { NineRouterClientError } from '../../../../services/ai/nineRouterClient'
 
 describe('turn error classification', () => {
   it('classifies typed provider config errors without leaking secrets', () => {
-    const result = classifyTurnError(new NineRouterClientError('REMOTE_ERROR', 'HTTP 401: invalid key', 401));
+    const result = classifyTurnError(new NineRouterClientError('REMOTE_ERROR', 'API Error (401): invalid key', 401));
     expect(result.code).toBe('provider_rejected');
-    expect(result.message).toContain('invalid key');
+    expect(result.message).toContain('API Error (401): invalid key');
+    expect(result.message).not.toContain('apiKey=');
+  });
+
+  it('ignores arbitrary .code and redacts non-whitelisted typed detail', () => {
+    const forged = Object.assign(new Error('apiKey=sk-secret'), { code: 'NETWORK_ERROR', name: 'NineRouterClientError' });
+    const result = classifyTurnError(forged);
+    expect(result.code).toBe('provider_unreachable');
+    expect(result.message).not.toContain('sk-secret');
     expect(result.message).not.toContain('apiKey=');
   });
 
@@ -14,6 +22,17 @@ describe('turn error classification', () => {
     const result = classifyTurnError(new NineRouterClientError('NETWORK_ERROR', 'fetch failed'));
     expect(result.code).toBe('provider_unreachable');
     expect(result.message).toContain('Cài đặt AI');
+  });
+
+  it('classifies plain stream errors by safe pattern without echoing raw text', () => {
+    const timeout = classifyTurnError(new Error('Thời gian chờ phản hồi từ máy chủ AI vượt quá 60s'));
+    expect(timeout.code).toBe('provider_unreachable');
+    expect(timeout.message).not.toContain('vượt quá 60s');
+
+    const forbidden = classifyTurnError(new Error('API Error (403): token revoked apiKey=sk-secret'));
+    expect(forbidden.code).toBe('provider_rejected');
+    expect(forbidden.message).not.toContain('sk-secret');
+    expect(forbidden.message).not.toContain('token revoked');
   });
 
   it('keeps generic tool failures generic', () => {

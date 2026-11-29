@@ -32,7 +32,10 @@ export type TabRuntimeErrorCode =
   | 'timeout'
   | 'invalid_response'
   | 'tool_schema'
-  | 'request_failed';
+  | 'request_failed'
+  | 'provider_unreachable'
+  | 'provider_rejected'
+  | 'truncated';
 
 export interface TabRuntimeError {
   code: TabRuntimeErrorCode;

@@ -125,7 +125,7 @@ import {
   deleteChatTab,
 } from '../../db/repositories/chatTabRepo';
 import type { ChatTab } from '../../types/models';
-import { turnStatusForPaint, type TabRuntimePatch, type TabRuntimeStatus } from './runtime/tabTypes';
+import { turnStatusForPaint, type TabRuntimeErrorCode, type TabRuntimePatch, type TabRuntimeStatus } from './runtime/tabTypes';
 import { stageLabelFor } from './runtime/useChatTurn';
 import { aiTurnManager, ACTIVE_AI_STATUSES } from '../../services/ai/aiTurnManager';
 import { cancelToolCall } from '../../services/sshService';
@@ -767,7 +767,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
         onError: (info) => {
           patch({
             status: 'error',
-            error: { code: info.code as never, message: info.message, requestId: generateId() },
+            error: { code: info.code as TabRuntimeErrorCode, message: info.message, requestId: generateId() },
             streamingText: '',
             partialBuffer: '',
             groundedLoadingStatus: null,

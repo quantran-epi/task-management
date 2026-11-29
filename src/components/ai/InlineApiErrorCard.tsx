@@ -52,7 +52,7 @@ export const InlineApiErrorCard: React.FC<InlineApiErrorCardProps> = ({
             lineHeight: 1.5,
           }}
         >
-          Kiểm tra endpoint/API Key 9router trong Cài đặt AI, hoặc khởi chạy daemon local (npx 9router, mặc định http://localhost:20128) nếu dùng máy chủ cục bộ. Dữ liệu local vẫn giữ nguyên, không có tác vụ nào bị ghi trong lượt này.
+          Kiểm tra endpoint/API Key 9router trong Cài đặt AI, hoặc khởi chạy daemon local (npx 9router, mặc định http://localhost:20128) nếu dùng máy chủ cục bộ. Dữ liệu hiện có trong ứng dụng vẫn được giữ an toàn.
         </Paragraph>
 
         {errorMessage && errorMessage !== 'Trợ lý AI tạm thời không khả dụng' && (

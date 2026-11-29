@@ -179,31 +179,51 @@ export const SANITIZED_TURN_ERROR =
   "Không thể xử lý yêu cầu: lỗi kết nối nhà cung cấp AI. Bấm 'Thử lại' để gửi lại lượt này mà không mất ngữ cảnh.";
 
 /**
- * 261129-docx-media: keep the friendly first line, but replace the catch-all copy with a
- * narrow cause hint. Thrown provider errors already carry vetted planner copy from
- * nineRouterClient (endpoint/model hints, never API keys); local tool errors are already
- * returned as `tool_result` JSON and must never masquerade as a provider outage.
+ * 261129-docx-media: classify provider failures without trusting the thrown string.
+ * Only the typed NineRouterClientError contract carries a whitelisted detail line; plain
+ * stream Errors are classified by safe patterns and always get fixed planner copy, so a
+ * patched `Error` with a fake `.code` or a raw provider body can never leak into the UI.
  */
 export function classifyTurnError(err: unknown): ChatTurnErrorInfo {
-  const message = err instanceof Error ? err.message : String(err);
-  // The orchestrator stream path throws plain Errors carrying the provider's redacted copy;
-  // typed NineRouterClientError is what the JSON helpers throw. Classify both, and only
-  // show copy we control — never a raw string from an arbitrary tool exception.
   const code = (err as { code?: unknown } | null)?.code;
-  const providerMessage =
-    err instanceof Error && (err.name === 'NineRouterClientError' || code !== undefined)
-      ? message
+  const message = err instanceof Error ? err.message : String(err);
+  const typedProvider = err instanceof Error && err.name === 'NineRouterClientError';
+  // Whitelist: a detail line is shown only when it is one of the fixed messages the
+  // provider client itself throws. Everything else (including `apiKey=sk-...`) is dropped.
+  const detail =
+    typedProvider && (
+      /^API Error \(\d{3}\): /.test(message) ||
+      /^Lỗi gửi yêu cầu tới 9router/.test(message) ||
+      /^Lỗi kết nối tới /.test(message) ||
+      /Thời gian chờ phản hồi từ máy chủ AI/.test(message)
+    )
+      ? message.slice(0, 240)
       : '';
-  if (code === 'NETWORK_ERROR' || code === 'TIMEOUT') {
+
+  if (typedProvider && (code === 'NETWORK_ERROR' || code === 'TIMEOUT')) {
     return {
       code: 'provider_unreachable',
-      message: `${providerMessage || 'Máy chủ AI không phản hồi.'} Kiểm tra endpoint/API Key trong Cài đặt AI rồi bấm 'Thử lại'.`,
+      message: `${detail || 'Máy chủ AI không phản hồi.'} Kiểm tra endpoint/API Key trong Cài đặt AI rồi bấm 'Thử lại'.`,
     };
   }
-  if (code === 'REMOTE_ERROR' || code === 'INVALID_RESPONSE') {
+  if (typedProvider && (code === 'REMOTE_ERROR' || code === 'INVALID_RESPONSE')) {
     return {
       code: 'provider_rejected',
-      message: `${providerMessage || 'Nhà cung cấp AI từ chối yêu cầu.'} Bấm 'Thử lại' sau khi sửa cấu hình.`,
+      message: `${detail || 'Nhà cung cấp AI từ chối yêu cầu.'} Bấm 'Thử lại' sau khi sửa cấu hình.`,
+    };
+  }
+  // Plain Errors from streamChatEvents are redacted at source but still arbitrary text.
+  // Pattern-match the cause; never echo the message.
+  if (/timeout|timed out|Thời gian chờ phản hồi|ERR_CONNECTION|ECONNREFUSED|refused|network|CORS|Lỗi gửi yêu cầu tới 9router|Lỗi kết nối tới /i.test(message)) {
+    return {
+      code: 'provider_unreachable',
+      message: "Máy chủ AI không phản hồi hoặc không thể kết nối. Kiểm tra endpoint/API Key trong Cài đặt AI, khởi chạy daemon local nếu cần, rồi bấm 'Thử lại'.",
+    };
+  }
+  if (/^API Error \(4\d{2}\)/.test(message) || /unauthorized|forbidden|invalid key|invalid api key|authentication/i.test(message)) {
+    return {
+      code: 'provider_rejected',
+      message: 'Nhà cung cấp AI từ chối yêu cầu (cấu hình, API Key hoặc quyền truy cập). Kiểm tra Cài đặt AI rồi bấm "Thử lại".',
     };
   }
   return {
