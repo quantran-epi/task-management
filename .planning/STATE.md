@@ -5,7 +5,7 @@ milestone_name: Design System & UI Consistency
 status: verifying
 stopped_at: context exhaustion at 81% (2026-11-28)
 last_updated: "2026-11-28T12:50:28.592Z"
-last_activity: "2026-11-29 -- Quick task 261129-bva UX vòng 2 + collision path + chat modal riêng + session bền; tsc sạch, 34/34 test, Chrome 1400/768/375 FPS ~60"
+last_activity: "2026-11-29 -- Quick task 261129-bva final: chat modal switch/draft bền, review v3 + CRITICAL endpoint findRoute; tsc sạch, 43/43 test, Chrome desktop FPS ~60"
 progress:
   total_phases: 2
   completed_phases: 2
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-11-21)
 Phase: 52 (cr-milestones-t-ng-m-c-tri-n-khai-gi-a-cr-v-task-milestoneid) — COMPLETE
 Plan: 5 of 5 — complete
 Status: Verification passed (11/11 must-haves, `52-VERIFICATION.md`)
-Last activity: 2026-11-29 - Quick task 261129-bva UX vòng 2 + path tránh vật cản + chat modal riêng (single-thread, broadcast) + session bền qua db.settings (78de11c5, d77ba214). tsc sạch, scoped 34/34, Chrome 1400/768/375 overflow 0/FPS ~60, errors []. Trước đó: 8258c34d, 11e07937, 611099ef, 2fc10bb7, 6edc65f2, 973f3ece, 7df2fd73, 6076127c, 02ecc5ea, 24ff1264.
+Last activity: 2026-11-29 - Quick task 261129-bva final: review v3 (57011da1, ebef42e3), chat modal v2 switch/Clear/draft bền (ed6bc7e3, 23b09b23), CRITICAL endpoint findRoute (bd820a47, 82174349). tsc sạch, scoped 43/43, probe endpoint production xanh, Chrome desktop FPS ~60, errors []. Trước đó: 8258c34d, 11e07937, 611099ef, 2fc10bb7, 6edc65f2, 973f3ece, 7df2fd73, 6076127c, 02ecc5ea, 24ff1264, 78de11c5, d77ba214.
 Last activity: 2026-11-29 - Completed quick task 261129-bi4: review + fix 6 finding standalone AI chat, chrome bar 34px, theme/settings trong office, radio accessible, no gate (83159035, cbc3c6b6). Chrome 1280/768/375 light/dark 6/6, scoped 10/10.
 Last activity: 2026-11-29 - Completed quick task 261129-1fd: landing copy xưng "bạn", zero "sếp", product copy tiếng Anh tự nhiên (1528821c). Chrome 375/1280 light/dark verified.
 Last activity: 2026-11-28 - Completed quick task 261129-101: refresh landing page AI-first Tauri workbench (82bb0c47). Chrome 375/768/1280 + dark verified.
@@ -244,7 +244,7 @@ Progress: [██████████] 100%
 | 261129-1fd | Sửa copy landing: xưng "bạn", zero "sếp", product copy tiếng Anh tự nhiên | 2026-11-29 | 1528821c | Chrome 375/1280 light/dark, DOM sepInDom=false, overflow 0, JS errors 0 | [261129-1fd-s-a-copy-landing-d-ng-b-n-b-s-p-copy-ti-ng-anh-chuy-n-nghi-p](./quick/261129-1fd-s-a-copy-landing-d-ng-b-n-b-s-p-copy-ti-ng-anh-chuy-n-nghi-p/) |
 | 261129-21a | Thêm AI staff/office vào AI chat standalone qua công tắc Văn phòng AI, dùng chatWindowDb thật, không gate | 2026-11-29 | bb5f88e9 | 7/7 scoped tests, tsc sạch, Chrome 1280/768/375 light/dark | [261129-21a-th-m-ai-staff-v-ai-office-v-o-ai-chat-st](./quick/261129-21a-th-m-ai-staff-v-ai-office-v-o-ai-chat-st/) |
 | 261129-bi4 | Review + fix 6 finding standalone chat: chrome bar 34px đồng nhất, theme/settings trong Văn phòng AI, radio accessible, no-gate | 2026-11-29 | 83159035, cbc3c6b6 | 10/10 scoped tests, Chrome 6/6 tổ hợp 1280/768/375 light/dark, tsc lỗi pre-existing ngoài scope (261129-bva) | [261129-bi4-review-v-fix-to-n-b-finding-ai-chat-v-n-](./quick/261129-bi4-review-v-fix-to-n-b-finding-ai-chat-v-n-/) |
-| 261129-bva | Game office 3D AI staff: tab WebGL three.js local, desk riêng agentId, sitting + queue, review fixes #1-#9, UX vòng 2, collision path, chat modal single-thread + broadcast, session bền | 2026-11-29 | 8258c34d, 11e07937, 611099ef, 2fc10bb7, 6edc65f2, 973f3ece, 7df2fd73, 6076127c, 02ecc5ea, 24ff1264, 78de11c5, d77ba214 | 34/34 scoped tests, tsc sạch, Chrome 1400/768/375 overflow 0/FPS ~60, errors [], lint 1 lỗi pre-existing ngoài scope | [261129-bva-implementasi-game-office-3d-ai-staff-dar](./quick/261129-bva-implementasi-game-office-3d-ai-staff-dar/) |
+| 261129-bva | Game office 3D AI staff: tab WebGL three.js local, desk riêng agentId, sitting + queue, review fixes #1-#9, UX vòng 2, collision path, chat modal switch/Clear/draft, session bền, CRITICAL endpoint findRoute | 2026-11-29 | 8258c34d, 11e07937, 611099ef, 2fc10bb7, 6edc65f2, 973f3ece, 7df2fd73, 6076127c, 02ecc5ea, 24ff1264, 78de11c5, d77ba214, 57011da1, ebef42e3, ed6bc7e3, 23b09b23, bd820a47, 82174349 | 43/43 scoped tests, tsc sạch, probe endpoint production xanh, Chrome desktop FPS ~60, errors [], lint 1 lỗi pre-existing ngoài scope | [261129-bva-implementasi-game-office-3d-ai-staff-dar](./quick/261129-bva-implementasi-game-office-3d-ai-staff-dar/) |
 | 261129-by8 | Audit performance toàn app bằng Chrome thật: fix AIChatContext value re-render + publish status bulkGet | 2026-11-29 | e7abb935, bdc928e7 | 2 RED tests → GREEN, scoped documentSet 18/18, Chrome before/after, tsc lỗi pre-existing từ AIOfficeGame.tsx của worker khác | [261129-by8-audit-performance-to-n-app-o-chrome-th-t](./quick/261129-by8-audit-performance-to-n-app-o-chrome-th-t/) |
 | 261129-fxz | Fix root cause raw SVG/Mermaid code surviving DOCX/PPTX export | 2026-11-29 | 7ebc0e31 |  | [261129-fxz-fix-root-cause-raw-svg-mermaid-export](./quick/261129-fxz-fix-root-cause-raw-svg-mermaid-export/) |
 
