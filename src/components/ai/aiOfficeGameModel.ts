@@ -507,6 +507,24 @@ function segmentBlockedSkippingStart(
   return false;
 }
 
+/**
+ * First leg from a point already inside static clearance: leaving the obstacle is
+ * unavoidable, but the path must still clear every occupied agent.
+ */
+function startLegBlocked(
+  from: Position, to: Position, occupied: readonly OccupiedAgent[]
+): boolean {
+  const dist = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  const steps = Math.max(1, Math.ceil(dist / 0.08));
+  for (let i = 1; i <= steps; i += 1) {
+    const t = i / steps;
+    const x = from[0] + (to[0] - from[0]) * t;
+    const z = from[1] + (to[1] - from[1]) * t;
+    if (occupied.some((agent) => Math.hypot(x - agent.pos[0], z - agent.pos[1]) < agent.radius + NAV_CLEARANCE)) return true;
+  }
+  return false;
+}
+
 /** Visibility-graph route around static furniture and occupied agents. */
 /** Static navigation graph is built once; only `from`/`to` and occupied agents are dynamic. */
 const STATIC_NAV_NODES: readonly Position[] = (() => {
@@ -546,9 +564,10 @@ export function safeDestination(
   }
   // Line scan blocked: use the closest free lattice node reachable from `from`.
   const near = STATIC_NAV_NODES
-    .filter((node) => !pointBlocked(node, occupied) && !segmentBlockedSkippingStart(from, node, occupied))
+    .filter((node) => !pointBlocked(node, occupied) && (
+      pointBlocked(from, occupied) || !segmentBlocked(from, node, occupied)))
     .sort((a, b) => Math.hypot(a[0] - to[0], a[1] - to[1]) - Math.hypot(b[0] - to[0], b[1] - to[1]));
-  return near[0] ?? from;
+  return near[0] ?? to;
 }
 
 function navEdge(a: Position, b: Position, occupied: readonly OccupiedAgent[]): number {
@@ -557,12 +576,10 @@ function navEdge(a: Position, b: Position, occupied: readonly OccupiedAgent[]): 
 
 /** Cached static cost unless an occupied agent can affect either endpoint/segment. */
 function cachedNavEdge(a: Position, b: Position, ai: number, bi: number, occupied: readonly OccupiedAgent[]): number {
-  if (occupied.length === 0) return STATIC_NAV_EDGES[ai]?.[bi] ?? Infinity;
-  const touches = occupied.some((agent) =>
-    Math.min(Math.hypot(a[0] - agent.pos[0], a[1] - agent.pos[1]), Math.hypot(b[0] - agent.pos[0], b[1] - agent.pos[1]))
-      < agent.radius + NAV_CLEARANCE + 1.5);
-  if (!touches) return STATIC_NAV_EDGES[ai]?.[bi] ?? Infinity;
-  return navEdge(a, b, occupied);
+  // Occupied agents can sit mid-segment far from both endpoints. Never trust the
+  // static cache in that case — correctness beats ~25ms of recomputation.
+  if (occupied.length > 0) return navEdge(a, b, occupied);
+  return STATIC_NAV_EDGES[ai]?.[bi] ?? Infinity;
 }
 
 /** Stats for perf guard — static graph stays small and cached. */
@@ -581,13 +598,27 @@ export function findRoute(
 ): Position[] {
   const goal = safeDestination(from, to, occupied);
   if (!segmentBlocked(from, goal, occupied)) return [from, goal];
+  // From inside a clearance zone: step out to a free neighbour first, then route normally.
+  if (pointBlocked(from) && !pointBlocked(goal, occupied)) {
+    for (let i = 0; i < 8; i += 1) {
+      const angle = (i / 8) * Math.PI * 2;
+      const neighbour: Position = [from[0] + Math.cos(angle) * 1.2, from[1] + Math.sin(angle) * 1.2];
+      if (pointBlocked(neighbour, occupied) || startLegBlocked(from, neighbour, occupied)) continue;
+      const sub = findRoute(neighbour, goal, occupied);
+      if (sub.length > 1 && !segmentBlocked(sub[0]!, sub[1]!, occupied)) return [from, ...sub];
+    }
+  }
   const intermediates = STATIC_NAV_NODES;
   // Keep from/to even when `from` sits inside a clearance zone.
+  const fromInStaticClearance = pointBlocked(from, []);
+  const firstLeg = (next: Position) => fromInStaticClearance
+    ? startLegBlocked(from, next, occupied)
+    : segmentBlockedSkippingStart(from, next, occupied);
   const usable: Position[] = [from, ...intermediates, goal];
   const last = usable.length - 1;
   const adj: number[][] = usable.map((node, index) => usable.map((other, next) => {
     if (index === next) return Infinity;
-    if (index === 0) return segmentBlockedSkippingStart(node, other, occupied)
+    if (index === 0) return firstLeg(other)
       ? Infinity : Math.hypot(other[0] - node[0], other[1] - node[1]);
     if (index !== last && next !== last) {
       return cachedNavEdge(node, other, index - 1, next - 1, occupied);
@@ -618,7 +649,9 @@ export function findRoute(
   if (!Number.isFinite(dist[goalIdx])) {
     // Last-resort corridor: hop through a free lattice node near the goal.
     const bridge = intermediates.find((node) =>
-      !segmentBlocked(from, node, occupied) && !segmentBlocked(node, goal, occupied));
+      !pointBlocked(node, occupied)
+      && !segmentBlockedSkippingStart(from, node, occupied)
+      && !segmentBlocked(node, goal, occupied));
     return bridge ? [from, bridge, goal] : [from, goal];
   }
   const route: Position[] = [];
