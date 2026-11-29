@@ -125,6 +125,10 @@ describe('office flow v3 — CEO → Leader', () => {
     expect(src).toContain('useEffect(() => { setCeoPaletteOpen(false); }, [phase]);');
     expect(src).toContain('replyNeedInputRef.current(need.id, need.active.assignmentId, text)');
     expect(src).toContain('bubble.textContent = `💬 ${IDLE_LINES[index % IDLE_LINES.length] ?? IDLE_LINES[0]!}`');
+    expect(src).toContain('chatComposerRef.current?.focus()');
+    expect(src).toContain('chatOpenerRef.current?.focus()');
+    expect(src).toContain("if (chatOpen) closeChatModalRef.current()");
+    expect(src).toContain("if (event.key !== 'Tab') return;");
     expect(src).toContain('state.openTabs.some((tab) => tab.id === state.activeTabId && tab.viewType === \'ai_office_game\')');
     expect(src).not.toContain('HUD_SCHEDULER');
     const coordinator = readFileSync('src/services/ai/office/teamRunCoordinator.ts', 'utf8');

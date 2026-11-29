@@ -302,6 +302,10 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [chatOpen, setChatOpen] = useState(false);
+  const chatModalRef = useRef<HTMLDivElement>(null);
+  const chatComposerRef = useRef<HTMLTextAreaElement>(null);
+  const chatOpenerRef = useRef<HTMLElement | null>(null);
+  const closeChatModalRef = useRef<() => void>(() => undefined);
   const [chatChannel, setChatChannel] = useState<string>('broadcast');
   const [chatHistory, setChatHistory] = useState<Record<string, Array<{ role: 'user' | 'agent'; text: string; agentId?: string | undefined }>>>({});
   const [chatDraft, setChatDraft] = useState('');
@@ -377,7 +381,8 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     if (!isGameTabActive) return;
     const onCapture = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setCeoPaletteOpen(false);
+        if (chatOpen) closeChatModalRef.current();
+        else setCeoPaletteOpen(false);
         return;
       }
       if (!(event.metaKey || event.ctrlKey) || (event.key !== 'k' && event.key !== 'K')) return;
@@ -388,7 +393,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     };
     document.addEventListener('keydown', onCapture, true);
     return () => document.removeEventListener('keydown', onCapture, true);
-  }, [isGameTabActive]);
+  }, [isGameTabActive, chatOpen]);
   useEffect(() => { setCeoPaletteOpen(false); }, [phase]);
 
   // Restore durable game session once (chat modal close/reopen must not lose progress).
@@ -534,14 +539,27 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
 
   const membershipsRef = useRef<AiTeamMember[]>(data.memberships);
   membershipsRef.current = data.memberships;
+  const closeChatModal = useCallback(() => {
+    setChatOpen(false);
+    chatOpenerRef.current?.focus();
+    chatOpenerRef.current = null;
+  }, []);
+  closeChatModalRef.current = closeChatModal;
+
   const openAgentChat = useCallback((agent: GameAgentView, task?: string) => {
     // Game-owned chat modal only. Never touch AIChatContext/right stripe drawer.
     void task;
     void membershipsRef;
+    chatOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setChatChannel(agent.id);
     setChatOpen(true);
   }, []);
   openAgentChatRef.current = openAgentChat;
+
+  useEffect(() => {
+    if (!chatOpen) return;
+    chatComposerRef.current?.focus();
+  }, [chatOpen]);
 
   const chatHistoryRef = useRef(chatHistory);
   chatHistoryRef.current = chatHistory;
@@ -2184,7 +2202,23 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         ))}
       </div>
       {chatOpen && (
-        <div className="ai-office-game__chat-modal" role="dialog" aria-modal="true" aria-label="Hội thoại Văn phòng AI">
+        <div
+          ref={chatModalRef}
+          className="ai-office-game__chat-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Hội thoại Văn phòng AI"
+          onKeyDown={(event) => {
+            if (event.key !== 'Tab') return;
+            const focusable = [...(chatModalRef.current?.querySelectorAll<HTMLElement>('button, textarea, select, [href], [tabindex]:not([tabindex="-1"])') ?? [])]
+              .filter((el) => !el.hasAttribute('disabled'));
+            if (focusable.length === 0) return;
+            const first = focusable[0]!;
+            const last = focusable[focusable.length - 1]!;
+            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+            else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+          }}
+        >
           <div className="ai-office-game__chat-head">
             <b>💬 Hội thoại Văn phòng AI</b>
             <div className="ai-office-game__chat-head-actions">
@@ -2194,7 +2228,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
                 setChatHistory((old) => clearChatHistoryOnly({ history: old, session: null }, chatChannel).history);
                 void clearTranscript();
               }} title={confirmClear ? 'Xác nhận xoá chatMessages + teamMessages' : 'Xoá lịch sử chat và transcript addressing của nhóm'}>{confirmClear ? 'Xác nhận xoá' : 'Clear'}</button>
-              <button type="button" onClick={() => setChatOpen(false)} aria-label="Đóng hội thoại">✕</button>
+              <button type="button" onClick={closeChatModal} aria-label="Đóng hội thoại">✕</button>
             </div>
           </div>
           <details className="ai-office-game__chat-switch">
@@ -2232,6 +2266,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
           {chatError && <p className="ai-office-game__status blocked">{chatError}</p>}
           <div className="ai-office-game__chat-compose">
             <textarea
+              ref={chatComposerRef}
               value={chatDraft}
               onChange={(event) => setChatDraft(event.target.value)}
               onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void sendGameChat(); } }}

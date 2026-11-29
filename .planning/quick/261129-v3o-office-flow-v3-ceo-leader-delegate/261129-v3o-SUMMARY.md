@@ -61,3 +61,9 @@ Bản chốt architect + UX cross-check SIGN-OFF v3. Implementation bám Hybrid 
 - `AIOfficeGame.tsx`: bubble text khởi tạo ngay当 tạo runtime (`💬 <idleLine>`), không đợi `setAction`; state đổi vẫn update qua `setAction`.
 - Chrome 1280×800 seed 2 employees + 1 lead: 3/3 bubble visible có text (`💬 uống cà phê ☕`, `💬 giãn cơ`, `💬 đi loanh quanh`), pageerror=[]; ảnh `v3o-bubble-1280.png` (UAT artifact).
 - Gate: scoped 6 file 49/49, tsc sạch, build exit 0. Commit riêng KHÔNG push.
+
+## Chat modal focus (cross-check LOW)
+
+- Mở modal focus thẳng composer (`chatComposerRef`), Escape đóng, focus restore về nút mở (`chatOpenerRef`), Tab trap trong dialog; spacing/copy không đổi.
+- Chrome 1280×800: afterOpen `TEXTAREA:Nhắn cho agent hoặc Broadcast...`, afterEscape modal=false + active `BUTTON:ai-office-game__chat`, pageerror=[].
+- Gate: scoped 6 file 49/49, tsc sạch, build exit 0. Port 4189 tạm đã đóng; commit riêng KHÔNG push.
