@@ -35,8 +35,57 @@ export const DESK_SEATS: readonly [number, number][] = [
 ];
 export const MEETING_SPOT: readonly [number, number] = [-5.1, 3.9];
 
+/** Stable seat per agent slot: 5 desks + 1 meeting seat. Roster order never changes a slot. */
+export interface Seat {
+  pos: Position;
+  facing: number;
+  deskX: number;
+  deskZ: number;
+}
+export const MEETING_SEAT: Position = [-3.78, 2.94];
+export const MEETING_CENTER: Position = [-5.1, 4.05];
+const DESK_FACING = [Math.PI, Math.PI, Math.PI, Math.PI, 0] as const;
+const SEATS: readonly Seat[] = [
+  ...DESK_SEATS.map((pos, index) => {
+    const deskZ = pos[1] + (DESK_FACING[index] === 0 ? 0.92 : -0.92);
+    return { pos, facing: DESK_FACING[index] ?? Math.PI, deskX: pos[0], deskZ };
+  }),
+  {
+    pos: MEETING_SEAT,
+    facing: Math.atan2(MEETING_CENTER[0] - MEETING_SEAT[0], MEETING_CENTER[1] - MEETING_SEAT[1]),
+    deskX: MEETING_CENTER[0],
+    deskZ: MEETING_CENTER[1],
+  },
+];
+
+/** Base slot from agent id alone. Collision-resolved form lives in `seatForAgent`. */
+export function deskForAgent(agentId: string, allAgentIds: readonly string[] = [agentId]): number {
+  let hash = 0;
+  for (let i = 0; i < agentId.length; i += 1) hash = (hash * 31 + agentId.charCodeAt(i)) >>> 0;
+  const base = hash % SEATS.length;
+  if (allAgentIds.length < 2) return base;
+  const taken = new Set<number>();
+  for (const id of [...new Set(allAgentIds)].sort()) {
+    let hashForId = 0;
+    for (let i = 0; i < id.length; i += 1) hashForId = (hashForId * 31 + id.charCodeAt(i)) >>> 0;
+    let slot = hashForId % SEATS.length;
+    while (taken.has(slot)) slot = (slot + 1) % SEATS.length;
+    taken.add(slot);
+    if (id === agentId) return slot;
+  }
+  return base;
+}
+
+export function seatForAgent(agentId: string, allAgentIds: readonly string[] = [agentId]): Seat {
+  return SEATS[deskForAgent(agentId, allAgentIds)] ?? SEATS[0]!;
+}
+
 export type GameCategory = 'meeting' | 'review' | 'doc' | 'code';
-export type AgentState = 'idle' | 'walking' | 'working';
+export type AgentState = 'idle' | 'walking' | 'sitting' | 'working';
+
+/** States where one agent instance is occupied on stage. BUSY never blocks follow-up chat. */
+export const BUSY: readonly AgentState[] = ['working', 'sitting', 'walking'];
+export const isBusy = (state: AgentState): boolean => BUSY.includes(state);
 export type Position = readonly [number, number];
 
 export interface GameAgentActive {
@@ -60,6 +109,8 @@ export interface GameAgentView {
   // D-02: ChatScopeType has no agent variant; team scope carries the real batch.teamId.
   teamId?: string | undefined;
   active?: GameAgentActive | undefined;
+  /** Follow-up requests queued to the same agent instance, read next round. */
+  followUps?: string[] | undefined;
 }
 
 export interface RosterInput {
@@ -127,6 +178,7 @@ export function deriveGameView(input: GameViewInput): GameView {
 
   const teamByBatch = new Map(input.batches.map((batch) => [batch.id, batch.teamId]));
   const activeByAgent = new Map<string, AiTeamAssignment>();
+  const followUpsByAgent = new Map<string, string[]>();
   for (const row of input.assignments) {
     if (!BUSY_RUN_STATUSES.includes(row.runStatus)) continue;
     const current = activeByAgent.get(row.agentId);
@@ -135,11 +187,21 @@ export function deriveGameView(input: GameViewInput): GameView {
       row.queuedAt > current.queuedAt ||
       (row.queuedAt === current.queuedAt && row.attemptNo > current.attemptNo)
     ) {
+      if (current) {
+        const queue = followUpsByAgent.get(row.agentId) ?? [];
+        queue.push(current.id);
+        followUpsByAgent.set(row.agentId, queue);
+      }
       activeByAgent.set(row.agentId, row);
+    } else {
+      const queue = followUpsByAgent.get(row.agentId) ?? [];
+      queue.push(row.id);
+      followUpsByAgent.set(row.agentId, queue);
     }
   }
 
-  const agents: GameAgentView[] = members.slice(0, 6).map((member, index) => {
+  const rosterIds = members.slice(0, 6).map((member) => member.id);
+  const agents: GameAgentView[] = members.slice(0, 6).map((member) => {
     const row = activeByAgent.get(member.id);
     const teamId = row ? teamByBatch.get(row.batchId) : undefined;
     const base: GameAgentView = {
@@ -149,6 +211,10 @@ export function deriveGameView(input: GameViewInput): GameView {
       color: colorFor(member.id),
       initials: initials(member.name),
       ...(teamId ? { teamId } : {}),
+      ...(() => {
+        const queue = followUpsByAgent.get(member.id);
+        return queue?.length ? { followUps: queue } : {};
+      })(),
     };
     if (!row) return base;
     const category = inferCategory(row.task);
@@ -162,7 +228,7 @@ export function deriveGameView(input: GameViewInput): GameView {
         ...(row.startedAt ? { startedAt: row.startedAt } : {}),
         tools: extractTools(row.task),
         category,
-        desk: category === 'meeting' ? null : index % DESK_SEATS.length,
+        desk: deskForAgent(member.id, rosterIds),
       },
     };
   });
@@ -193,6 +259,18 @@ export function resolveState(
   return distance < 0.25 ? 'working' : 'walking';
 }
 
-export function canAssign(agent: GameAgentView): boolean {
-  return !agent.active;
+/** Follow-up never clones or replaces the active task; it queues on the same instance. */
+export function enqueueFollowUp(agent: GameAgentView, request: string): GameAgentView {
+  return { ...agent, followUps: [...(agent.followUps ?? []), request] };
+}
+
+/** Only block a task already claimed by any agent instance — never block on agent BUSY. */
+export function isTaskTaken(taskId: string, agents: readonly GameAgentView[]): boolean {
+  return agents.some((agent) =>
+    agent.active?.assignmentId === taskId || (agent.followUps ?? []).includes(taskId));
+}
+
+/** One agent = one instance. BUSY controls animation only, never blocks follow-up. */
+export function canAssign(_agent: GameAgentView, _state?: AgentState): boolean {
+  return true;
 }

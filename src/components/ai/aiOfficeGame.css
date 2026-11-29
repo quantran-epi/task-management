@@ -189,6 +189,7 @@
   color: var(--fg-muted, #6b7483);
 }
 .ai-office-game__state.working { color: #16806d; }
+.ai-office-game__state.sitting { color: #8a63d2; }
 .ai-office-game__state.walking { color: #d28724; }
 .ai-office-game__chat {
   border: 1px solid var(--border, #dde3ec);

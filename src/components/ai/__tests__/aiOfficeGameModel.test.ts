@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { AiEmployee, AiLead, AiTeamAssignment, AiTeamBatch } from '../../../types/aiOffice';
 import {
+  BUSY,
   BUSY_RUN_STATUSES,
   TOOL_FALLBACK,
   canAssign,
   deriveGameView,
+  deskForAgent,
+  enqueueFollowUp,
   extractTools,
   inferCategory,
+  isBusy,
+  isTaskTaken,
   resolveState,
+  seatForAgent,
 } from '../aiOfficeGameModel';
 
 const employee = (id: string, createdAt: string, name = 'Agent Developer'): AiEmployee => ({
@@ -117,13 +123,59 @@ describe('deriveGameView', () => {
     }
   });
 
-  it('tools/category/desk derive từ task, không hard-code theo role', () => {
+  it('tools/category derive từ task; desk derive từ agentId, không theo role/index', () => {
     const agent = deriveGameView(baseInput()).agents[1];
     expect(agent?.active?.tools).toEqual(['file_read', 'review_notes']);
     expect(agent?.active?.category).toBe('review');
-    expect(agent?.active?.desk).toBe(1);
+    expect(agent?.active?.desk).toBe(deskForAgent('emp-1', ['lead-1', 'emp-1', 'emp-2']));
     expect(agent?.initials).toBe('AG');
     expect(agent?.color).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it('2+ agent cùng nhận việc → mỗi người tới đúng ghế riêng của agentId, không trùng', () => {
+    const input = baseInput();
+    input.assignments = [
+      assignment('t-1', 'lead-1', 'batch-1', 'Weekly planning meeting', 'running', '2026-11-29T09:03:00.000Z'),
+      assignment('t-2', 'emp-1', 'batch-2', 'Review CR-214', 'running', '2026-11-29T09:04:00.000Z'),
+      assignment('t-3', 'emp-2', 'batch-2', 'write_doc UAT', 'queued', '2026-11-29T09:05:00.000Z'),
+    ];
+    const agents = deriveGameView(input).agents;
+    expect(agents.filter((a) => a.active)).toHaveLength(3);
+    const seats = agents.map((a) => seatForAgent(a.id, agents.map((x) => x.id)).pos);
+    expect(new Set(seats.map((seat) => seat.join(','))).size).toBe(3);
+    for (const agent of agents) {
+      expect(agent.active?.desk).toBe(deskForAgent(agent.id, agents.map((x) => x.id)));
+      expect(seatForAgent(agent.id, agents.map((x) => x.id)).pos).toEqual(seats[agents.indexOf(agent)]);
+    }
+  });
+
+  it('đổi thứ tự roster/queue không đổi bàn của từng agentId', () => {
+    const input = baseInput();
+    input.roster.employees = [employee('emp-2', '2026-11-29T08:02:00.000Z'), employee('emp-1', '2026-11-29T09:01:00.000Z')];
+    input.assignments = [
+      assignment('q-1', 'emp-2', 'batch-1', 'write_doc', 'queued', '2026-11-29T09:03:00.000Z'),
+      assignment('q-2', 'emp-1', 'batch-2', 'review_notes', 'running', '2026-11-29T09:04:00.000Z'),
+    ];
+    const shuffled = deriveGameView(input);
+    const original = deriveGameView(baseInput());
+    for (const id of ['emp-1', 'emp-2']) {
+      const expected = deskForAgent(id, ['lead-1', 'emp-1', 'emp-2']);
+      expect(shuffled.agents.find((a) => a.id === id)?.active?.desk ?? expected).toBe(expected);
+      expect(original.agents.find((a) => a.id === id)?.active?.desk ?? expected).toBe(expected);
+    }
+  });
+
+  it('agent khác bận không bị chiếm bàn: ghế theo id, không theo task hay slot trống', () => {
+    const input = baseInput();
+    input.assignments = [
+      assignment('busy', 'emp-1', 'batch-1', 'review_notes', 'running', '2026-11-29T09:03:00.000Z'),
+      assignment('new', 'emp-2', 'batch-2', 'code task', 'queued', '2026-11-29T09:04:00.000Z'),
+    ];
+    const agents = deriveGameView(input).agents;
+    const emp1Desk = deskForAgent('emp-1', agents.map((a) => a.id));
+    const emp2Desk = deskForAgent('emp-2', agents.map((a) => a.id));
+    expect(emp2Desk).not.toBe(emp1Desk);
+    expect(agents.find((a) => a.id === 'emp-2')?.active?.desk).toBe(emp2Desk);
   });
 
   it('roster rỗng → [] và task thiếu tool → fallback', () => {
@@ -159,10 +211,45 @@ describe('resolveState / canAssign / inferCategory', () => {
     expect(resolveState(active, [2.01, 3], desk)).toBe('working');
   });
 
-  it('canAssign chặn agent đang có active (singleton)', () => {
+  it('isTaken chặn task đã có agent nhận hoặc đang xếp hàng, không chặn theo agent busy', () => {
     const view = deriveGameView(baseInput()).agents;
-    expect(canAssign(view[0]!)).toBe(true);
-    expect(canAssign(view[1]!)).toBe(false);
+    expect(isTaskTaken('a-new', view)).toBe(true);
+    expect(isTaskTaken('a-old', view)).toBe(true);
+    expect(isTaskTaken('TASK-FRESH', view)).toBe(false);
+    expect(isTaskTaken('TASK-FRESH', view.map((agent) => ({
+      ...agent, state: 'working' as const, followUps: [...(agent.followUps ?? []), 'TASK-FRESH'],
+    })))).toBe(true);
+  });
+
+  it('BUSY gồm working/sitting/walking, chỉ điều khiển animation không chặn follow-up', () => {
+    expect(BUSY).toEqual(['working', 'sitting', 'walking']);
+    for (const state of BUSY) expect(isBusy(state)).toBe(true);
+    expect(isBusy('idle')).toBe(false);
+  });
+
+  it('gửi follow-up cho agent đang working/sitting/walking thành công, không clone thể', () => {
+    const busyAgent = { ...deriveGameView(baseInput()).agents[1]!, active };
+    for (const state of BUSY) {
+      const next = enqueueFollowUp(busyAgent, `follow-${state}`);
+      expect(next.followUps).toContain(`follow-${state}`);
+      expect(next.id).toBe(busyAgent.id);
+      expect(next.active).toBe(busyAgent.active);
+      expect(canAssign(next, state)).toBe(true);
+      expect(next.followUps).toHaveLength((busyAgent.followUps?.length ?? 0) + 1);
+    }
+  });
+
+  it('hai assignment của cùng agent: 1 active + 1 follow-up, không 2 instance', () => {
+    const input = baseInput();
+    input.assignments = [
+      assignment('a1', 'emp-2', 'batch-1', 'review_notes', 'running', '2026-11-29T09:05:00.000Z', 1),
+      assignment('a2', 'emp-2', 'batch-2', 'write_doc', 'queued', '2026-11-29T09:06:00.000Z', 2),
+    ];
+    const agents = deriveGameView(input).agents;
+    const emp2 = agents.find((a) => a.id === 'emp-2')!;
+    expect(agents.filter((a) => a.id === 'emp-2')).toHaveLength(1);
+    expect(emp2.active?.assignmentId).toBe('a2');
+    expect(emp2.followUps).toEqual(['a1']);
   });
 
   it('category theo keyword tiếng Việt/Anh, mặc định code', () => {
