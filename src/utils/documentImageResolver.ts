@@ -26,9 +26,16 @@ export interface ResolvedDocumentImage {
   height: number;
 }
 
+export interface DiagramBlockStatus {
+  kind: 'mermaid' | 'svg';
+  resolved: boolean;
+}
+
 export interface PreparedDocumentImages {
   markdown: string;
   images: Map<string, ResolvedDocumentImage>;
+  /** One entry per recognized diagram block, in source order. */
+  blocks: DiagramBlockStatus[];
 }
 
 export interface MermaidRenderer {
@@ -41,18 +48,22 @@ export interface DocumentImageRasterizer {
 
 export type DocumentImageDeps = Partial<MermaidRenderer> & DocumentImageRasterizer;
 
+// PNG/JPEG/GIF/BMP only — DOCX ImageRun cannot embed webp. base64 payload required.
 const DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|gif|bmp);base64,([A-Za-z0-9+/=\s]+)$/i;
 const SVG_DATA_IMAGE_RE = /^data:image\/svg\+xml(?:;charset=[^;,]+)?;base64,([A-Za-z0-9+/=\s]+)$/i;
 
 const SVG_ALLOWED_ELEMENTS = new Set([
   'svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan',
   'defs', 'title', 'desc', 'lineargradient', 'radialgradient', 'stop', 'clippath', 'mask', 'pattern',
+  'marker',
 ]);
 const SVG_ALLOWED_ATTRIBUTES = new Set([
   'xmlns', 'width', 'height', 'viewBox', 'preserveAspectRatio', 'd', 'fill', 'stroke', 'stroke-width',
-  'stroke-linecap', 'stroke-linejoin', 'opacity', 'fill-opacity', 'stroke-opacity', 'x', 'y', 'x1', 'y1',
+  'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'stroke-dashoffset', 'marker-start',
+  'marker-mid', 'marker-end', 'opacity', 'fill-opacity', 'stroke-opacity', 'x', 'y', 'x1', 'y1',
   'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'points', 'transform', 'offset', 'stop-color', 'stop-opacity',
   'gradientUnits', 'gradientTransform', 'clipPathUnits', 'maskUnits', 'patternUnits', 'patternContentUnits',
+  'markerUnits', 'markerWidth', 'markerHeight', 'refX', 'refY', 'orient',
   'clip-path', 'mask', 'id', 'font-size', 'font-family', 'text-anchor', 'dominant-baseline', 'dx', 'dy',
   'display',
 ]);
@@ -74,9 +85,11 @@ export function sanitizeSvgForRaster(svg: string): string | null {
     return null;
   }
   if (doc.querySelector('parsererror')) return null;
+  // ponytail: CSS/style elements stay rejected until a real CSS property/URL validator exists.
   const walker = doc.createTreeWalker(doc, NodeFilter.SHOW_ALL);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.DOCUMENT_NODE) continue;
+    if (node.nodeType === Node.COMMENT_NODE) return null;
     if (node.nodeType === Node.TEXT_NODE) {
       // Whitespace between elements, plus labels inside text-bearing elements, are safe.
       const parent = node.parentElement;
@@ -112,8 +125,8 @@ export function sanitizeSvgForRaster(svg: string): string | null {
   }
   // Image decoder requires the SVG namespace; DOMParser leaves it null when omitted.
   if (!root.hasAttribute('xmlns')) root.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-  // XMLSerializer owns escaping; re-parse would be redundant.
-  return new XMLSerializer().serializeToString(root);
+  // XMLSerializer owns escaping; strip comments so hidden payloads never reach raster.
+  return new XMLSerializer().serializeToString(root).replace(/<!--[\s\S]*?-->/g, '');
 }
 
 export async function renderSvgToPng(
@@ -134,7 +147,8 @@ export async function renderSvgToPng(
 }
 const SERIALIZED_EXTENSIONS = new Set(['png', 'jpeg', 'gif', 'bmp']);
 const IMAGE_MARKDOWN_RE = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
-const MERMAID_FENCE_RE = /```mermaid\s*\r?\n([\s\S]*?)```/gi;
+// Same contract as diagramSaveBridge.extractMermaidBlocks: bare and ```mermaid fences.
+const MERMAID_FENCE_RE = /```mermaid[ \t]*\r?\n([\s\S]*?)```/gi;
 
 function bytesFromBase64(base64: string): Uint8Array {
   const clean = base64.replace(/\s+/g, '');
@@ -376,7 +390,10 @@ export async function prepareDocumentImages(
   db?: TaskPlannerDatabase,
   deps?: DocumentImageDeps
 ): Promise<PreparedDocumentImages> {
+  // Normalize once; every regex and replacement below reads this same string.
+  let prepared = stripAnsiSequences(markdown);
   const images = new Map<string, ResolvedDocumentImage>();
+  const blocks: DiagramBlockStatus[] = [];
   let totalBytes = 0;
 
   const addImage = (src: string, image: ResolvedDocumentImage | null) => {
@@ -387,61 +404,88 @@ export async function prepareDocumentImages(
     return true;
   };
 
-  const sourceList = extractImageSources(markdown);
-  for (const { src, alt } of sourceList) {
-    if (images.has(src)) continue;
-    const image = await resolveDocumentImage(src, alt, db);
-    addImage(src, image);
+  // Diagram blocks first: a resolved block becomes an image markdown embed with a
+  // stable src, so later passes (inline image sources) see the same string.
+  type Block = { index: number; length: number; code: string; kind: 'mermaid' | 'svg' };
+  const diagramBlocks: Block[] = [];
+  for (const match of prepared.matchAll(MERMAID_FENCE_RE)) {
+    const code = (match[1] || '').replace(/\r\n/g, '\n').trim();
+    if (code) diagramBlocks.push({ index: match.index!, length: match[0].length, code, kind: 'mermaid' });
   }
-
-  let prepared = markdown;
-  const clean = stripAnsiSequences(markdown);
-  const fenced: { block: string; code: string }[] = [];
-  for (const match of clean.matchAll(MERMAID_FENCE_RE)) {
+  for (const match of prepared.matchAll(SVG_FENCE_RE)) {
     const code = (match[1] || '').trim();
-    if (!code) continue;
-    fenced.push({ block: match[0], code });
+    if (code) diagramBlocks.push({ index: match.index!, length: match[0].length, code, kind: 'svg' });
   }
-  for (const { block, code } of fenced) {
-    const image = await renderMermaidToPng(code, deps);
-    if (!image) continue;
-    const dataUrl = `data:image/png;base64,${base64FromBytes(image.data)}`;
-    // Key must match the rewritten markdown src — DOCX/PPTX exporters look images up by src.
-    if (!addImage(dataUrl, image)) continue;
-    prepared = prepared.replace(block, `![Sơ đồ](${dataUrl})`);
+  // Bare Mermaid (untagged text such as `sequenceDiagram ...`) — same fallback contract
+  // as diagramSaveBridge.extractMermaidBlocks, but only outside fences.
+  const bareMermaidRe = /^(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|gitGraph|mindmap|timeline)\b[^\n]*(?:\n(?!\s*$|#{1,6}\s|```)[^\n]*)*/gim;
+  for (const match of prepared.matchAll(bareMermaidRe)) {
+    const insideFence = diagramBlocks.some(({ index, length }) => match.index! >= index && match.index! < index + length);
+    if (insideFence) continue;
+    diagramBlocks.push({ index: match.index!, length: match[0].length, code: match[0].trim(), kind: 'mermaid' });
   }
-
-  const svgFences: { block: string; code: string }[] = [];
-  for (const match of stripAnsiSequences(prepared).matchAll(SVG_FENCE_RE)) {
-    const code = (match[1] || '').trim();
-    if (code) svgFences.push({ block: match[0], code });
-  }
-  for (const { block, code } of svgFences) {
-    const image = await renderSvgToPng(code, deps);
-    if (!image) continue;
-    const dataUrl = `data:image/png;base64,${base64FromBytes(image.data)}`;
-    if (!addImage(dataUrl, image)) continue;
-    prepared = prepared.replace(block, `![SVG](${dataUrl})`);
-  }
-
-  // Models often emit bare <svg>...</svg> instead of a ```svg fence. Rasterize those too,
-  // otherwise the DOCX parser writes the markup as plain text (the original bug).
-  const bareBlocks: string[] = [];
-  const preparedClean = stripAnsiSequences(prepared);
-  for (const match of preparedClean.matchAll(BARE_SVG_RE)) {
-    // Include any DOCTYPE/ENTITY immediately before the root so the sanitizer rejects it.
-    const prefix = preparedClean.slice(Math.max(0, match.index! - 200), match.index!);
+  const fencedRanges = diagramBlocks.map(({ index, length }) => [index, index + length] as const);
+  for (const match of prepared.matchAll(BARE_SVG_RE)) {
+    if (fencedRanges.some(([a, b]) => match.index! >= a && match.index! < b)) continue;
+    const prefix = prepared.slice(Math.max(0, match.index! - 200), match.index!);
     const doctypeAt = prefix.toLowerCase().lastIndexOf('<!doctype');
     const block = doctypeAt >= 0 ? prefix.slice(doctypeAt) + match[0] : match[0];
-    if (!bareBlocks.includes(block)) bareBlocks.push(block);
+    diagramBlocks.push({
+      index: match.index! - (block.length - match[0].length),
+      length: block.length,
+      code: block,
+      kind: 'svg',
+    });
   }
-  for (const block of bareBlocks) {
-    const image = await renderSvgToPng(block, deps);
-    if (!image) continue;
+  // Replace from the end so earlier offsets stay valid; equal fences at different
+  // offsets are handled independently.
+  diagramBlocks.sort((a, b) => b.index - a.index);
+  let lastStart = prepared.length + 1;
+  for (const block of diagramBlocks) {
+    const start = block.index;
+    if (start + block.length > lastStart) continue; // overlapping match (e.g. doctype prefix)
+    lastStart = start;
+    const image = block.kind === 'mermaid'
+        ? await renderMermaidToPng(block.code, deps)
+        : await renderSvgToPng(block.code, deps);
+    blocks.push({ kind: block.kind, resolved: !!image });
+    if (!image) {
+      const label = block.kind === 'mermaid' ? 'Sơ đồ Mermaid' : 'Sơ đồ SVG';
+      prepared = prepared.slice(0, start) + `[${label}: không thể hiển thị]` + prepared.slice(start + block.length);
+      continue;
+    }
     const dataUrl = `data:image/png;base64,${base64FromBytes(image.data)}`;
-    if (!addImage(dataUrl, image)) continue;
-    prepared = prepared.replace(block, `![SVG](${dataUrl})`);
+    if (!addImage(dataUrl, image)) {
+      blocks[blocks.length - 1]!.resolved = false;
+      prepared = prepared.slice(0, start) + `[Sơ đồ: không thể hiển thị]` + prepared.slice(start + block.length);
+      continue;
+    }
+    prepared = prepared.slice(0, start) + `![${block.kind === 'mermaid' ? 'Sơ đồ' : 'SVG'}](${dataUrl})` + prepared.slice(start + block.length);
+  }
+  // Report statuses in source order.
+  blocks.reverse();
+
+  for (const { src, alt } of extractImageSources(prepared)) {
+    if (images.has(src)) continue;
+    addImage(src, await resolveDocumentImage(src, alt, db));
   }
 
-  return { markdown: prepared, images };
+  return { markdown: prepared, images, blocks };
+}
+
+/**
+ * Export choke points must never embed raw diagram source. Replaces every remaining
+ * recognized diagram block (including sanitizer-rejected SVG) with a clear caption.
+ */
+export function captionUnresolvedDiagramBlocks(markdown: string): string {
+  const clean = stripAnsiSequences(markdown);
+  let safe = clean;
+  const replaceAll = (pattern: RegExp, label: string) => {
+    safe = safe.replace(pattern, () => `[${label}: không thể hiển thị]`);
+  };
+  replaceAll(/```mermaid[ \t]*\r?\n[\s\S]*?```/gi, 'Sơ đồ Mermaid');
+  replaceAll(/```svg\s*\r?\n[\s\S]*?```/gi, 'Sơ đồ SVG');
+  replaceAll(BARE_SVG_RE, 'Sơ đồ SVG');
+  replaceAll(/^(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|gitGraph|mindmap|timeline)\b[^\n]*(?:\n(?!\s*$|#{1,6}\s|```)[^\n]*)*/gim, 'Sơ đồ Mermaid');
+  return safe;
 }

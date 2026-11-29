@@ -5064,10 +5064,10 @@ export async function executeAiTool(
           const prepared = await prepareDocumentImages(sources.join('\n'), db);
           resolvedImages = prepared.images;
           if (resolvedImages.size === 0) resolvedImages = undefined;
-          // Mermaid rewriting changes content; keep original when no image was resolved.
-          resolvedContent = resolvedImages ? prepared.markdown : undefined;
+          // Never ship raw diagram code: failed blocks already carry a clear caption.
+          resolvedContent = prepared.markdown;
         }
-        const contentForExport = resolvedContent ?? String(args.content ?? '');
+        const contentForExport = resolvedContent ?? '';
         const imageEntries = serializeDocumentImages(resolvedImages);
 
         if (args.script) {
@@ -5119,7 +5119,8 @@ export async function executeAiTool(
           String(args.filename),
           format,
           false, // Do not auto-download silently in background
-          resolvedImages
+          resolvedImages,
+          db
         );
 
         return JSON.stringify({
@@ -5155,6 +5156,7 @@ export async function executeAiTool(
           contentOrSlides = prepared.markdown;
           if (prepared.images.size > 0) pptxImages = prepared.images;
         }
+        // Export choke points also prepare; this pre-pass only supplies images/serialized content.
         serializedPptxImages = serializeDocumentImages(pptxImages);
 
         const exportResult = await exportPresentationAsFile(
@@ -5162,7 +5164,8 @@ export async function executeAiTool(
           filename,
           presentationTitle ? { presentationTitle } : undefined,
           false, // Do not auto-download silently in background
-          pptxImages
+          pptxImages,
+          db
         );
 
         let serializedPptxContent = '';

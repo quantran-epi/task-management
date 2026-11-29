@@ -239,7 +239,9 @@ describe('documentImageResolver', () => {
       const markdown = '# T\n```svg\n' + bad + '\n```';
       const prepared = await prepareDocumentImages(markdown, undefined, { rasterize });
       expect(prepared.images.size, bad.slice(0, 80)).toBe(0);
-      expect(prepared.markdown, bad.slice(0, 80)).toBe(markdown);
+      // Failed blocks must be captioned, never shipped as raw code/doc markup.
+      expect(prepared.markdown, bad.slice(0, 80)).not.toContain('<svg');
+      expect(prepared.markdown, bad.slice(0, 80)).toContain('không thể hiển thị');
     }
     expect(rasterize).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -250,7 +252,8 @@ describe('documentImageResolver', () => {
     expect(prepared.images.size).toBe(1);
     expect(rasterize).toHaveBeenCalledTimes(1);
     expect(prepared.markdown).toContain('![SVG](data:image/png;base64,');
-    expect(prepared.markdown).toContain('<svg><script>alert(1)</script></svg>');
+    expect(prepared.markdown).toContain('[Sơ đồ SVG: không thể hiển thị]');
+    expect(prepared.markdown).not.toContain('<svg');
     fetchSpy.mockRestore();
   });
 
@@ -288,5 +291,30 @@ describe('documentImageResolver', () => {
     expect(prepared.images.size).toBe(1);
     expect(rasterize).toHaveBeenCalledWith(styled, 800, 600);
     expect(prepared.markdown).toContain('![Sơ đồ](data:image/png;base64,');
+  });
+
+  it('rewrites ANSI-prefixed fences and identical repeated fences independently', async () => {
+    const deps = {
+      render: vi.fn().mockResolvedValue({ svg: '<svg viewBox="0 0 800 600"><rect width="800" height="600"/></svg>' }),
+      rasterize: vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3])),
+    };
+    const fenced = '```mermaid\nflowchart TD\n  A-->B\n```';
+    const markdown = `\x1B[31m${fenced}\x1B[0m\n\n${fenced}`;
+    const prepared = await prepareDocumentImages(markdown, undefined, deps);
+    expect(prepared.images.size).toBe(1);
+    expect(prepared.markdown).not.toContain('```');
+    expect(prepared.markdown.match(/!\[Sơ đồ\]\(data:image\/png;base64,/g)?.length).toBe(2);
+    expect(deps.rasterize).toHaveBeenCalledTimes(2);
+  });
+
+  it('accepts safe presentation markers/dashes and strips comments, but still rejects style/CSS', () => {
+    const safe =
+      '<svg viewBox="0 0 10 10"><defs><marker id="arrow" markerWidth="4" markerHeight="4" refX="2" refY="2"><path d="M0,0 L4,2"/></marker></defs>' +
+      '<line x1="0" y1="0" x2="10" y2="10" stroke-dasharray="2,1" marker-end="url(#arrow)"/></svg>';
+    expect(sanitizeSvgForRaster(safe)).toContain('<svg');
+    expect(sanitizeSvgForRaster(safe)).not.toContain('<!--');
+    expect(sanitizeSvgForRaster('<svg><style>.x{fill:red}</style><rect/></svg>')).toBeNull();
+    expect(sanitizeSvgForRaster('<svg><rect style="fill:red"/></svg>')).toBeNull();
+    expect(sanitizeSvgForRaster('<svg><rect fill="url(#missing)"/></svg>')).toBeNull();
   });
 });

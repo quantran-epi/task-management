@@ -26,6 +26,7 @@ import {
 import { exportPresentationAsFile } from '../../utils/pptxExport';
 import { executeDynamicFileScript } from '../../utils/dynamicFileSandbox';
 import { deserializeDocumentImages } from '../../utils/documentImageResolver';
+import { db } from '../../db';
 import type { PersistedCitation } from '../../services/ai/groundedAnswerSchemas';
 import { GroundedAnswerCard } from './grounded/GroundedAnswerCard';
 import { GraphPathCard } from './grounded/GraphPathCard';
@@ -976,7 +977,9 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
           msg.content,
           `${baseName}.pptx`,
           undefined,
-          false
+          false,
+          undefined,
+          db
         );
         if (directDownload) {
           downloadBlob(result.filename, result.blob);
@@ -990,7 +993,7 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
         return;
       }
 
-      const result = await exportContentAsFile(msg.content, `${baseName}.${format}`, format, false);
+      const result = await exportContentAsFile(msg.content, `${baseName}.${format}`, format, false, undefined, db);
       if (directDownload) {
         downloadBlob(result.filename, result.blob);
         appMessage.success(`Đã tải xuống ${result.filename}`);
@@ -1047,7 +1050,8 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
           file.filename,
           undefined,
           false,
-          images
+          images,
+          db
         );
         blob = result.blob;
       } else {
@@ -1056,7 +1060,8 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
           file.filename,
           format,
           false,
-          images
+          images,
+          db
         );
         blob = result.blob;
       }

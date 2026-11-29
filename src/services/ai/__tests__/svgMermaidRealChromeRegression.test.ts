@@ -14,10 +14,11 @@ import {
 const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 const PNG_BYTES = Uint8Array.from(Buffer.from(PNG_B64, 'base64'));
 
-const FAKE_MERMAID_SVG =
-  '<svg aria-roledescription="flowchart-v2" viewBox="0 0 200 100" xmlns="http://www.w3.org/2000/svg">\n' +
-  '  <rect width="200" height="100"/>\n' +
-  '</svg>';
+let renderCount = 0;
+const FAKE_MERMAID_SVG = () =>
+  `<svg aria-roledescription="flowchart-v2" viewBox="0 0 200 100" xmlns="http://www.w3.org/2000/svg">\n` +
+  `  <rect width="200" height="100" fill="#0${++renderCount % 10}"/>\n` +
+  `</svg>`;
 
 vi.mock('../../../utils/documentImageResolver', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../utils/documentImageResolver')>();
@@ -25,8 +26,8 @@ vi.mock('../../../utils/documentImageResolver', async (importOriginal) => {
     ...actual,
     prepareDocumentImages: (markdown: string, db?: never) =>
       actual.prepareDocumentImages(markdown, db as never, {
-        render: async () => ({ svg: FAKE_MERMAID_SVG }),
-        rasterize: async () => PNG_BYTES,
+        render: async () => ({ svg: FAKE_MERMAID_SVG() }),
+        rasterize: async () => Uint8Array.from([...PNG_BYTES, renderCount % 7]),
       } as never),
   };
 });
@@ -123,5 +124,60 @@ describe('SVG/Mermaid raw-code DOCX regression (real-Chrome repro patterns)', ()
     );
     const zip = await JSZip.loadAsync(await blob.arrayBuffer());
     expect(Object.keys(zip.files).some((n) => n.startsWith('ppt/media/') && n.endsWith('.png'))).toBe(true);
+  });
+
+  it('mixed diagrams: tagged Mermaid + bare sequenceDiagram + SVG with <style> all rasterize (no raw code in DOCX)', async () => {
+    // marker/stroke presentation attrs are allowed; <style> is not (no CSS validator yet).
+    const styledSvg =
+      '<svg viewBox="0 0 200 100" xmlns="http://www.w3.org/2000/svg">\n' +
+      '  <defs><marker id="arrow" markerWidth="4" markerHeight="4" refX="2" refY="2"><path d="M0,0 L4,2"/></marker></defs>\n' +
+      '  <line x1="0" y1="0" x2="200" y2="100" stroke-dasharray="4,2" marker-end="url(#arrow)"/>\n' +
+      '</svg>';
+    const raw = [
+      '# Hỗn hợp',
+      '```mermaid',
+      'flowchart TD',
+      '  A[Start] --> B[End]',
+      '```',
+      '',
+      'sequenceDiagram',
+      '  Alice->>Bob: Hello',
+      '',
+      '```svg',
+      styledSvg,
+      '```',
+    ].join('\n');
+    const result = JSON.parse(
+      await executeAiTool(
+        'generate_file',
+        { filename: 'mixed.docx', format: 'docx', content: raw },
+        {} as never
+      )
+    );
+    expect(result.images?.length).toBeGreaterThanOrEqual(2);
+    expect(result.content).not.toContain('```mermaid');
+    expect(result.content).not.toContain('sequenceDiagram');
+    expect(result.content).not.toContain('<svg');
+    const { blob } = await exportContentAsFile(
+      result.content, 'mixed.docx', 'docx', false, deserializeDocumentImages(result.images)
+    );
+    const { names, xml } = await zipInfo(blob, 'word/media/');
+    expect(names.length).toBeGreaterThanOrEqual(2);
+    expect(xml).not.toContain('sequenceDiagram');
+    expect(xml).not.toContain('<svg');
+    expect(xml).not.toContain('```');
+  });
+
+  it('exportContentAsFile rasterizes raw fence content directly (choke point)', async () => {
+    const { blob } = await exportContentAsFile(
+      '# T\n\n```mermaid\nflowchart TD\n  A-->B\n```',
+      'raw-choke.docx',
+      'docx',
+      false
+    );
+    const { names, xml } = await zipInfo(blob, 'word/media/');
+    expect(names.length).toBeGreaterThan(0);
+    expect(xml).not.toContain('flowchart');
+    expect(xml).not.toContain('```mermaid');
   });
 });

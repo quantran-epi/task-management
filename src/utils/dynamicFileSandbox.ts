@@ -275,8 +275,10 @@ export async function generateDocxBlobWithDocx(
       continue;
     }
 
-    // Code block detection
+    // Code block detection. Diagram fences are replaced upstream with image Markdown;
+    // if any survive here, emit a clear caption instead of raw SVG/Mermaid source.
     if (line.startsWith('```')) {
+      const openTag = line.slice(3).trim().toLowerCase();
       i++;
       const codeLines: string[] = [];
       while (i < lines.length && !lines[i]!.trim().startsWith('```')) {
@@ -285,6 +287,16 @@ export async function generateDocxBlobWithDocx(
       }
       if (i < lines.length && lines[i]!.trim().startsWith('```')) {
         i++;
+      }
+      const body = codeLines.join('\n');
+      if (openTag === 'mermaid' || openTag === 'svg' || /^(?:graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|gitGraph|mindmap|timeline)\b/i.test(body)) {
+        children.push(
+          new docx.Paragraph({
+            children: [new docx.TextRun({ text: `[Sơ đồ ${openTag || 'Mermaid'}: không thể hiển thị]`, italics: true, color: '6B7280' })],
+            spacing: { after: 120 },
+          })
+        );
+        continue;
       }
       for (const cLine of codeLines) {
         children.push(
@@ -425,7 +437,7 @@ export async function generateDocxBlobWithDocx(
     }
 
     // Embedded image: ![alt](src) on its own line. ponytail: raster images only; SVG/vector not in scope.
-    const imageMatch = line.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
+    const imageMatch = line.match(/^!\[([^\]]*)\]\((\S+)\)$/);
     if (imageMatch) {
       const [, alt = '', src = ''] = imageMatch;
       const image = images?.get(src.trim());

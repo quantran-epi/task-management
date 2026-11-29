@@ -1,7 +1,7 @@
 import pptxgenjs from 'pptxgenjs';
 import { APP_NAME } from '../constants/app';
 import { sanitizeFilename, downloadBlob } from './fileExport';
-import type { ResolvedDocumentImage } from './documentImageResolver';
+import { prepareDocumentImages, captionUnresolvedDiagramBlocks, type ResolvedDocumentImage } from './documentImageResolver';
 
 export interface SlideData {
   title?: string;
@@ -176,7 +176,7 @@ export function parseMarkdownToSlides(
     }
 
     // Embedded image line: ![alt](src)
-    const imageMatch = line.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
+    const imageMatch = line.match(/^!\[([^\]]*)\]\((\S+)\)$/);
     if (imageMatch) {
       const [, alt = '', src = ''] = imageMatch;
       const image = images?.get(src.trim());
@@ -514,14 +514,18 @@ export async function exportPresentationAsFile(
   filename?: string,
   options?: PptxOptions,
   autoDownload: boolean = true,
-  images?: Map<string, ResolvedDocumentImage>
+  images?: Map<string, ResolvedDocumentImage>,
+  db?: import('../db').TaskPlannerDatabase
 ): Promise<PptxExportResult> {
   let blob: Blob;
   let slideCount = 0;
   let defaultTitle = 'presentation';
 
   if (typeof contentOrSlides === 'string') {
-    const res = await generatePptxFromMarkdown(contentOrSlides, options, images);
+    // Choke point: raw markdown in, raster PNG data URLs out; idempotent on prepared content.
+    const prepared = await prepareDocumentImages(contentOrSlides, db);
+    const merged = new Map([...(images ?? []), ...prepared.images]);
+    const res = await generatePptxFromMarkdown(captionUnresolvedDiagramBlocks(prepared.markdown), options, merged);
     blob = res.blob;
     slideCount = res.slideCount;
     defaultTitle = res.title;

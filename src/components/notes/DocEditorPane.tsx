@@ -696,7 +696,10 @@ export const DocEditorPane: React.FC<DocEditorPaneProps> = ({
                       const res = await exportPresentationAsFile(
                         body || `# ${title || 'Document'}\n\n(Không có nội dung)`,
                         `${title || 'document'}.pptx`,
-                        { presentationTitle: title || 'Tài liệu' }
+                        { presentationTitle: title || 'Tài liệu' },
+                        true,
+                        undefined,
+                        db
                       );
                       message.success(`Đã xuất ${res.filename} (${res.slideCount} slides)`);
                     } catch (err: any) {
@@ -713,7 +716,10 @@ export const DocEditorPane: React.FC<DocEditorPaneProps> = ({
                       const res = await exportContentAsFile(
                         `# ${title || 'Document'}\n\n${body}`,
                         `${title || 'document'}.docx`,
-                        'docx'
+                        'docx',
+                        true,
+                        undefined,
+                        db
                       );
                       message.success(`Đã xuất ${res.filename}`);
                     } catch (err: any) {
@@ -730,7 +736,10 @@ export const DocEditorPane: React.FC<DocEditorPaneProps> = ({
                       const res = await exportContentAsFile(
                         `# ${title || 'Document'}\n\n${body}`,
                         `${title || 'document'}.md`,
-                        'md'
+                        'md',
+                        true,
+                        undefined,
+                        db
                       );
                       message.success(`Đã xuất ${res.filename}`);
                     } catch (err: any) {

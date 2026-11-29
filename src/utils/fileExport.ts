@@ -6,6 +6,7 @@
 
 import { isTauriApp } from './timerPopout';
 import { generateDocxBlobWithDocx, generateXlsxBlobWithExcelJS } from './dynamicFileSandbox';
+import { prepareDocumentImages, captionUnresolvedDiagramBlocks } from './documentImageResolver';
 
 export type ExportFormat = 'md' | 'txt' | 'docx' | 'xlsx' | 'csv' | 'pptx';
 
@@ -762,11 +763,36 @@ export async function exportContentAsFile(
   filename: string,
   format?: ExportFormat,
   autoDownload: boolean = true,
-  images?: Map<string, import('./documentImageResolver').ResolvedDocumentImage>
+  images?: Map<string, import('./documentImageResolver').ResolvedDocumentImage>,
+  db?: import('../db').TaskPlannerDatabase
 ): Promise<FileExportResult> {
   const cleanFilename = sanitizeFilename(filename);
   const resolvedFormat = format || inferFormatFromFilename(cleanFilename);
 
+  if (resolvedFormat === 'docx') {
+    // Choke point: every caller sends raw markdown; rasterization happens here.
+    const prepared = await prepareDocumentImages(content, db);
+    const merged = new Map([...(images ?? []), ...prepared.images]);
+    return exportPreparedContentAsFile(
+      captionUnresolvedDiagramBlocks(prepared.markdown),
+      filename,
+      resolvedFormat,
+      autoDownload,
+      merged
+    );
+  }
+
+  return exportPreparedContentAsFile(content, filename, resolvedFormat, autoDownload, images);
+}
+
+async function exportPreparedContentAsFile(
+  content: string,
+  filename: string,
+  resolvedFormat: ExportFormat,
+  autoDownload: boolean,
+  images?: Map<string, import('./documentImageResolver').ResolvedDocumentImage>
+): Promise<FileExportResult> {
+  const cleanFilename = sanitizeFilename(filename);
   let blob: Blob;
 
   switch (resolvedFormat) {
