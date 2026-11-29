@@ -123,6 +123,7 @@ describe('documentImageResolver', () => {
     expect(deps.rasterize).toHaveBeenCalledWith(expect.stringContaining('<rect'), 120, 60);
     expect(prepared.markdown).toContain('![SVG](data:image/png;base64,');
     expect(prepared.markdown).not.toContain('```');
+    expect(prepared.blocks[0]).toEqual({ kind: 'svg', resolved: true });
   });
 
   it('captions untagged SVG fence as SVG, not Mermaid', () => {
@@ -131,6 +132,39 @@ describe('documentImageResolver', () => {
     expect(captioned).toContain('[Sơ đồ SVG: không thể hiển thị]');
     expect(captioned).not.toContain('flowchart');
     expect(captioned).not.toContain('<svg');
+  });
+
+  // 261129-h3z: sample code mentioning <svg> is data, not a diagram.
+  it('keeps untagged sample code with literal <svg> intact and never captions it', async () => {
+    const sampleLine = '  const icon = `<svg viewBox="0 0 10 10"></svg>`; // dùng <svg> làm ví dụ';
+    const sample = '# Doc\n```js\n' + sampleLine + '\n```';
+    const deps = {
+      render: vi.fn().mockResolvedValue({ svg: '<svg viewBox="0 0 800 600"><rect width="800" height="600"/></svg>' }),
+      rasterize: vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3])),
+    };
+    const prepared = await prepareDocumentImages(sample, undefined, deps);
+    expect(prepared.images.size).toBe(0);
+    expect(prepared.markdown).toContain(sampleLine);
+    expect(prepared.markdown).toContain('```');
+    expect(prepared.blocks).toEqual([]);
+    expect(deps.render).not.toHaveBeenCalled();
+    expect(deps.rasterize).not.toHaveBeenCalled();
+    expect(captionUnresolvedDiagramBlocks(sample)).toBe(sample);
+  });
+
+  it('renders tagged Mermaid with <svg> in a label through the Mermaid renderer', async () => {
+    const code = 'flowchart TD\n  A["dùng <svg> trong label"] --> B';
+    const fakeSvg = '<svg viewBox="0 0 800 600"><rect width="800" height="600"/></svg>';
+    const deps = {
+      render: vi.fn().mockResolvedValue({ svg: fakeSvg }),
+      rasterize: vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3])),
+    };
+    const prepared = await prepareDocumentImages('```mermaid\n' + code + '\n```', undefined, deps);
+    expect(deps.render).toHaveBeenCalledWith(expect.any(String), code);
+    expect(deps.rasterize).toHaveBeenCalledWith(fakeSvg, 800, 600);
+    expect([...prepared.images.values()][0]?.extension).toBe('png');
+    expect(prepared.markdown).toContain('![Sơ đồ](data:image/png;base64,');
+    expect(prepared.markdown).not.toContain('data:image/svg');
   });
 
   it('accepts BMP but rejects webp/SVG: webp is not rasterized because docx.ImageRun supports only jpg/png/gif/bmp', async () => {

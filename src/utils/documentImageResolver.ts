@@ -13,7 +13,6 @@ export const DOCUMENT_IMAGE_LIMITS = {
 } as const;
 
 const MAX_SVG_SOURCE_CHARS = 200_000;
-const SVG_FENCE_RE = /```svg\s*\r?\n([\s\S]*?)```/gi;
 const BARE_SVG_RE = /<svg\b[^>]*>[\s\S]*?<\/svg\s*>/gi;
 
 export type DocumentImageExtension = 'png' | 'jpeg' | 'gif' | 'bmp';
@@ -148,7 +147,25 @@ export async function renderSvgToPng(
 const SERIALIZED_EXTENSIONS = new Set(['png', 'jpeg', 'gif', 'bmp']);
 const IMAGE_MARKDOWN_RE = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
 // Same contract as diagramSaveBridge.extractMermaidBlocks — tagged and bare fences.
-const MERMAID_FENCE_RE = /```(?:mermaid)?\s*\r?\n([\s\S]*?)```/gi;
+const FENCE_RE = /^```([^\r\n]*)\r?\n([\s\S]*?)^```[ \t]*\r?$/gm;
+const SVG_TAG_START_RE = /^<svg(?=[\s>/])/i;
+const MERMAID_START_RE = /^(?:graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|gitGraph|mindmap|timeline)\b/i;
+
+/**
+ * Only a fence that actually starts with `<svg` is rasterized as SVG. Sample code
+ * mentioning `<svg` stays code; a tagged mermaid fence wins even with `<svg` in a label.
+ */
+export function classifyDiagramFence(code: string, taggedMermaid: boolean): 'mermaid' | 'svg' | 'none' {
+  if (taggedMermaid) return 'mermaid';
+  const normalized = code.replace(/\r\n/g, '\n').trim();
+  if (SVG_TAG_START_RE.test(normalized)) return 'svg';
+  const firstCodeLine = normalized
+    .split('\n')
+    .map((line) => line.trim())
+    .find((line) => line && !line.startsWith('%%'));
+  if (firstCodeLine && MERMAID_START_RE.test(firstCodeLine)) return 'mermaid';
+  return 'none';
+}
 
 function bytesFromBase64(base64: string): Uint8Array {
   const clean = base64.replace(/\s+/g, '');
@@ -410,29 +427,40 @@ export async function prepareDocumentImages(
   // stable src, so later passes (inline image sources) see the same string.
   type Block = { index: number; length: number; code: string; kind: 'mermaid' | 'svg' };
   const diagramBlocks: Block[] = [];
-  for (const match of prepared.matchAll(MERMAID_FENCE_RE)) {
-    const code = (match[1] || '').replace(/\r\n/g, '\n').trim();
-    if (!code) continue;
-    // Untagged fences can hold SVG — route them through the SVG raster path, not Mermaid.
-    const taggedMermaid = /^```mermaid\b/i.test(match[0]);
-    const kind = !taggedMermaid && /<svg\b/i.test(code) ? 'svg' : 'mermaid';
-    diagramBlocks.push({ index: match.index!, length: match[0].length, code, kind });
+  // Every fence is a protected range, even sample code classified as 'none' — otherwise
+  // BARE_SVG_RE would rasterize `<svg>...</svg>` inside a literal code sample.
+  const fenceRanges: (readonly [number, number])[] = [];
+  const mermaidMatches: { index: number; length: number; code: string; tagged: boolean }[] = [];
+  const svgMatches: { index: number; length: number; code: string }[] = [];
+  for (const match of prepared.matchAll(FENCE_RE)) {
+    const label = (match[1] || '').trim().toLowerCase();
+    const code = (match[2] || '').replace(/\r\n/g, '\n').trim();
+    fenceRanges.push([match.index!, match.index! + match[0].length]);
+    if (label === 'svg') svgMatches.push({ index: match.index!, length: match[0].length, code });
+    else mermaidMatches.push({
+      index: match.index!, length: match[0].length, code,
+      tagged: /^mermaid\b/i.test(label),
+    });
   }
-  for (const match of prepared.matchAll(SVG_FENCE_RE)) {
-    const code = (match[1] || '').trim();
-    if (code) diagramBlocks.push({ index: match.index!, length: match[0].length, code, kind: 'svg' });
+  for (const { index, length, code, tagged } of mermaidMatches) {
+    if (!code) continue;
+    const kind = classifyDiagramFence(code, tagged);
+    if (kind === 'none') continue;
+    diagramBlocks.push({ index, length, code, kind });
+  }
+  for (const { index, length, code } of svgMatches) {
+    if (code) diagramBlocks.push({ index, length, code, kind: 'svg' });
   }
   // Bare Mermaid (untagged text such as `sequenceDiagram ...`) — same fallback contract
   // as diagramSaveBridge.extractMermaidBlocks, but only outside fences.
   const bareMermaidRe = /^(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|gitGraph|mindmap|timeline)\b[^\n]*(?:\n(?!\s*$|#{1,6}\s|```)[^\n]*)*/gim;
   for (const match of prepared.matchAll(bareMermaidRe)) {
-    const insideFence = diagramBlocks.some(({ index, length }) => match.index! >= index && match.index! < index + length);
+    const insideFence = fenceRanges.some(([a, b]) => match.index! >= a && match.index! < b);
     if (insideFence) continue;
     diagramBlocks.push({ index: match.index!, length: match[0].length, code: match[0].trim(), kind: 'mermaid' });
   }
-  const fencedRanges = diagramBlocks.map(({ index, length }) => [index, index + length] as const);
   for (const match of prepared.matchAll(BARE_SVG_RE)) {
-    if (fencedRanges.some(([a, b]) => match.index! >= a && match.index! < b)) continue;
+    if (fenceRanges.some(([a, b]) => match.index! >= a && match.index! < b)) continue;
     const prefix = prepared.slice(Math.max(0, match.index! - 200), match.index!);
     const doctypeAt = prefix.toLowerCase().lastIndexOf('<!doctype');
     const block = doctypeAt >= 0 ? prefix.slice(doctypeAt) + match[0] : match[0];
@@ -486,16 +514,29 @@ export async function prepareDocumentImages(
 export function captionUnresolvedDiagramBlocks(markdown: string): string {
   const clean = stripAnsiSequences(markdown);
   let safe = clean;
-  const replaceAll = (pattern: RegExp, label: string | ((match: string) => string)) => {
-    safe = safe.replace(pattern, (match) =>
-      `[${typeof label === 'function' ? label(match) : label}: không thể hiển thị]`
+  const replaceAll = (pattern: RegExp, label: string | ((match: string) => string | null)) => {
+    safe = safe.replace(pattern, (match) => {
+      const resolved = typeof label === 'function' ? label(match) : label;
+      return resolved === null ? match : `[${resolved}: không thể hiển thị]`;
+    });
+  };
+  replaceAll(FENCE_RE, (match) => {
+    const label = (match.match(/^```([^\r\n]*)/)?.[1] || '').trim().toLowerCase();
+    if (label === 'svg') return 'Sơ đồ SVG';
+    const code = match.replace(/^```[^\r\n]*\r?\n/, '').replace(/```[ \t]*\r?$/, '');
+    const kind = classifyDiagramFence(code, label === 'mermaid');
+    return kind === 'none' ? null : kind === 'svg' ? 'Sơ đồ SVG' : 'Sơ đồ Mermaid';
+  });
+  // Bare patterns are "bare" only outside fences: 'none' fences are kept above, and
+  // their literal `<svg>` samples must not be caption-rewritten at the export choke.
+  const replaceBare = (pattern: RegExp, label: string) => {
+    const ranges = [...safe.matchAll(FENCE_RE)]
+      .map((match) => [match.index!, match.index! + match[0].length] as const);
+    safe = safe.replace(pattern, (match, offset: number) =>
+      ranges.some(([a, b]) => offset >= a && offset < b) ? match : `[${label}: không thể hiển thị]`
     );
   };
-  replaceAll(/```(?:mermaid)?\s*\r?\n[\s\S]*?```/gi, (match) =>
-    /^```mermaid\b/i.test(match) || !/<svg\b/i.test(match) ? 'Sơ đồ Mermaid' : 'Sơ đồ SVG'
-  );
-  replaceAll(/```svg\s*\r?\n[\s\S]*?```/gi, 'Sơ đồ SVG');
-  replaceAll(BARE_SVG_RE, 'Sơ đồ SVG');
-  replaceAll(/^(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|gitGraph|mindmap|timeline)\b[^\n]*(?:\n(?!\s*$|#{1,6}\s|```)[^\n]*)*/gim, 'Sơ đồ Mermaid');
+  replaceBare(BARE_SVG_RE, 'Sơ đồ SVG');
+  replaceBare(/^(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|gitGraph|mindmap|timeline)\b[^\n]*(?:\n(?!\s*$|#{1,6}\s|```)[^\n]*)*/gim, 'Sơ đồ Mermaid');
   return safe;
 }

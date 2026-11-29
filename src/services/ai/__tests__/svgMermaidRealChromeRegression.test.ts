@@ -168,6 +168,37 @@ describe('SVG/Mermaid raw-code DOCX regression (real-Chrome repro patterns)', ()
     expect(xml).not.toContain('```');
   });
 
+  it('261129-h3z: sample code mentioning <svg> survives DOCX export beside a real SVG fence', async () => {
+    const svg =
+      '<svg viewBox="0 0 200 100" xmlns="http://www.w3.org/2000/svg">\n' +
+      '  <rect width="200" height="100" fill="#4F46E5"/>\n' +
+      '</svg>';
+    const sampleLine = 'const icon = `<svg viewBox="0 0 10 10"></svg>`; // ví dụ';
+    const content = [
+      '# Hỗn hợp',
+      '```js',
+      sampleLine,
+      '```',
+      '',
+      '```',
+      svg,
+      '```',
+    ].join('\n');
+    const result = JSON.parse(
+      await executeAiTool('generate_file', { filename: 'sample-plus-svg.docx', format: 'docx', content }, {} as never)
+    );
+    expect(result.content).toContain(sampleLine);
+    expect(result.content).toContain('```js');
+    expect(result.images?.length).toBe(1);
+    const { blob } = await exportContentAsFile(
+      result.content, 'sample-plus-svg.docx', 'docx', false, deserializeDocumentImages(result.images)
+    );
+    const { names, xml } = await zipInfo(blob, 'word/media/');
+    expect(names.length).toBeGreaterThan(0);
+    expect(xml).toContain('const icon = ');
+    expect(xml).not.toContain('<svg');
+  });
+
   it('exportContentAsFile rasterizes raw fence content directly (choke point)', async () => {
     const { blob } = await exportContentAsFile(
       '# T\n\n```mermaid\nflowchart TD\n  A-->B\n```',

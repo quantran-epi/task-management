@@ -155,6 +155,20 @@ describe('aiTools generate_file', () => {
     expect(result.sizeBytes).toBeGreaterThan(100);
   });
 
+  it('261129-h3z: xlsx keeps literal <svg> sample content untouched (no prepareDocumentImages)', async () => {
+    const fakeDb = {} as any;
+    const exportSpy = vi.spyOn(fileExportModule, 'exportContentAsFile');
+    const content = '| Mẫu |\n| `<svg viewBox="0 0 10 10">` |';
+
+    const result = JSON.parse(
+      await executeAiTool('generate_file', { filename: 'samples.xlsx', format: 'xlsx', content }, fakeDb)
+    );
+
+    expect(exportSpy).toHaveBeenCalledWith(content, 'samples.xlsx', 'xlsx', false, undefined, fakeDb);
+    expect(result.content).toBe(content);
+    expect(result.sizeBytes).toBeGreaterThan(100);
+  });
+
   it('serializes resolved images in generate_file and generate_pptx results', async () => {
     const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
     const docResult = JSON.parse(
