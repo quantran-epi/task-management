@@ -438,11 +438,18 @@ Ranh giới V6 ưu tiên cao: GAME và AI CHAT TEAM là 2 tính năng tách bi�
 - Test: full payload >30 tool + `query_tasks/get_item_details/query_notes`, gate chặn `create_task`, `onMutationCheck` được truyền vào loop. Scoped `aiOfficeGameChat.test.ts` 7/7 pass; tsc sạch. Không đụng file DOCX/worker khác.
 - **Commit:** `1806e997`.
 
+### Reviewer findings chốt (`261c1d85`)
+
+- `gameMutationCheck` truyền `args` vào `isMutationTool(name, args)` — `manage_reminders`/`manage_note_attachments` với `action:'list'` là read-only, không bị chặn nhầm.
+- Thêm game-owned deny-list chặn `generate_pptx`/`generate_image` (side effect export/write attachment) nằm ngoài `MUTATION_TOOLS` chung; KHÔNG sửa `isMutationTool` dùng chung.
+- Scoped `aiOfficeGameChat.test.ts` 9/9 pass (2 case list allowed + 2 artifact denied), tsc sạch; không mở process/UAT mới.
+- **Commit:** `261c1d85`.
+
 Pre-existing ngoài scope: `tests/utils/desktopNotification.test.ts` và `tests/components/settings/NotificationSettingsCard.test.tsx` có 1 case mỗi kỳ vọng plugin `sendNotification` nhưng util hiện dùng custom `send_clickable_notification` (invoke) — không đụng trong tác vụ này.
 
 ## Self-Check: PASSED
 
 - 11 file created/updated tồn tại trên disk.
-- 16 commit hash tồn tại trong git history (thêm `29394738`, `70b13df1`, `abc599ac`, `afa1eeb2`, `d2d1342c`, `766e2e0d`, `1806e997`).
+- 17 commit hash tồn tại trong git history (thêm `29394738`, `70b13df1`, `abc599ac`, `afa1eeb2`, `d2d1342c`, `766e2e0d`, `1806e997`, `261c1d85`).
 - Scoped test 83/83 sau fix warning reviewer, tsc sạch, build exit 0, isolation diff chỉ game + settings + SUMMARY.
 - Chrome thật FPS 60, pageerror rỗng; console error duy nhất là LLM provider local `localhost:20128` ngoài scope.
