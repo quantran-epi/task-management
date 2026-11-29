@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v1.5
 milestone_name: Design System & UI Consistency
 status: verifying
-stopped_at: context exhaustion at 81% (2026-11-28)
-last_updated: "2026-11-28T12:50:28.592Z"
-last_activity: "2026-11-29 -- Quick task 261129-bva UI V4 chốt: listener cleanup, ghế khách, obstacle bể cá; tsc sạch, 64/64 test, Chrome FPS 60"
+stopped_at: context exhaustion at 96% (2026-11-29)
+last_updated: "2026-11-29T06:47:56.433Z"
+last_activity: "2026-11-29 -- Quick task 261129-bva UI V5: time-of-day, ambience, object mới và KPI cam; tsc sạch, 71/71 test, Chrome FPS 60"
 progress:
   total_phases: 2
   completed_phases: 2
@@ -98,8 +98,8 @@ Verification: 392 focused tests pass (9 files), `tsc --noEmit` clean. Full suite
 
 ## Session Continuity
 
-Last session: 2026-11-28T12:50:28.583Z
-Stopped at: context exhaustion at 81% (2026-11-28)
+Last session: 2026-11-29T06:47:56.359Z
+Stopped at: context exhaustion at 96% (2026-11-29)
 Resume file: .planning/phases/52-cr-milestones-t-ng-m-c-tri-n-khai-gi-a-cr-v-task-milestoneid/52-VERIFICATION.md
 
 Progress: [██████████] 100%
@@ -244,7 +244,7 @@ Progress: [██████████] 100%
 | 261129-1fd | Sửa copy landing: xưng "bạn", zero "sếp", product copy tiếng Anh tự nhiên | 2026-11-29 | 1528821c | Chrome 375/1280 light/dark, DOM sepInDom=false, overflow 0, JS errors 0 | [261129-1fd-s-a-copy-landing-d-ng-b-n-b-s-p-copy-ti-ng-anh-chuy-n-nghi-p](./quick/261129-1fd-s-a-copy-landing-d-ng-b-n-b-s-p-copy-ti-ng-anh-chuy-n-nghi-p/) |
 | 261129-21a | Thêm AI staff/office vào AI chat standalone qua công tắc Văn phòng AI, dùng chatWindowDb thật, không gate | 2026-11-29 | bb5f88e9 | 7/7 scoped tests, tsc sạch, Chrome 1280/768/375 light/dark | [261129-21a-th-m-ai-staff-v-ai-office-v-o-ai-chat-st](./quick/261129-21a-th-m-ai-staff-v-ai-office-v-o-ai-chat-st/) |
 | 261129-bi4 | Review + fix 6 finding standalone chat: chrome bar 34px đồng nhất, theme/settings trong Văn phòng AI, radio accessible, no-gate | 2026-11-29 | 83159035, cbc3c6b6 | 10/10 scoped tests, Chrome 6/6 tổ hợp 1280/768/375 light/dark, tsc lỗi pre-existing ngoài scope (261129-bva) | [261129-bi4-review-v-fix-to-n-b-finding-ai-chat-v-n-](./quick/261129-bi4-review-v-fix-to-n-b-finding-ai-chat-v-n-/) |
-| 261129-bva | Game office 3D AI staff: UI V4 chốt (objects/ghế/pan/listener/bể cá), desk riêng agentId, sitting + queue, chat modal auto compact, session bền, collision path tối ưu | 2026-11-29 | 8258c34d, 11e07937, 611099ef, 2fc10bb7, 6edc65f2, 973f3ece, 7df2fd73, 6076127c, 02ecc5ea, 24ff1264, 78de11c5, d77ba214, 57011da1, ebef42e3, ed6bc7e3, 23b09b23, bd820a47, 82174349, 4c0d6d01, a3a45735, 4fab32d3, cd297dc5, 178b62af, 21c50dc6, d57caa2e, 881917ca, fcce3ff0, 4636d397 | 64/64 scoped tests, tsc sạch, Chrome desktop FPS 60, errors [], lint 1 lỗi pre-existing ngoài scope | [261129-bva-implementasi-game-office-3d-ai-staff-dar](./quick/261129-bva-implementasi-game-office-3d-ai-staff-dar/) |
+| Game office 3D AI staff: UI V5 time-of-day/ambience/object mới/KPI cam, UI V4 chốt, chat modal auto compact, session bền, collision path tối ưu | Game office 3D AI staff: UI V4 chốt (objects/ghế/pan/listener/bể cá), desk riêng agentId, sitting + queue, chat modal auto compact, session bền, collision path tối ưu | 2026-11-29 | 2026-11-29 | 8258c34d, 11e07937, 611099ef, 2fc10bb7, 6edc65f2, 973f3ece, 7df2fd73, 6076127c, 02ecc5ea, 24ff1264, 78de11c5, d77ba214, 57011da1, ebef42e3, ed6bc7e3, 23b09b23, bd820a47, 82174349, 4c0d6d01, a3a45735, 4fab32d3, cd297dc5, 178b62af, 21c50dc6, d57caa2e, 881917ca, fcce3ff0, 4636d397, 29394738, 23423d08 | 71/71 scoped tests, tsc sạch, Chrome desktop FPS 60, errors [], lint 1 lỗi pre-existing ngoài scope |
 | 261129-by8 | Audit performance toàn app bằng Chrome thật: fix AIChatContext value re-render + publish status bulkGet | 2026-11-29 | e7abb935, bdc928e7 | 2 RED tests → GREEN, scoped documentSet 18/18, Chrome before/after, tsc lỗi pre-existing từ AIOfficeGame.tsx của worker khác | [261129-by8-audit-performance-to-n-app-o-chrome-th-t](./quick/261129-by8-audit-performance-to-n-app-o-chrome-th-t/) |
 | 261129-fxz | Fix root cause raw SVG/Mermaid code surviving DOCX/PPTX export | 2026-11-29 | 7ebc0e31 |  | [261129-fxz-fix-root-cause-raw-svg-mermaid-export](./quick/261129-fxz-fix-root-cause-raw-svg-mermaid-export/) |
 | 261129-grd | Telegram bridge outbox hỗ trợ gửi ảnh thật qua sendPhoto multipart, allowlist path + MIME/size, fallback caption | 2026-11-29 | 55f72b1b | 29/29 scoped tests pass (node --test scripts/telegram-bridge.test.mjs); text-only không đổi | [261129-grd-telegram-bridge-h-tr-g-i-nh-qua-outbox](./quick/261129-grd-telegram-bridge-h-tr-g-i-nh-qua-outbox/) |
