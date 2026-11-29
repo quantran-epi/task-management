@@ -7,14 +7,14 @@
     {
       "n": 0,
       "isLead": true,
-      "lastUser": "Ủy quyền cho Leader: hãy xét Tạo assignment fe1c2a27-3c05-42d8-8e52-395b40e74167 · nguồn cr cr-1 · UAT assignment. Rationale: Cần review. Nêu rationale và chờ duyệt trước khi delegate_batch.",
+      "lastUser": "Ủy quyền cho Leader: hãy xét Tạo assignment bc78de7c-76c0-40c8-8ffa-3b5572520084 · nguồn cr cr-1 · UAT assignment. Rationale: Cần review. Nêu rationale và chờ duyệt trước khi delegate_batch.",
       "auth": "Bearer local-uat-fake-key",
       "toolName": "delegate_batch"
     },
     {
       "n": 1,
       "isLead": true,
-      "lastUser": "Ủy quyền cho Leader: hãy xét Tạo assignment fe1c2a27-3c05-42d8-8e52-395b40e74167 · nguồn cr cr-1 · UAT assignment. Rationale: Cần review. Nêu rationale và chờ duyệt trước khi delegate_batch.",
+      "lastUser": "Ủy quyền cho Leader: hãy xét Tạo assignment bc78de7c-76c0-40c8-8ffa-3b5572520084 · nguồn cr cr-1 · UAT assignment. Rationale: Cần review. Nêu rationale và chờ duyệt trước khi delegate_batch.",
       "auth": "Bearer local-uat-fake-key",
       "toolName": ""
     },
