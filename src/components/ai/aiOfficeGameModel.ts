@@ -491,6 +491,85 @@ export function decodeGameSession(raw: string | null | undefined): GameSessionSt
   } catch { return null; }
 }
 
+/** Sketch 024 A — assignment draft UI state. Never written as domain data. */
+export const ASSIGNMENT_DRAFTS_KEY = 'ai-office-game-assignment-drafts-v1';
+export const ASSIGNMENT_SOURCE_TYPES = ['cr', 'task', 'system', 'note', 'document', 'free'] as const;
+export type AssignmentSourceType = (typeof ASSIGNMENT_SOURCE_TYPES)[number];
+
+export interface AssignmentDraft {
+  draftId: string;
+  sourceType: AssignmentSourceType;
+  sourceId?: string | undefined;
+  title: string;
+  body?: string | undefined;
+}
+
+export function decodeAssignmentDrafts(raw: string | null | undefined): AssignmentDraft[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((row): row is AssignmentDraft => {
+      if (!row || typeof row !== 'object') return false;
+      const draft = row as Partial<AssignmentDraft>;
+      return typeof draft.draftId === 'string' && draft.draftId.length > 0
+        && typeof draft.title === 'string' && draft.title.trim().length > 0
+        && ASSIGNMENT_SOURCE_TYPES.includes(draft.sourceType as AssignmentSourceType)
+        && (draft.sourceId === undefined || typeof draft.sourceId === 'string')
+        && (draft.body === undefined || typeof draft.body === 'string');
+    }).slice(0, 50).map((draft) => ({
+      draftId: draft.draftId!,
+      sourceType: draft.sourceType!,
+      title: draft.title!.trim(),
+      ...(draft.sourceId ? { sourceId: draft.sourceId.trim() } : {}),
+      ...(draft.body ? { body: draft.body.trim() } : {}),
+    }));
+  } catch { return []; }
+}
+
+export function encodeAssignmentDrafts(drafts: readonly AssignmentDraft[]): string {
+  return JSON.stringify(drafts.slice(0, 50));
+}
+
+/**
+ * Source busy = an active ledger row anywhere in the team; stale = a non-free
+ * sourceId with no live row. Both are checked BEFORE the target's busy badge.
+ */
+export function assignmentSourceState(
+  draft: AssignmentDraft,
+  active: ReadonlySet<string>,
+  known: ReadonlySet<string>
+): 'idle' | 'busy' | 'stale' {
+  if (draft.sourceId && active.has(draft.sourceId)) return 'busy';
+  if (draft.sourceType !== 'free' && draft.sourceId && !known.has(draft.sourceId)) return 'stale';
+  return 'idle';
+}
+
+/** CEO/Leader may dispatch; an agent target only sends a mention back. */
+export function assignmentTargetKind(
+  targetId: string,
+  leaderId: string | undefined
+): 'leader' | 'agent' | 'external' {
+  if (leaderId && targetId === leaderId) return 'leader';
+  return 'agent';
+}
+
+export function assignmentCommand(
+  draft: AssignmentDraft,
+  target: { id: string; name: string; kind: 'leader' | 'agent' },
+  rationale: string
+): string {
+  const source = `${draft.sourceType}${draft.sourceId ? ` ${draft.sourceId}` : ''}`;
+  const body = draft.body ? ` Mô tả: ${draft.body}` : '';
+  const task = `Tạo assignment ${draft.draftId} · nguồn ${source} · ${draft.title}.${body}`;
+  const reason = `Rationale: ${rationale.trim()}`;
+  if (target.kind === 'leader') {
+    return `Ủy quyền cho Leader: hãy xét ${task} ${reason} Nêu rationale và chờ duyệt trước khi delegate_batch.`;
+  }
+  const mention = `@[${target.name}](agent:${target.id})`;
+  return `${mention} ${task} ${reason} Chỉ gửi trao đổi; không tự dispatch thay Leader.`;
+}
+
 /** UX vòng 2 — small pure helpers, event-driven (never called from rAF). */
 export const ONBOARD_KEY = 'taskmate-ai-office-onboard-v1';
 export type TimelineKind = 'assign' | 'done' | 'queue';

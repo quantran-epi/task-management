@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import {
+  ASSIGNMENT_DRAFTS_KEY,
+  ASSIGNMENT_SOURCE_TYPES,
+  assignmentCommand,
+  assignmentSourceState,
+  decodeAssignmentDrafts,
+  encodeAssignmentDrafts,
+} from '../aiOfficeGameModel';
+
+const draft = {
+  draftId: 'draft-1',
+  sourceType: 'cr' as const,
+  sourceId: 'cr-1',
+  title: 'Sửa auth redirect',
+  body: 'Review redirect',
+};
+
+describe('sketch 024 A — assignment board', () => {
+  it('draft key riêng, không dùng session/seat key', () => {
+    expect(ASSIGNMENT_DRAFTS_KEY).toBe('ai-office-game-assignment-drafts-v1');
+    expect(ASSIGNMENT_DRAFTS_KEY).not.toContain('session');
+    expect(ASSIGNMENT_DRAFTS_KEY).not.toContain('seat');
+  });
+
+  it('decode bỏ row sai shape, free không có sourceId vẫn hợp lệ', () => {
+    const encoded = encodeAssignmentDrafts([
+      draft,
+      { draftId: 'draft-2', sourceType: 'free', title: 'Rà soát' },
+      { draftId: 'bad', sourceType: 'nope' as never, title: 'Bad' },
+      { draftId: '', sourceType: 'task', title: 'Bad' },
+    ]);
+    const decoded = decodeAssignmentDrafts(encoded);
+    expect(decoded).toHaveLength(2);
+    expect(decoded[0]).toEqual(draft);
+    expect(decoded[1]).toEqual({ draftId: 'draft-2', sourceType: 'free', title: 'Rà soát' });
+    expect(decodeAssignmentDrafts('{')).toEqual([]);
+  });
+
+  it('busy source trước, stale source trước target busy', () => {
+    expect(assignmentSourceState(draft, new Set(['cr-1']), new Set(['cr-1']))).toBe('busy');
+    expect(assignmentSourceState(draft, new Set(), new Set())).toBe('stale');
+    expect(assignmentSourceState(draft, new Set(), new Set(['cr-1']))).toBe('idle');
+    expect(assignmentSourceState({ ...draft, sourceType: 'free', sourceId: undefined }, new Set(), new Set())).toBe('idle');
+    expect(ASSIGNMENT_SOURCE_TYPES).toContain('document');
+  });
+
+  it('leader command giữ delegate_batch; agent command dùng mention thật', () => {
+    const leader = assignmentCommand(draft, { id: 'lead-1', name: 'Lead One', kind: 'leader' }, 'Cần review');
+    const agent = assignmentCommand(draft, { id: 'emp-1', name: 'Emp One', kind: 'agent' }, 'Cần review');
+    expect(leader).toContain('Ủy quyền cho Leader');
+    expect(leader).toContain('delegate_batch');
+    expect(leader).toContain('Rationale: Cần review');
+    expect(agent).toContain('@[Emp One](agent:emp-1)');
+    expect(agent).not.toContain('delegate_batch');
+  });
+
+  it('write path đi qua coordinator.send, không ghi seat map/localRuns hay agentPose per row', () => {
+    const src = readFileSync('src/components/ai/AIOfficeGame.tsx', 'utf8');
+    expect(src).toContain('runtimeCoordinatorRef.current.send(command)');
+    expect(src).toContain('assignmentSending');
+    expect(src).toContain('Tạo assignment');
+    expect(src).toContain('CEO/Leader: giao · Agent: chỉ send');
+    expect(src).toContain('ngoài 10 ghế');
+    expect(src).not.toContain('stateFor(agent);');
+    expect(src).toContain('positions.find((pos) => pos.id === agent.id)?.state');
+    const model = readFileSync('src/components/ai/aiOfficeGameModel.ts', 'utf8');
+    expect(model).toContain(`export const ASSIGNMENT_DRAFTS_KEY = '${ASSIGNMENT_DRAFTS_KEY}'`);
+  });
+});
