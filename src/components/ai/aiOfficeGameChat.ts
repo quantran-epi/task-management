@@ -7,6 +7,7 @@ import { getOracleToolConfig } from '../../services/ai/oracleSqlclService';
 import { getSshFsToolConfig } from '../../services/ai/sshFsToolService';
 import { getToolsForTurnWithRemote } from '../../services/ai/chatTurnTools';
 import { runAiOrchestratorLoop } from '../../services/ai/aiOrchestratorLoop';
+import { isMutationTool } from '../../services/ai/aiTools';
 import { getNineRouterApiKey, getNineRouterConfig } from '../../services/ai/nineRouterTokenService';
 
 export interface GameCapability {
@@ -43,15 +44,30 @@ export function gameCapabilityPrompt(capability: GameCapability): string {
   ].join('\n');
 }
 
-/** Same payload gate as the drawer, without any team flag or shared chat history. */
+/** Same full tool payload as the ordinary drawer, without any team flag or shared chat history. */
 export function gameToolsForTurn(capability: GameCapability) {
   return getToolsForTurnWithRemote({
     effectiveAnalysisMode: true,
-    standaloneCapability: true,
     globalSshConfigReady: capability.sshReady,
     hasRemoteTarget: false,
     oracleConfigReady: capability.oracleReady,
   });
+}
+
+/**
+ * Game-owned mutation policy: full drawer tool payload is advertised, but game chat is
+ * a read-only planning surface. Mutations never auto-run; the model gets an explicit denial.
+ * Approval UI can be added later without changing the engine boundary.
+ */
+export async function gameMutationCheck(
+  toolName: string,
+  _args: Record<string, any>
+): Promise<{ proceed: boolean; cancellationResult: string }> {
+  if (!isMutationTool(toolName)) return { proceed: true, cancellationResult: '' };
+  return {
+    proceed: false,
+    cancellationResult: `Từ chối: công cụ thay đổi dữ liệu (${toolName}) không tự chạy trong game chat. Dùng AI Chat để thay đổi có xác nhận.`,
+  };
 }
 
 export interface GameChatTurnInput {
@@ -89,6 +105,7 @@ export async function runGameChatTurn(input: GameChatTurnInput): Promise<string>
     ],
     tools: gameToolsForTurn(capability),
     db: input.db,
+    onMutationCheck: gameMutationCheck,
     ...(input.onDelta ? { onTextChunk: input.onDelta } : {}),
   });
   return outcome.cleanResponse.trim() || 'Không có phản hồi từ engine AI.';

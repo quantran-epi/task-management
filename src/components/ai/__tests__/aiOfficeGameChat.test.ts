@@ -21,6 +21,7 @@ vi.mock('../../../services/ai/aiOrchestratorLoop', () => ({ runAiOrchestratorLoo
 import {
   gameCapabilities,
   gameCapabilityPrompt,
+  gameMutationCheck,
   gameToolsForTurn,
   runGameChatTurn,
 } from '../aiOfficeGameChat';
@@ -39,12 +40,16 @@ describe('AI Office game chat capability', () => {
     expect(none).toContain('Chưa cấu hình kết nối Oracle');
   });
 
-  it('tool payload dùng chung gate của drawer, có Oracle tools khi config sẵn', async () => {
+  it('tool payload dùng chung gate của drawer thường (full list + Oracle)', async () => {
     const capability = await gameCapabilities(db);
     const names = gameToolsForTurn(capability).map((tool) => tool.function.name);
     expect(names).toContain('oracle_query');
     expect(names).toContain('oracle_describe');
     expect(names).toContain('oracle_list_connections');
+    expect(names).toContain('query_tasks');
+    expect(names).toContain('get_item_details');
+    expect(names).toContain('query_notes');
+    expect(names.length).toBeGreaterThan(30);
   });
 
   it('turn đi qua engine loop thật với system prompt + tools, history role assistant', async () => {
@@ -61,6 +66,15 @@ describe('AI Office game chat capability', () => {
     expect(messages[0]?.content).toContain('oracle_query');
     expect(messages[1]).toEqual({ role: 'assistant', content: 'chào' });
     expect(options?.tools.some((tool: { function: { name: string } }) => tool.function.name === 'oracle_query')).toBe(true);
+    expect(typeof options?.onMutationCheck).toBe('function');
+  });
+
+  it('mutation gate chặn tool thay đổi, read-only thì cho chạy', async () => {
+    const blocked = await gameMutationCheck('create_task', { title: 'x' });
+    expect(blocked.proceed).toBe(false);
+    expect(blocked.cancellationResult).toContain('không tự chạy');
+    const allowed = await gameMutationCheck('query_tasks', {});
+    expect(allowed).toEqual({ proceed: true, cancellationResult: '' });
   });
 
   it('component render tên agent + markdown pipeline, không in id thô', () => {
