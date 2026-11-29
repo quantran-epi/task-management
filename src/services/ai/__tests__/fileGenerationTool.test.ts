@@ -76,7 +76,8 @@ describe('aiTools generate_file', () => {
       'project-report.docx',
       'docx',
       false,
-      undefined
+      undefined,
+      fakeDb
     );
 
     const result = JSON.parse(resultStr);
@@ -97,7 +98,8 @@ describe('aiTools generate_file', () => {
       'report.docx',
       'docx',
       false,
-      expect.any(Map)
+      expect.any(Map),
+      expect.anything()
     );
     const images = exportSpy.mock.calls[0]![4]!;
     expect(images.get(png)?.extension).toBe('png');
@@ -124,29 +126,32 @@ describe('aiTools generate_file', () => {
   it('executes generate_file for xlsx table and respects explicit format param', async () => {
     const fakeDb = {} as any;
     const exportSpy = vi.spyOn(fileExportModule, 'exportContentAsFile');
+    const rawContent = '| Task | Hours |\n| Task A | 10 |\n| Task B | 20 |';
 
     const resultStr = await executeAiTool(
       'generate_file',
       {
         filename: 'workload-data',
         format: 'xlsx',
-        content: '| Task | Hours |\n| Task A | 10 |\n| Task B | 20 |',
+        content: rawContent,
       },
       fakeDb
     );
 
     expect(exportSpy).toHaveBeenCalledWith(
-      '| Task | Hours |\n| Task A | 10 |\n| Task B | 20 |',
+      rawContent,
       'workload-data',
       'xlsx',
       false,
-      undefined
+      undefined,
+      fakeDb
     );
 
     const result = JSON.parse(resultStr);
     expect(result.success).toBe(true);
     expect(result.filename).toBe('workload-data.xlsx');
     expect(result.format).toBe('xlsx');
+    expect(result.content).toBe(rawContent);
     expect(result.sizeBytes).toBeGreaterThan(100);
   });
 

@@ -5067,7 +5067,8 @@ export async function executeAiTool(
           // Never ship raw diagram code: failed blocks already carry a clear caption.
           resolvedContent = prepared.markdown;
         }
-        const contentForExport = resolvedContent ?? '';
+        // Only docx/pptx have prepared content; other formats must keep the original.
+        const contentForExport = resolvedContent ?? String(args.content ?? '');
         const imageEntries = serializeDocumentImages(resolvedImages);
 
         if (args.script) {
