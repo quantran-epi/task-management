@@ -77,6 +77,21 @@ describe('AI Office game chat capability', () => {
     expect(allowed).toEqual({ proceed: true, cancellationResult: '' });
   });
 
+  it('args-sensitive: manage_* action=list là read-only, không bị chặn nhầm', async () => {
+    for (const name of ['manage_reminders', 'manage_note_attachments']) {
+      expect(await gameMutationCheck(name, { action: 'list' })).toEqual({ proceed: true, cancellationResult: '' });
+      expect((await gameMutationCheck(name, { action: 'create' })).proceed).toBe(false);
+    }
+  });
+
+  it('artifact tool có side effect bị deny-list game-owned chặn', async () => {
+    for (const name of ['generate_pptx', 'generate_image']) {
+      const blocked = await gameMutationCheck(name, {});
+      expect(blocked.proceed).toBe(false);
+      expect(blocked.cancellationResult).toContain(name);
+    }
+  });
+
   it('component render tên agent + markdown pipeline, không in id thô', () => {
     const source = readFileSync('src/components/ai/AIOfficeGame.tsx', 'utf8');
     expect(source).toContain("import { MarkdownContentRenderer } from './ChatMessageBubble'");

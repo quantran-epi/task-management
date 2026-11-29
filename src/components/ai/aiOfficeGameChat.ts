@@ -54,16 +54,21 @@ export function gameToolsForTurn(capability: GameCapability) {
   });
 }
 
+/** Side-effect tools outside the app-wide MUTATION_TOOLS set; game chat denies them too. */
+const GAME_DENIED_TOOLS: ReadonlySet<string> = new Set(['generate_pptx', 'generate_image']);
+
 /**
  * Game-owned mutation policy: full drawer tool payload is advertised, but game chat is
  * a read-only planning surface. Mutations never auto-run; the model gets an explicit denial.
- * Approval UI can be added later without changing the engine boundary.
+ * `args` matters for list-only variants of manage_* tools. Shared `isMutationTool` is untouched.
  */
 export async function gameMutationCheck(
   toolName: string,
-  _args: Record<string, any>
+  args: Record<string, any>
 ): Promise<{ proceed: boolean; cancellationResult: string }> {
-  if (!isMutationTool(toolName)) return { proceed: true, cancellationResult: '' };
+  if (!GAME_DENIED_TOOLS.has(toolName) && !isMutationTool(toolName, args)) {
+    return { proceed: true, cancellationResult: '' };
+  }
   return {
     proceed: false,
     cancellationResult: `Từ chối: công cụ thay đổi dữ liệu (${toolName}) không tự chạy trong game chat. Dùng AI Chat để thay đổi có xác nhận.`,
