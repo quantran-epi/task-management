@@ -15,7 +15,7 @@ import {
   NOTIFICATION_SETTINGS_KEY,
   type NotificationSettings,
 } from '../../types/notifications';
-import { dispatchAgentNotice, type AgentNoticeSettings } from './aiOfficeGameNotifications';
+import { dispatchAgentNotice, needsInputTransitions, type AgentNoticeSettings } from './aiOfficeGameNotifications';
 import {
   ONBOARD_KEY,
   advanceAlongPath,
@@ -89,7 +89,7 @@ const CATEGORY_ACTION = {
 const GAME_SESSION_KEY = 'ai-office-game-session-v1';
 const DEFAULT_AGENT_NOTICE_SETTINGS: AgentNoticeSettings = {
   enabled: false,
-  timerCategoryEnabled: DEFAULT_NOTIFICATION_SETTINGS.enabledCategories.timer,
+  agentEventsEnabled: DEFAULT_NOTIFICATION_SETTINGS.enabledCategories.agentEvents ?? true,
   requireInteraction: DEFAULT_NOTIFICATION_SETTINGS.requireInteractionEnabled,
 };
 const SIT_DURATION = 0.7;
@@ -398,13 +398,38 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       : undefined;
     return {
       enabled: raw?.browserNotificationsEnabled ?? legacy?.value === true,
-      timerCategoryEnabled: raw?.enabledCategories?.timer ?? DEFAULT_AGENT_NOTICE_SETTINGS.timerCategoryEnabled,
+      // Old settings records lack agentEvents — honour timer as the legacy fallback.
+      agentEventsEnabled: raw?.enabledCategories?.agentEvents ?? raw?.enabledCategories?.timer ?? DEFAULT_AGENT_NOTICE_SETTINGS.agentEventsEnabled,
       requireInteraction: raw?.requireInteractionEnabled ?? DEFAULT_AGENT_NOTICE_SETTINGS.requireInteraction,
     };
   }, [db]) ?? DEFAULT_AGENT_NOTICE_SETTINGS;
   const noticeSettingsRef = useRef(agentNoticeSettings);
   noticeSettingsRef.current = agentNoticeSettings;
   const seenNoticesRef = useRef<Set<string>>(new Set());
+  // Real `needs-input` status comes from the ledger, not from the (always-true) canAssign guard.
+  const needsInputSeenRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const current = new Set(
+      view.agents
+        .filter((agent) => agent.active?.runStatus === 'needs-input')
+        .map((agent) => `${agent.id}:${agent.active?.assignmentId ?? ''}`)
+    );
+    const previous = needsInputSeenRef.current;
+    needsInputSeenRef.current = current;
+    if (document.visibilityState === 'visible' && document.hasFocus()) return;
+    const transitions = needsInputTransitions(previous, view.agents.map((agent) => ({
+      agentId: agent.id,
+      taskId: agent.active?.assignmentId ?? '',
+      agentName: agent.name,
+      needsInput: agent.active?.runStatus === 'needs-input',
+    })));
+    for (const notice of transitions) {
+      void dispatchAgentNotice(
+        { seen: seenNoticesRef.current, settings: noticeSettingsRef.current },
+        notice
+      );
+    }
+  }, [view.agents]);
 
   const setHour = useCallback((hour: number) => {
     apiRef.current?.setHour(hour);
@@ -1860,15 +1885,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       return false;
     }
     const state = stateFor(agent);
-    if (!canAssign(agent, state)) {
-      if (document.visibilityState !== 'visible' || !document.hasFocus()) {
-        void dispatchAgentNotice(
-          { seen: seenNoticesRef.current, settings: noticeSettingsRef.current },
-          { kind: 'needs-input', taskId: task.id, agentId: agent.id, agentName: agent.name }
-        );
-      }
-      return false;
-    }
+    if (!canAssign(agent, state)) return false;
     if (isBusy(state) || effectiveActive(agent, finished)) {
       // Follow-up của cùng agent: xếp hàng vào instance hiện tại, không clone,
       // không ghi đè task active. Tự chạy ở vòng sau khi task hiện tại xong.

@@ -9,6 +9,8 @@ export interface NotificationCategoryConfig {
   stale: boolean;
   reminders: boolean;
   timer: boolean;
+  /** AI Office agent events (done/blocked/needs-input), independent of Timer alerts. */
+  agentEvents?: boolean | undefined;
 }
 
 export interface NotificationSettings {
@@ -33,6 +35,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
     stale: true,
     reminders: true,
     timer: true,
+    agentEvents: true,
   },
 };
 

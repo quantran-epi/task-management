@@ -8,7 +8,7 @@ export type AgentNoticeKind = 'done' | 'blocked' | 'needs-input';
 
 export interface AgentNoticeSettings {
   enabled: boolean;
-  timerCategoryEnabled: boolean;
+  agentEventsEnabled: boolean;
   requireInteraction: boolean;
 }
 
@@ -27,6 +27,22 @@ export interface AgentNoticeInput {
 
 export function agentNoticeKey(kind: AgentNoticeKind, taskId: string, agentId: string): string {
   return `${kind}:${taskId}:${agentId}`;
+}
+
+/** Only newly-entered `needs-input` rows notify; pre-existing ones are ignored on mount. */
+export function needsInputTransitions(
+  previous: ReadonlySet<string> | null,
+  rows: readonly { agentId: string; taskId: string; agentName: string; needsInput: boolean }[]
+): AgentNoticeInput[] {
+  if (previous === null) return [];
+  return rows
+    .filter((row) => row.needsInput && !previous.has(`${row.agentId}:${row.taskId}`))
+    .map((row) => ({
+      kind: 'needs-input' as const,
+      taskId: row.taskId,
+      agentId: row.agentId,
+      agentName: row.agentName,
+    }));
 }
 
 export function agentNoticePayload(input: AgentNoticeInput) {
@@ -51,7 +67,7 @@ export async function dispatchAgentNotice(
 ): Promise<boolean> {
   const { seen, settings } = context;
   const key = agentNoticeKey(input.kind, input.taskId, input.agentId);
-  if (seen.has(key) || !settings.enabled || !settings.timerCategoryEnabled) return false;
+  if (seen.has(key) || !settings.enabled || !settings.agentEventsEnabled) return false;
   if (!(await isNotificationPermissionGranted())) return false;
 
   seen.add(key);

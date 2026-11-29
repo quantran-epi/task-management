@@ -422,6 +422,23 @@ export const NotificationSettingsCard: React.FC<NotificationSettingsCardProps> =
               Cảnh báo đồng hồ (Timer)
             </Checkbox>
           </Col>
+
+          <Col xs={24} sm={12} md={8}>
+            <Checkbox
+              checked={settings.enabledCategories.agentEvents ?? true}
+              onChange={(e) =>
+                saveSettings({
+                  enabledCategories: {
+                    ...settings.enabledCategories,
+                    agentEvents: e.target.checked,
+                  },
+                })
+              }
+              data-testid="category-checkbox-agent-events"
+            >
+              Sự kiện agent (Agent events)
+            </Checkbox>
+          </Col>
         </Row>
       </div>
     </Card>

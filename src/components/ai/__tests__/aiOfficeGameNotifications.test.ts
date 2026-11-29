@@ -14,10 +14,11 @@ import {
   agentNoticeKey,
   agentNoticePayload,
   dispatchAgentNotice,
+  needsInputTransitions,
   type AgentNoticeContext,
 } from '../aiOfficeGameNotifications';
 
-const enabled = { enabled: true, timerCategoryEnabled: true, requireInteraction: true };
+const enabled = { enabled: true, agentEventsEnabled: true, requireInteraction: true };
 const context = (): AgentNoticeContext => ({ seen: new Set(), settings: { ...enabled } });
 const done = { kind: 'done' as const, taskId: 'T-42', agentId: 'emp-a', agentName: 'An' };
 
@@ -52,15 +53,22 @@ describe('AI Office agent OS notifications', () => {
     expect(JSON.stringify(payload)).not.toContain('-result.md');
   });
 
-  it('respect settings: tắt desktop hoặc tắt category timer thì không gửi', async () => {
+  it('respect settings: tắt desktop hoặc tắt category agentEvents thì không gửi', async () => {
     for (const settings of [
       { ...enabled, enabled: false },
-      { ...enabled, timerCategoryEnabled: false },
+      { ...enabled, agentEventsEnabled: false },
     ]) {
       const ctx: AgentNoticeContext = { seen: new Set(), settings };
       expect(await dispatchAgentNotice(ctx, done)).toBe(false);
       expect(send).not.toHaveBeenCalled();
     }
+  });
+
+  it('agentEvents độc lập với Timer: tắt Timer vẫn gửi notification agent', async () => {
+    // Timer category is a different setting; toggling it must not mute agent events.
+    const ctx: AgentNoticeContext = { seen: new Set(), settings: { ...enabled } };
+    expect(await dispatchAgentNotice(ctx, done)).toBe(true);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it('không có permission thì không gửi và không đánh dấu đã gửi', async () => {
@@ -71,6 +79,16 @@ describe('AI Office agent OS notifications', () => {
     expect(ctx.seen.size).toBe(0);
     granted.mockResolvedValueOnce(true);
     expect(await dispatchAgentNotice(ctx, done)).toBe(true);
+  });
+
+  it('needs-input bắn theo transition runStatus thật, không phải nhánh canAssign chết', () => {
+    const row = { agentId: 'emp-a', taskId: 'T-9', agentName: 'An', needsInput: true };
+    expect(needsInputTransitions(null, [row])).toEqual([]); // mount không bắn backlog
+    expect(needsInputTransitions(new Set(), [row])).toEqual([{
+      kind: 'needs-input', taskId: 'T-9', agentId: 'emp-a', agentName: 'An',
+    }]);
+    expect(needsInputTransitions(new Set(['emp-a:T-9']), [row])).toEqual([]); // không spam
+    expect(needsInputTransitions(new Set(), [{ ...row, needsInput: false }])).toEqual([]);
   });
 
   it('dispatch lỗi thì reset dedupe để có thể thử lại', async () => {
