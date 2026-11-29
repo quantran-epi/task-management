@@ -319,6 +319,23 @@ export function idleRoamTarget(
   return pointBlocked(from) ? [0, 3.1] : from;
 }
 
+/** Background auto-compact: keep a summary plus the last 3 turns when history grows. */
+export function compactChatHistory<T extends { role: 'user' | 'agent'; text: string; agentId?: string | undefined }>(
+  messages: readonly T[],
+  threshold = 12
+): readonly T[] {
+  if (messages.length <= threshold) return messages;
+  const keep = 3;
+  const older = messages.slice(0, messages.length - keep);
+  const summary = older.map((message) => `${message.role === 'user' ? 'User' : 'Agent'}: ${message.text}`).join('\n');
+  const marker = {
+    role: 'agent' as const,
+    text: `### Tóm tắt ngữ cảnh trước đó\n${summary}`,
+    agentId: undefined,
+  } as T;
+  return [marker, ...messages.slice(messages.length - keep)];
+}
+
 /** Switch chat channel without dropping the unsent draft or any history. */
 export function switchChatChannel<T>(
   state: { draft: string; history: T; channel: string },
@@ -486,13 +503,9 @@ function segmentBlockedSkippingStart(
 }
 
 /** Visibility-graph route around static furniture and occupied agents. */
-export function findRoute(
-  from: Position,
-  to: Position,
-  occupied: readonly OccupiedAgent[] = []
-): Position[] {
-  if (!segmentBlocked(from, to, occupied)) return [from, to];
-  const nodes: Position[] = [from, to];
+/** Static navigation graph is built once; only `from`/`to` and occupied agents are dynamic. */
+const STATIC_NAV_NODES: readonly Position[] = (() => {
+  const nodes: Position[] = [];
   const pushCorners = (x: number, z: number, radius = 0) => {
     const r = radius + NAV_CLEARANCE + 0.06;
     for (const dx of [-r, r]) for (const dz of [-r, r]) nodes.push([x + dx, z + dz]);
@@ -503,25 +516,65 @@ export function findRoute(
   };
   for (const obstacle of OFFICE_OBSTACLES) {
     if (obstacle.kind === 'rect') {
-      for (const x of [obstacle.minX, obstacle.maxX]) {
-        for (const z of [obstacle.minZ, obstacle.maxZ]) pushCorners(x, z);
-      }
+      for (const x of [obstacle.minX, obstacle.maxX]) for (const z of [obstacle.minZ, obstacle.maxZ]) pushCorners(x, z);
     } else pushCorners(obstacle.center[0], obstacle.center[1], obstacle.radius);
   }
-  for (const agent of occupied) pushCorners(agent.pos[0], agent.pos[1], agent.radius);
-  // Coarse free-space lattice guarantees connectivity in narrow corridors where
-  // obstacle corners alone cannot see each other.
-  for (let x = -7; x <= 7; x += 1) {
-    for (let z = -4.5; z <= 4.5; z += 1) nodes.push([x, z]);
+  // Coarse lattice (1.5 units) keeps corridors connected without 150-node cost.
+  for (let x = -7; x <= 7; x += 1.5) for (let z = -4.5; z <= 4.5; z += 1.5) nodes.push([x, z]);
+  const unique = new Map<string, Position>();
+  for (const node of nodes) unique.set(`${node[0].toFixed(3)},${node[1].toFixed(3)}`, node);
+  return [...unique.values()].filter((node) => !pointBlocked(node));
+})();
+
+/** Nearest free point on the line from `from` towards a blocked destination. */
+export function safeDestination(
+  from: Position,
+  to: Position,
+  occupied: readonly OccupiedAgent[] = []
+): Position {
+  if (!pointBlocked(to, occupied)) return to;
+  for (let step = 0; step <= 1; step += 0.02) {
+    const candidate: Position = [from[0] + (to[0] - from[0]) * step, from[1] + (to[1] - from[1]) * step];
+    if (step > 0 && !pointBlocked(candidate, occupied)) return candidate;
   }
-  // Keep from/to even when `from` sits inside a clearance zone: every transition
-  // must begin at the real current position. Only intermediate corners are filtered.
-  const usable = [nodes[0]!, ...nodes.slice(2, -1).filter((node) => !pointBlocked(node, occupied)), nodes[1]!];
-  const adj = usable.map((node, index) => usable.map((other, next) =>
-    index === next || (index === 0
-      ? segmentBlockedSkippingStart(node, other, occupied)
-      : segmentBlocked(node, other, occupied)) ? Infinity
-      : Math.hypot(other[0] - node[0], other[1] - node[1])));
+  return from;
+}
+
+function navEdge(a: Position, b: Position, occupied: readonly OccupiedAgent[]): number {
+  return segmentBlocked(a, b, occupied) ? Infinity : Math.hypot(b[0] - a[0], b[1] - a[1]);
+}
+
+/** Stats for perf guard — static graph stays small and cached. */
+export function navGraphStats(): { nodes: number; cachedEdges: number } {
+  return { nodes: STATIC_NAV_NODES.length, cachedEdges: STATIC_NAV_EDGES.length * (STATIC_NAV_EDGES[0]?.length ?? 0) };
+}
+
+/** Precomputed static-to-static costs; occupancy only invalidates edges touching an agent. */
+const STATIC_NAV_EDGES: readonly (readonly number[])[] = STATIC_NAV_NODES.map((a) =>
+  STATIC_NAV_NODES.map((b) => navEdge(a, b, [])));
+
+export function findRoute(
+  from: Position,
+  to: Position,
+  occupied: readonly OccupiedAgent[] = []
+): Position[] {
+  const goal = safeDestination(from, to, occupied);
+  if (!segmentBlocked(from, goal, occupied)) return [from, goal];
+  const intermediates = occupied.length === 0
+    ? STATIC_NAV_NODES
+    : STATIC_NAV_NODES.filter((node) => !pointBlocked(node, occupied));
+  // Keep from/to even when `from` sits inside a clearance zone.
+  const usable: Position[] = [from, ...intermediates, goal];
+  const last = usable.length - 1;
+  const adj: number[][] = usable.map((node, index) => usable.map((other, next) => {
+    if (index === next) return Infinity;
+    if (index === 0) return segmentBlockedSkippingStart(node, other, occupied)
+      ? Infinity : Math.hypot(other[0] - node[0], other[1] - node[1]);
+    if (occupied.length === 0 && index !== last && next !== last) {
+      return STATIC_NAV_EDGES[index - 1]?.[next - 1] ?? Infinity;
+    }
+    return navEdge(node, other, occupied);
+  }));
   const goalIdx = usable.length - 1;
   const dist = usable.map(() => Infinity);
   const prev = usable.map(() => -1);
@@ -543,13 +596,50 @@ export function findRoute(
       }
     }
   }
-  if (!Number.isFinite(dist[goalIdx])) return [from, to];
+  if (!Number.isFinite(dist[goalIdx])) {
+    // Last-resort corridor: hop through a free lattice node near the goal.
+    const bridge = intermediates.find((node) =>
+      !segmentBlocked(from, node, occupied) && !segmentBlocked(node, goal, occupied));
+    return bridge ? [from, bridge, goal] : [from, goal];
+  }
   const route: Position[] = [];
   for (let at = goalIdx; at >= 0; at = prev[at] ?? -1) {
     const node = usable[at];
     if (node) route.unshift(node);
   }
   return route;
+}
+
+/** Advance exactly one waypoint per tick; returns new position/index. No stalls, no teleport. */
+export function advanceAlongPath(
+  from: Position,
+  path: readonly Position[],
+  index: number
+): { pos: Position; index: number; done: boolean } {
+  if (path.length === 0 || index >= path.length) return { pos: from, index, done: true };
+  let at = index;
+  while (at < path.length && Math.hypot(path[at]![0] - from[0], path[at]![1] - from[1]) < 0.12) at += 1;
+  if (at >= path.length) return { pos: from, index: at, done: true };
+  return { pos: walkStep(from, path[at]!), index: at, done: false };
+}
+
+/** Idle roam zones with purpose (office landmarks), clamped inside the room. */
+export const IDLE_ZONES: readonly Position[] = [
+  [-3.4, 4.05], // beside round meeting table
+  [-5.3, -3.9], // bookshelf aisle
+  [5.9, -3.3], // plant corner
+  [-6.0, 2.7], // water cooler aisle
+  [5.4, 1.15], // printer aisle
+  [-4.6, 2.6], // window
+  [0.4, 3.1], // coffee corner
+];
+
+/** Time-varying purposeful zone target; never returns a blocked spot. */
+export function idleZoneTarget(phase: number, time: number): Position {
+  const index = Math.floor(time * 0.23 + phase * 2) % IDLE_ZONES.length;
+  const zone = IDLE_ZONES[index] ?? IDLE_ZONES[0]!;
+  const spot: Position = [zone[0] + Math.sin(phase + time * 0.17) * 0.6, zone[1] + Math.cos(phase + time * 0.13) * 0.5];
+  return pointBlocked(spot) ? zone : spot;
 }
 
 /** One clamped movement step; never teleports past MAXSTEP. */

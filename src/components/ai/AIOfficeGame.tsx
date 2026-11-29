@@ -12,10 +12,12 @@ import { getNineRouterApiKey, getNineRouterConfig } from '../../services/ai/nine
 import { streamChatCompletion, stripThinkingBlocks } from '../../services/ai/nineRouterClient';
 import {
   ONBOARD_KEY,
+  advanceAlongPath,
   appendTimelineEvent,
   attributeBroadcastReply,
   canAssign,
   clearChatHistoryOnly,
+  compactChatHistory,
   decodeGameSession,
   deriveGameView,
   deskForAgent,
@@ -23,7 +25,7 @@ import {
   effectiveActive,
   extractTools,
   findRoute,
-  idleRoamTarget,
+  idleZoneTarget,
   inferCategory,
   isBusy,
   isTaskTaken,
@@ -979,18 +981,12 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       } else updateCameraKeys(dt);
       for (const runtime of runtimes.values()) {
         if (!reducedMotion && runtime.state === 'walking' && runtime.act !== 'wave') {
-          const p = runtime.path?.[runtime.pathIndex] ?? runtime.target;
-          const dx = p[0] - runtime.root.position.x, dz = p[1] - runtime.root.position.z;
-          const dist = Math.hypot(dx, dz);
-          if (dist < 0.12) {
-            if (runtime.path && runtime.pathIndex < runtime.path.length - 1) {
-              runtime.pathIndex += 1;
-            } else arriveAtApproach(runtime, time);
-          } else {
-            const [nx, nz] = walkStep([runtime.root.position.x, runtime.root.position.z], p);
-            runtime.root.position.x = nx;
-            runtime.root.position.z = nz;
-          }
+          const here: Position = [runtime.root.position.x, runtime.root.position.z];
+          const advanced = advanceAlongPath(here, runtime.path ?? [runtime.target], runtime.pathIndex);
+          runtime.root.position.x = advanced.pos[0];
+          runtime.root.position.z = advanced.pos[1];
+          runtime.pathIndex = advanced.index;
+          if (advanced.done) arriveAtApproach(runtime, time);
         }
         if (!reducedMotion && runtime.state === 'sitting') {
           runtime.sitPhase = runtime.sitUntil > 0 ? Math.max(0, Math.min(1, 1 - (runtime.sitUntil - time) / SIT_DURATION)) : 1;
@@ -1034,20 +1030,17 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         if (!reducedMotion && runtime.state === 'idle' && runtime.act === 'roam') {
           const here: Position = [runtime.root.position.x, runtime.root.position.z];
           if (!runtime.roamTarget || Math.hypot(runtime.roamTarget[0] - here[0], runtime.roamTarget[1] - here[1]) < 0.25) {
-            runtime.roamTarget = idleRoamTarget(here, runtime.phase, time);
+            runtime.roamTarget = idleZoneTarget(runtime.phase, time);
             const route = findRoute(here, runtime.roamTarget);
-            runtime.roamPath = route.length > 2 ? route : undefined;
+            runtime.roamPath = route;
             runtime.roamIndex = 1;
           }
-          const p = runtime.roamPath?.[runtime.roamIndex] ?? runtime.roamTarget;
-          if (Math.hypot(p[0] - here[0], p[1] - here[1]) < 0.12) {
-            if (runtime.roamPath && runtime.roamIndex < runtime.roamPath.length - 1) runtime.roamIndex += 1;
-            else runtime.roamTarget = undefined;
-          } else {
-            const [nx, nz] = walkStep(here, p);
-            runtime.root.position.x = nx;
-            runtime.root.position.z = nz;
-          }
+          const advanced = advanceAlongPath(here, runtime.roamPath ?? [runtime.roamTarget], runtime.roamIndex);
+          runtime.root.position.x = advanced.pos[0];
+          runtime.root.position.z = advanced.pos[1];
+          runtime.pathIndex = advanced.index;
+          runtime.roamIndex = advanced.index;
+          if (advanced.done) runtime.roamTarget = undefined;
         }
         if (!reducedMotion && time >= runtime.actUntil && runtime.act !== 'stand') {
           const list = actionsFor(runtime);
@@ -1341,6 +1334,22 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     }, 3300);
     return () => window.clearTimeout(timer);
   }, [toasts]);
+  // Auto-compact old chat turns in the background; Clear stays a pure history reset.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setChatHistory((old) => {
+        let changed = false;
+        const next: typeof old = {};
+        for (const [channel, messages] of Object.entries(old)) {
+          const compacted = compactChatHistory(messages);
+          if (compacted !== messages) changed = true;
+          next[channel] = compacted as typeof messages;
+        }
+        return changed ? next : old;
+      });
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [chatHistory]);
 
   const poseFor = useCallback((agent: GameAgentView): AgentPose | null => {
     return window.__aiOfficeGame?.agentPose(agent.id) ?? null;

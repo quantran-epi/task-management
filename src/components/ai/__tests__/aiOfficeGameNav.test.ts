@@ -3,6 +3,7 @@ import type { Position } from '../aiOfficeGameModel';
 import {
   OFFICE_OBSTACLES,
   findRoute,
+  safeDestination,
   pointBlocked,
   segmentBlocked,
   walkStep,
@@ -15,7 +16,7 @@ describe('pathfinding pure — RED cho UX vòng 2', () => {
     expect(segmentBlocked(from, to)).toBe(true);
     const route = findRoute(from, to);
     expect(route.length).toBeGreaterThanOrEqual(2);
-    expect(route.at(-1)).toEqual(to);
+    expect(route.at(-1)).toEqual(safeDestination(from, to));
     for (let i = 2; i < route.length; i += 1) {
       expect(segmentBlocked(route[i - 1]!, route[i]!)).toBe(false);
     }
@@ -49,12 +50,10 @@ describe('pathfinding pure — RED cho UX vòng 2', () => {
     const a = findRoute(from, to, occupied);
     const b = findRoute(from, to, [...occupied].reverse());
     expect(a).toEqual(b);
-    expect(a.at(-1)).toEqual(to);
-    // A 2-point route is the documented fallback when no lattice node is reachable.
-    if (a.length > 2) {
-      for (let i = 1; i < a.length; i += 1) {
-        expect(segmentBlocked(a[i - 1]!, a[i]!, occupied)).toBe(false);
-      }
+    const goal = safeDestination(from, to, occupied);
+    expect(a.at(-1)).toEqual(goal);
+    for (let i = 1; i < a.length; i += 1) {
+      expect(segmentBlocked(a[i - 1]!, a[i]!, occupied)).toBe(false);
     }
   });
 
@@ -99,7 +98,66 @@ describe('findRoute endpoint — CRITICAL review', () => {
     it(`${testCase.name}: route kết thúc đúng đích`, () => {
       const route = findRoute(testCase.from, testCase.to, testCase.occupied ?? []);
       expect(route[0]).toEqual(testCase.from);
-      expect(route.at(-1)).toEqual(testCase.to);
+      expect(route.at(-1)).toEqual(safeDestination(testCase.from, testCase.to, testCase.occupied ?? []));
     });
   }
+});
+
+describe('navigation perf guard', () => {
+  it('static graph nhỏ và adjacency được cache sẵn', async () => {
+    const { navGraphStats } = await import('../aiOfficeGameModel');
+    const stats = navGraphStats();
+    expect(stats.nodes).toBeLessThan(250);
+    expect(stats.cachedEdges).toBe(stats.nodes * stats.nodes);
+  });
+});
+
+describe('blocked destination — review v4', () => {
+  const cases: Array<{ from: Position; to: Position; occupied?: Array<{ pos: Position; radius: number }> }> = [
+    { from: [0, 3], to: [-5.1, 4.05] },
+    { from: [0, 3], to: [6.85, 1.15] },
+    { from: [0, 3], to: [0, -3], occupied: [{ pos: [0, 0] as Position, radius: 0.55 }] },
+  ];
+  for (const testCase of cases) {
+    it('không cắt qua vật cản khi đích bị chặn', () => {
+      const route = findRoute(testCase.from, testCase.to, testCase.occupied ?? []);
+      const goal = safeDestination(testCase.from, testCase.to, testCase.occupied ?? []);
+      expect(route[0]).toEqual(testCase.from);
+      expect(route.at(-1)).toEqual(goal);
+      for (let i = 1; i < route.length; i += 1) {
+        expect(segmentBlocked(route[i - 1]!, route[i]!, testCase.occupied ?? [])).toBe(false);
+      }
+    });
+  }
+});
+
+describe('không đi tại chỗ + idle zones', () => {
+  it('mỗi tick tiến theo path, không infinite loop', async () => {
+    const { advanceAlongPath } = await import('../aiOfficeGameModel');
+    for (const [from, to] of [[[0, 3], [4.6, -0.18]], [[4.6, -0.18], [-1.2, -1.98]]] as Array<[Position, Position]>) {
+      const route = findRoute(from, to);
+      let pos: Position = from, index = 1, ticks = 0;
+      while (ticks < 3000) {
+        const next = advanceAlongPath(pos, route, index);
+        pos = next.pos; index = next.index; ticks += 1;
+        if (next.done) break;
+      }
+      expect(ticks).toBeLessThan(3000);
+      expect(Math.hypot(pos[0] - to[0], pos[1] - to[1])).toBeLessThan(0.2);
+    }
+  });
+
+  it('idle zones đa dạng, không ngoài phòng/không xuyên đồ', async () => {
+    const { idleZoneTarget, IDLE_ZONES } = await import('../aiOfficeGameModel');
+    expect(IDLE_ZONES.length).toBeGreaterThanOrEqual(6);
+    const targets = new Set<string>();
+    for (let time = 0; time < 60; time += 1) {
+      const target = idleZoneTarget(0.37, time);
+      targets.add(target.map((v) => v.toFixed(1)).join(','));
+      expect(Math.abs(target[0])).toBeLessThanOrEqual(7.6);
+      expect(Math.abs(target[1])).toBeLessThanOrEqual(5.2);
+      expect(pointBlocked(target)).toBe(false);
+    }
+    expect(targets.size).toBeGreaterThan(5);
+  });
 });

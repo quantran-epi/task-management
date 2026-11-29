@@ -119,3 +119,21 @@ describe('chat modal v2 — RED design mới', () => {
     expect(next.session).toEqual(state.session);
   });
 });
+
+describe('auto compact — review v4', () => {
+  it('tự gom khi vượt ngưỡng, giữ summary + vài tin gần đây', async () => {
+    const { compactChatHistory } = await import('../aiOfficeGameModel');
+    const messages = Array.from({ length: 12 }, (_, i) => ({ role: (i % 2 ? 'user' : 'agent') as 'user' | 'agent', text: `M${i}` }));
+    const result = compactChatHistory(messages, 8);
+    expect(result.length).toBeLessThan(messages.length);
+    expect(result[0]?.text).toContain('Tóm tắt');
+    expect(result[0]?.text).toContain('M0');
+    expect(result.slice(1).map((m) => m.text)).toEqual(['M9', 'M10', 'M11']);
+  });
+
+  it('dưới ngưỡng giữ nguyên, không compact', async () => {
+    const { compactChatHistory } = await import('../aiOfficeGameModel');
+    const messages = [{ role: 'user' as const, text: 'A' }];
+    expect(compactChatHistory(messages, 8)).toBe(messages);
+  });
+});
