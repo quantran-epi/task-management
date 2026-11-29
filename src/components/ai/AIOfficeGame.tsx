@@ -8,8 +8,8 @@ import { db as defaultDb, type TaskPlannerDatabase } from '../../db';
 import { listEmployees, listLeads } from '../../db/repositories/aiOfficeRepo';
 import { useThemeMode } from '../../hooks/useThemeMode';
 import type { AiTeamAssignment, AiTeamBatch, AiTeamMember } from '../../types/aiOffice';
-import { getNineRouterApiKey, getNineRouterConfig } from '../../services/ai/nineRouterTokenService';
-import { streamChatCompletion, stripThinkingBlocks } from '../../services/ai/nineRouterClient';
+import { MarkdownContentRenderer } from './ChatMessageBubble';
+import { runGameChatTurn } from './aiOfficeGameChat';
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
   NOTIFICATION_SETTINGS_KEY,
@@ -484,6 +484,8 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   }, []);
   openAgentChatRef.current = openAgentChat;
 
+  const chatHistoryRef = useRef(chatHistory);
+  chatHistoryRef.current = chatHistory;
   const sendGameChat = useCallback(async () => {
     const text = chatDraft.trim();
     if (!text || chatBusy) return;
@@ -492,28 +494,24 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     const recipients = channel === 'broadcast' ? roster : roster.filter((agent) => agent.id === channel);
     setChatBusy(true);
     setChatError('');
+    const history = compactChatHistory(chatHistoryRef.current[channel] ?? []) as Array<{
+      role: 'user' | 'agent'; text: string; agentId?: string | undefined;
+    }>;
     setChatHistory((old) => ({
       ...old,
-      [channel]: [...(old[channel] ?? []), { role: 'user', text }],
+      [channel]: [...history, { role: 'user', text }],
     }));
     setChatDraft('');
     try {
-      const [apiKey, config] = await Promise.all([getNineRouterApiKey(db), getNineRouterConfig(db)]);
-      if (!apiKey?.trim()) { setChatError('Chưa cấu hình API Key AI trong Cài đặt.'); return; }
-      const names = recipients.map((agent) => `${agent.id} (${agent.name} · ${agent.role})`).join(', ');
-      const system = channel === 'broadcast'
-        ? `Bạn là trợ lý trong Văn phòng AI. Tin này gửi tới toàn bộ roster: ${names}. Trả lời với attribution rõ tên từng agent khi có thể.`
-        : `Bạn là trợ lý của ${names}. Trả lời với tư cách agent này.`;
-      let reply = '';
-      for await (const chunk of streamChatCompletion({
-        endpoint: config.endpoint,
-        apiKey,
-        payload: { model: config.defaultModel, messages: [{ role: 'system', content: system }, { role: 'user', content: text }] },
-      })) reply += chunk;
-      const clean = stripThinkingBlocks(reply).trim() || 'Không có phản hồi từ engine AI.';
-      const replies = channel === 'broadcast'
-        ? attributeBroadcastReply(clean, recipients)
-        : [{ role: 'agent' as const, text: `${recipients[0]?.name ?? channel}: ${clean}`, agentId: channel }];
+      // Same engine/tools/capability as the drawer; game owns its transcript only.
+      const clean = await runGameChatTurn({
+        db,
+        prompt: text,
+        history,
+        recipients,
+        channel,
+      });
+      const replies = attributeBroadcastReply(clean, recipients);
       setChatHistory((old) => ({
         ...old,
         [channel]: [...(old[channel] ?? []), ...replies],
@@ -1845,6 +1843,14 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     return poseFor(agent)?.state ?? (agent.active ? 'walking' : 'idle');
   }, [poseFor]);
 
+  const chatAuthor = useCallback((agentId?: string) => {
+    if (!agentId) return { name: 'Văn phòng AI', color: '#4668d8', initials: 'AI' };
+    const agent = view.agents.find((candidate) => candidate.id === agentId);
+    return agent
+      ? { name: agent.name, color: agent.color, initials: agent.initials }
+      : { name: agentId, color: '#6b7483', initials: agentId.slice(0, 2).toUpperCase() };
+  }, [view.agents]);
+
   const queuedTasks = useMemo<TaskOption[]>(() => {
     const claimed = new Set(view.agents
       .map((agent) => effectiveActive(agent, finished)?.assignmentId)
@@ -2007,12 +2013,20 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
           <p className="ai-office-game__chat-context">Context ban đầu: global · 1 thread duy nhất</p>
           <div className="ai-office-game__chat-log" role="log" aria-live="polite">
             {(chatHistory[chatChannel] ?? []).length === 0 && <span className="ai-office-game__empty">Chưa có tin nhắn trong kênh này.</span>}
-            {(chatHistory[chatChannel] ?? []).map((message, index) => (
-              <div key={`${chatChannel}-${index}`} className={`ai-office-game__chat-msg ${message.role}`}>
-                <b>{message.role === 'user' ? 'Bạn' : (message.agentId ?? 'Văn phòng')}</b>
-                <span>{message.text}</span>
-              </div>
-            ))}
+            {(chatHistory[chatChannel] ?? []).map((message, index) => {
+              const author = chatAuthor(message.agentId);
+              return (
+                <div key={`${chatChannel}-${index}`} className={`ai-office-game__chat-msg ${message.role}`}>
+                  <span className="ai-office-game__chat-avatar" style={{ background: message.role === 'user' ? '#4668d8' : author.color }} aria-hidden="true">
+                    {message.role === 'user' ? 'Bạn' : author.initials}
+                  </span>
+                  <div className="ai-office-game__chat-body">
+                    <b>{message.role === 'user' ? 'Bạn' : author.name}</b>
+                    <MarkdownContentRenderer content={message.text} />
+                  </div>
+                </div>
+              );
+            })}
           </div>
           {chatError && <p className="ai-office-game__status blocked">{chatError}</p>}
           <div className="ai-office-game__chat-compose">
