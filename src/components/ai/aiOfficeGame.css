@@ -79,6 +79,20 @@
   padding: 3px 7px;
 }
 .ai-office-game__camera button:hover { border-color: var(--accent, #4668d8); }
+.ai-office-game__time-pill {
+  border-radius: 999px;
+  border: 1px solid var(--border, #dde3ec);
+  background: var(--bg-island, #fff);
+  color: var(--fg-strong, #1d2430);
+  font-size: 10px;
+  padding: 3px 7px;
+  white-space: nowrap;
+}
+.ai-office-game__time-pill.night {
+  background: #1d2a44;
+  border-color: #6f9bff;
+  color: #e6edff;
+}
 .ai-office-game__hint {
   font-size: 10px;
   color: var(--fg-muted, #6b7483);

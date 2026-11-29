@@ -38,6 +38,10 @@ import {
   walkStep,
   seatMapForAgents,
   switchChatChannel,
+  clockLabel,
+  timeLabel,
+  timePhase,
+  TIME_STOPS,
   type AgentState,
   type TimelineEvent,
   type ToastItem,
@@ -94,7 +98,10 @@ const CAMERA_PRESETS = {
   left: { pos: [-11, 7, 12] as const, target: [0, 1, 0] as const },
   right: { pos: [11, 7, 7] as const, target: [0, 1, 0] as const },
   zoom: { pos: [6, 5.3, 8.5] as const, target: [0.8, 1, 0] as const },
+  // V5: wall board target sits outside PAN_BOUNDS; use absolute preset like the tank view.
+  kpi: { pos: [-1.8, 3.8, 3.5] as const, target: [-1.8, 3.35, -4.7] as const },
 } as const;
+const ABSOLUTE_CAMERA_MODES = new Set<CameraMode>(['kpi']);
 type CameraMode = keyof typeof CAMERA_PRESETS;
 
 interface LocalRun {
@@ -131,6 +138,11 @@ interface AgentRuntime {
   papers: THREE.Group;
   keyboard: THREE.Mesh;
   mug: THREE.Mesh;
+  eyes: THREE.Mesh[];
+  brows: THREE.Mesh[];
+  mouth: THREE.Mesh;
+  mouthOpen: THREE.Mesh;
+  blinkUntil: number;
   badge: HTMLDivElement;
   badgeInitial: HTMLElement;
   badgeLabel: HTMLElement;
@@ -188,6 +200,7 @@ interface SceneApi {
   syncAgents: (agents: GameAgentView[], runs: LocalRun[], finished: Set<string>, seats: SeatMap) => void;
   setDark: (dark: boolean) => void;
   setCamera: (mode: CameraMode) => void;
+  setHour: (hour: number) => void;
   focusAgent: (id: string) => void;
   metrics: () => { fps: number; frames: number; cameraSteps: number; agents: number; states: string[]; tasks: Array<{ id: string; agent: string; state: AgentState; progress: number }> };
   cameraState: () => number[];
@@ -266,6 +279,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const [chatError, setChatError] = useState('');
   const [, setUiTick] = useState(0);
   const [envHour, setEnvHour] = useState(() => new Date().getHours());
+  const [manualHour, setManualHour] = useState<number | null>(null);
   const [positions, setPositions] = useState<ReturnType<NonNullable<Window['__aiOfficeGame']>['positions']>>([]);
   const [dragTaskId, setDragTaskId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
@@ -363,6 +377,16 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   }, []);
   const toastRef = useRef(pushToast);
   toastRef.current = pushToast;
+
+  const setHour = useCallback((hour: number) => {
+    setManualHour(hour);
+    setEnvHour(hour);
+    apiRef.current?.setHour(hour);
+  }, []);
+  const cycleTime = useCallback(() => {
+    const index = (TIME_STOPS as readonly number[]).indexOf(envHour);
+    setHour(TIME_STOPS[(index + 1) % TIME_STOPS.length] ?? 9);
+  }, [envHour, setHour]);
   const eventRef = useRef(pushEvent);
   eventRef.current = pushEvent;
   const finishRef = useRef<(run: LocalRun, tool: string) => void>(() => undefined);
@@ -484,6 +508,9 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     controls.maxPolarAngle = Math.PI / 2.05;
     controls.target.set(0, 1, 0);
     controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
+    controls.screenSpacePanning = false;
+    controls.zoomSpeed = 0.85;
+    controls.rotateSpeed = 0.7;
     const clampPan = () => {
       const t = controls.target;
       const [x, z] = clampPanTarget(t.x, t.z);
@@ -494,7 +521,8 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     };
     controls.addEventListener('change', clampPan);
     controls.update();
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xbda989, 1.5));
+    const hemi = new THREE.HemisphereLight(0xffffff, 0xbda989, 1.5);
+    scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xfff3dc, 1.9);
     sun.position.set(7, 12, 8);
     sun.castShadow = !reducedMotion;
@@ -508,6 +536,33 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.025;
     scene.add(sun);
+
+    // V5: day/dusk/night light + fog. Manual hours are never recomputed by the
+    // wall-clock tick; the caller owns override state.
+    const SKY = {
+      day: { bg: 0xe8f0f5, sun: 0xfff3dc, hemi: 0xffffff, ground: 0xbda989 },
+      dusk: { bg: 0xf6dcc4, sun: 0xffd4a2, hemi: 0xffe6cc, ground: 0x9c7b6a },
+      night: { bg: 0x1d2a44, sun: 0x8fa8ff, hemi: 0x9fb5ff, ground: 0x2b3560 },
+    } as const;
+    let currentHour = new Date().getHours();
+    let darkTheme = false;
+    const applyHour = (hour: number) => {
+      currentHour = hour;
+      const phase = timePhase(hour);
+      const palette = SKY[phase];
+      const sunlight = 0.55 + 0.45 * Math.max(0, Math.sin((hour - 6) / 12 * Math.PI));
+      const bg = new THREE.Color(palette.bg);
+      if (darkTheme) bg.multiplyScalar(0.86);
+      scene.background = bg;
+      if (scene.fog) scene.fog.color.copy(bg);
+      hemi.color.setHex(palette.hemi);
+      hemi.groundColor.setHex(palette.ground);
+      hemi.intensity = phase === 'night' ? 1.05 : phase === 'dusk' ? 1.25 : 1.5;
+      sun.color.setHex(palette.sun);
+      sun.intensity = phase === 'night' ? 0.45 + sunlight * 0.25 : phase === 'dusk' ? 1.2 + sunlight * 0.95 : 1.15 + sunlight * 0.95;
+      sun.position.set(7 + Math.cos(hour / 24 * Math.PI * 2) * 3, phase === 'night' ? 9 : 12, 8);
+    };
+    applyHour(currentHour);
 
     const disposables = new Set<THREE.BufferGeometry | THREE.Material>();
     const geoCache = new Map<string, THREE.BufferGeometry>();
@@ -819,6 +874,30 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     staticAdd(cylGeo(0.04, 0.04, 0.06, 8), material(0xe7c9a2, 0.7), 6.32, 1.76, -0.66);
     staticAdd(cylGeo(0.07, 0.09, 0.04, 10), material(0x9ed7d2, 0.4, { emissive: 0x9ed7d2, emissiveIntensity: 0.4 }), 6.95, 2.03, -1.0);
     staticAdd(roundedGeo(1.1, 0.012, 0.34, 0.01), material(0xd8fbf7, 0.1, { transparent: true, opacity: 0.28, emissive: 0x9ed7d2, emissiveIntensity: 0.35 }), TANK.x, 0.26, TANK.z - 0.45);
+    // V5: thư viện thấp sát tường, bảng KPI 4 ô, vách QA, quầy cà phê, cây QA.
+    sBox(0.55, 0.1, 0.55, -7.25, 0.55, -2.75, 0xb88455, 0.03);
+    for (const lx of [-0.22, 0.22]) for (const lz of [-0.2, 0.2]) sBox(0.06, 0.5, 0.06, -7.25 + lx, 0.28, -2.75 + lz, 0x936a47, 0.02);
+    for (let i = 0; i < 4; i += 1) sBox(0.13, 0.32, 0.11, -7.25, 0.76, -2.94 + i * 0.12, noteColors[(i + 2) % 5] ?? 0xffffff, 0.02);
+    sBox(1.55, 1.05, 0.1, -1.8, 3.35, -5.3, 0xb88455, 0.05);
+    sBox(1.38, 0.88, 0.03, -1.8, 3.35, -5.23, 0xfdf7e9, 0.03);
+    for (const [x, c] of [[-2.26, 0x63b47a], [-1.87, 0x4668d8], [-1.48, 0xe08a2b], [-1.1, 0x2aa5a0]] as const) {
+      sBox(0.22, 0.3, 0.012, x, 3.5, -5.19, c, 0.02);
+      sBox(0.16, 0.03, 0.01, x, 3.22, -5.19, 0xb9c9ae, 0.01);
+    }
+    sBox(1.15, 0.035, 0.012, -1.8, 3.68, -5.19, 0x4668d8, 0.01);
+    sBox(1.2, 1.05, 0.09, 1.65, 0.62, 3.05, 0xeadfc9, 0.04);
+    sBox(1.2, 0.06, 0.14, 1.65, 1.17, 3.05, 0xb88455, 0.03);
+    for (const lx of [-0.5, 0.5]) sBox(0.08, 0.55, 0.12, 1.65 + lx, 0.32, 3.05, 0x936a47, 0.02);
+    sBox(0.42, 0.3, 0.02, 1.55, 0.78, 3.0, 0xbfe3f5, 0.02);
+    sBox(0.85, 0.78, 0.5, -6.85, 0.39, 1.9, 0xb88455, 0.05);
+    sBox(0.92, 0.06, 0.56, -6.85, 0.81, 1.9, 0xe7c07f, 0.03);
+    staticAdd(cylGeo(0.13, 0.15, 0.38, 12), material(0x35435a, 0.6), -7.05, 1.03, 1.9);
+    staticAdd(cylGeo(0.06, 0.06, 0.08, 10), material(0x2aa5a0, 0.5, { emissive: 0x2aa5a0, emissiveIntensity: 0.3 }), -7.05, 1.26, 1.9);
+    for (const [x, z] of [[-6.6, 1.78], [-6.6, 2.02]] as const) staticAdd(cylGeo(0.055, 0.05, 0.1, 10), material(0xfdf7e9, 0.75), x, 0.89, z);
+    sBox(0.24, 0.16, 0.18, -6.6, 0.92, 1.9, 0xfdf7e9, 0.02);
+    staticAdd(cylGeo(0.08, 0.07, 0.12, 9), material(0xc47a54, 0.85), -0.3, 0.89, 2.25);
+    for (let k = 0; k < 3; k += 1) staticAdd(icoGeo(0.09 - k * 0.012, 1), material(k % 2 ? 0x63b47a : 0x88c98f, 0.88), -0.3 + (k - 1) * 0.04, 0.99 + k * 0.04, 2.25, 0.3, k * 0.4, 0.2);
+
     for (const bucket of staticBuckets.values()) {
       const merged = mergeGeometries(bucket.geo, false);
       if (!merged) continue;
@@ -877,6 +956,42 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       }
     };
 
+    // V5 ambience: 4 leaves + 8 dust motes, culled by camera distance; no shaders.
+    const leaves = new THREE.Group();
+    const dust = new THREE.Group();
+    scene.add(leaves, dust);
+    const leafMat = material(0x63b47a, 0.88);
+    const leafGeo = icoGeo(0.3, 1);
+    const leafSeeds: Array<{ mesh: THREE.Mesh; baseY: number; seed: number }> = [];
+    for (const [x, y, z, scale] of [[7.35, 1.72, 3.4, 1], [6.9, 1.85, 3.5, 0.8], [7.15, 1.95, 3.4, 0.7], [-7.25, 2.5, -2.0, 0.8]] as const) {
+      const mesh = new THREE.Mesh(leafGeo, leafMat);
+      mesh.position.set(x, y, z);
+      mesh.scale.setScalar(scale);
+      leaves.add(mesh);
+      leafSeeds.push({ mesh, baseY: y, seed: x + z });
+    }
+    const dustMat = material(0xfff3d0, 0.75, { transparent: true, opacity: 0.45, emissive: 0xffdca8, emissiveIntensity: 0.2, depthWrite: false });
+    const dustGeo = sphereGeo(0.018, 5, 4);
+    const dustSeeds: Array<{ mesh: THREE.Mesh; x: number; y: number; seed: number }> = [];
+    for (let i = 0; i < 8; i += 1) {
+      const mesh = new THREE.Mesh(dustGeo, dustMat);
+      const x = -4.5 + (i % 4) * 0.7, y = 1.4 + (i % 3) * 0.6, seed = i * 0.8;
+      mesh.position.set(x, y, -4.3);
+      dust.add(mesh);
+      dustSeeds.push({ mesh, x, y, seed });
+    }
+    const animateAmbience = (time: number, hour: number) => {
+      leaves.visible = camera.position.distanceTo(new THREE.Vector3(7.1, 1.8, 3.4)) <= 24;
+      dust.visible = hour < 17 && camera.position.distanceTo(new THREE.Vector3(-3.6, 1.8, -4.3)) <= 18;
+      if (leaves.visible) for (const leaf of leafSeeds) {
+        leaf.mesh.rotation.z = Math.sin(time * 0.9 + leaf.seed) * 0.16;
+        leaf.mesh.position.y = leaf.baseY + Math.sin(time * 1.2 + leaf.seed) * 0.04;
+      }
+      if (dust.visible) for (const mote of dustSeeds) {
+        mote.mesh.position.set(mote.x + Math.sin(time * 0.4 + mote.seed) * 0.3, mote.y + Math.sin(time * 0.3 + mote.seed) * 0.2, -4.3);
+      }
+    };
+
     const skinMat = material(0xf4c9a6, 0.82);
     const hairMat = material(0x3d3546, 0.88);
     const darkMat = material(0x40506b, 0.82);
@@ -887,6 +1002,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     const headGeo = sphereGeo(0.32, 14, 10);
     const hairGeo = sphereGeo(0.335, 14, 8, Math.PI * 2, Math.PI / 2);
     const eyeGeo = sphereGeo(0.035, 8, 6);
+    const browGeo = roundedGeo(0.075, 0.014, 0.014, 0.006);
     const cheekGeo = sphereGeo(0.042, 8, 6);
     const limbGeo = cached('capsule-limb', () => new THREE.CapsuleGeometry(0.085, 0.4, 3, 6));
     const legGeo = cached('capsule-leg', () => new THREE.CapsuleGeometry(0.1, 0.44, 3, 6));
@@ -914,12 +1030,15 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       const torso = add(torsoGeo, shirtMat, 0, 1.02, 0);
       const head = add(headGeo, skinMat, 0, 1.66, 0);
       add(hairGeo, hairMat, 0, 1.7, -0.015);
-      add(eyeGeo, darkMat, -0.115, 1.68, 0.29);
-      add(eyeGeo, darkMat, 0.115, 1.68, 0.29);
+      const eyes = [add(eyeGeo, darkMat, -0.115, 1.68, 0.29), add(eyeGeo, darkMat, 0.115, 1.68, 0.29)];
       add(cheekGeo, cheekMat, -0.2, 1.58, 0.25);
       add(cheekGeo, cheekMat, 0.2, 1.58, 0.25);
+      const brows = [add(browGeo, darkMat, -0.115, 1.76, 0.29), add(browGeo, darkMat, 0.115, 1.76, 0.29)];
       const mouth = add(sphereGeo(0.055, 8, 6), material(0xb86660, 0.85), 0, 1.55, 0.3);
       mouth.scale.set(1, 0.45, 0.35);
+      const mouthOpen = add(sphereGeo(0.05, 8, 6), material(0x8f4c55, 0.9), 0, 1.56, 0.3);
+      mouthOpen.scale.set(0.8, 0.9, 0.3);
+      mouthOpen.visible = false;
       const armL = new THREE.Group();
       const armR = new THREE.Group();
       armL.position.set(-0.35, 1.3, 0);
@@ -969,6 +1088,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         id: agent.id, name: agent.name, role: agent.role, color: agent.color, initials: agent.initials,
         ...(agent.teamId ? { teamId: agent.teamId } : {}),
         root, torso, head, armL, armR, legL, legR, papers, keyboard, mug,
+        eyes, brows, mouth, mouthOpen, blinkUntil: 0,
         badge, badgeInitial, badgeLabel, bubble,
         followUps: [], state: 'idle', progress: 0, target: spot, pathIndex: 1,
         sitPhase: 0, sitUntil: 0, standUntil: 0, roamIndex: 1,
@@ -1072,6 +1192,19 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       runtime.torso.position.y = damp(runtime.torso.position.y, torsoY, k);
       runtime.head.position.y = damp(runtime.head.position.y, headY, k);
       runtime.head.rotation.x = damp(runtime.head.rotation.x, headX, k);
+      // V5 expressions: cheap scale/position cues, no morph targets or assets.
+      const surprised = !frozen && runtime.act === 'talk';
+      const happy = runtime.state === 'working';
+      runtime.mouthOpen.visible = surprised;
+      runtime.mouth.scale.y = damp(runtime.mouth.scale.y, surprised ? 1.5 : happy ? 0.75 : 0.45, k);
+      runtime.mouth.position.y = damp(runtime.mouth.position.y, surprised ? 1.53 : 1.55, k);
+      const browY = surprised ? 1.8 : runtime.state === 'working' ? 1.78 : 1.76;
+      for (const brow of runtime.brows) brow.position.y = damp(brow.position.y, browY, k);
+      if (!frozen && t > runtime.blinkUntil && Math.sin(t * 1.7 + runtime.phase * 3) > 0.985) runtime.blinkUntil = t + 0.16;
+      const eyeScale = frozen ? 1 : t < runtime.blinkUntil ? 0.12 : 1;
+      for (const eye of runtime.eyes) {
+        eye.scale.y = damp(eye.scale.y, eyeScale, Math.min(1, k * 2));
+      }
       runtime.papers.visible = papers;
       runtime.keyboard.visible = keyboard;
       runtime.mug.visible = mug;
@@ -1309,7 +1442,10 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         project(runtime, ms);
       }
       controls.update();
-      if (!reducedMotion) animateTank(time);
+      if (!reducedMotion) {
+        animateTank(time);
+        animateAmbience(time, currentHour);
+      }
       renderer.render(scene, camera);
       fpsFrames += 1;
       metrics.frames += 1;
@@ -1338,6 +1474,15 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
 
     const setCamera = (mode: CameraMode) => {
       const preset = CAMERA_PRESETS[mode];
+      if (ABSOLUTE_CAMERA_MODES.has(mode)) {
+        const kpi = CAMERA_PRESETS.kpi;
+        controls.target.set(kpi.target[0], kpi.target[1], kpi.target[2]);
+        camera.position.set(kpi.pos[0], kpi.pos[1], kpi.pos[2]);
+        cameraGoal = null;
+        keyState.clear();
+        controls.update();
+        return;
+      }
       const [tx, tz] = clampPanTarget(preset.target[0], preset.target[2]);
       const shiftX = tx - preset.target[0], shiftZ = tz - preset.target[2];
       const target = new THREE.Vector3(tx, preset.target[1], tz);
@@ -1464,10 +1609,10 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         });
       },
       setDark(dark) {
-        const color = dark ? 0x11151c : bgColor;
-        if (scene.background instanceof THREE.Color) scene.background.setHex(color);
-        if (scene.fog) scene.fog.color.setHex(color);
+        darkTheme = dark;
+        applyHour(currentHour);
       },
+      setHour: applyHour,
       setCamera,
       focusAgent,
       metrics: () => ({
@@ -1544,6 +1689,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         agentPose: api.agentPose,
         emitFx: api.emitFx,
         setCamera,
+        setHour: api.setHour,
         focusAgent: api.focusAgent,
       },
     });
@@ -1563,6 +1709,19 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const seatMap = useMemo<SeatMap>(() => seatMapForAgents(view.agents.map((agent) => agent.id)), [view.agents]);
   useEffect(() => { apiRef.current?.syncAgents(sceneAgents, localRuns, finished, seatMap); }, [sceneAgents, localRuns, finished, seatMap]);
   useEffect(() => { apiRef.current?.setDark(mode === 'dark'); }, [mode]);
+  // Manual time stays put; only the automatic clock follows the wall clock.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (manualHour === null) setEnvHour(new Date().getHours());
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [manualHour]);
+  useEffect(() => { apiRef.current?.setHour(envHour); }, [envHour]);
+  // Debug/UAT writes go through the same React handler so the pill follows the scene.
+  useEffect(() => {
+    const api = window.__aiOfficeGame;
+    if (api) api.setHour = setHour;
+  }, [setHour]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (typingInForm(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -1711,10 +1870,13 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         <span className="ai-office-game__count">{bannerHint} · {runningCount} chạy · {queuedCount} xếp hàng · {results.length + view.doneCount} xong</span>
       </div>
       <div className="ai-office-game__camera" role="group" aria-label="Điều khiển camera">
+        <button type="button" onClick={cycleTime} title="Chuyển giờ: sáng → hoàng hôn → tối">🌗 Giờ</button>
+        <span className={`ai-office-game__time-pill ${timePhase(envHour) === 'night' ? 'night' : ''}`} aria-label="Giờ và ánh sáng phòng">🕘 {clockLabel(envHour)} · {timeLabel(envHour)}</span>
         <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('reset')} title="Overview">OV</button>
         <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('left')} title="Xoay trái">↶</button>
         <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('right')} title="Xoay phải">↷</button>
         <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('zoom')} title="Zoom">+</button>
+        <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('kpi')} title="Bảng KPI">KPI</button>
         <button type="button" onClick={() => { const id = hoverAgentId ?? selectedAgentId; if (id) window.__aiOfficeGame?.focusAgent(id); }} title="Focus agent (F)">F</button>
         <span className="ai-office-game__hint">A/D · ←/→ xoay · kéo giữa/Shift+←→↑↓ pan · F focus · 1/2/3 tab · kéo task → agent</span>
       </div>
@@ -1986,6 +2148,7 @@ declare global {
       metrics: () => { fps: number; frames: number; cameraSteps: number; agents: number; states: string[]; tasks: Array<{ id: string; agent: string; state: AgentState; progress: number }> };
       cameraState: () => number[];
       setCamera: (mode: CameraMode) => void;
+      setHour: (hour: number) => void;
       focusAgent: (id: string) => void;
       positions: () => Array<{ id: string; x: number; z: number; state: AgentState }>;
       agentPose: (id: string) => AgentPose | null;

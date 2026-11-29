@@ -107,7 +107,8 @@ describe('navigation perf guard', () => {
   it('static graph nhỏ và adjacency được cache sẵn', async () => {
     const { navGraphStats } = await import('../aiOfficeGameModel');
     const stats = navGraphStats();
-    expect(stats.nodes).toBeLessThan(250);
+    // V5 thêm 3 obstacle rim; graph vẫn nhỏ hơn 280 node (ad-hoc lattice, không GPGPU).
+    expect(stats.nodes).toBeLessThan(280);
     expect(stats.cachedEdges).toBe(stats.nodes * stats.nodes);
   });
 });

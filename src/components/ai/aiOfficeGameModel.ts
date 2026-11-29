@@ -445,7 +445,25 @@ export const DESK_CENTERS: readonly Position[] = [
 /** V4: each desk has a role-specific prop set; index matches DESK_CENTERS. */
 export const DESK_ROLES = ['leader', 'ba', 'architect', 'dev', 'qa'] as const;
 export type DeskRole = typeof DESK_ROLES[number];
-/** V4 camera pan bounds, shared by middle-drag, Shift+Arrow, presets and focus. */
+/**
+ * V5 time-of-day phases. `night` wins outside 05:30–19:00, `dusk` at the edges.
+ * Pure helper so tests and the scene share the same thresholds.
+ */
+export type TimePhase = 'day' | 'dusk' | 'night';
+export const TIME_STOPS = [9, 18, 21] as const;
+export function timePhase(hour: number): TimePhase {
+  return hour >= 19 || hour < 5.5 ? 'night' : hour >= 17 || hour < 7 ? 'dusk' : 'day';
+}
+export function timeLabel(hour: number): string {
+  const phase = timePhase(hour);
+  return phase === 'night' ? 'Ban đêm' : phase === 'dusk' ? 'Hoàng hôn' : 'Ban ngày';
+}
+export function clockLabel(hour: number): string {
+  const whole = Math.floor(hour);
+  const minutes = Math.round((hour - whole) * 60);
+  return `${String(whole).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+/** V5 camera pan bounds, shared by middle-drag, Shift+Arrow, presets and focus. */
 export const PAN_BOUNDS = { x: [-7.2, 7.2] as const, z: [-4.8, 4.8] as const };
 export function clampPanTarget(x: number, z: number): Position {
   return [
@@ -471,6 +489,10 @@ export const OFFICE_OBSTACLES: readonly Obstacle[] = [
   rect(-2.2, 4.82, 0.8, 0.66), // vali có tay kéo/bánh xe
   { kind: 'circle', center: [7.35, 3.4], radius: 0.48 }, // chậu cây lớn
   rect(6.9, -1.0, 1.5, 0.62), // bể cá trên kệ: chặn route cắt qua kính
+  // V5: thư viện thấp, vách QA, quầy cà phê — cùng cơ chế rim với V4.
+  rect(-7.25, -2.75, 0.55, 0.55), // thư viện thấp sát tường, chừa lối đi x≈-6.6
+  rect(1.65, 3.05, 1.2, 0.09), // vách ngăn sau bàn QA, chừa lối đi giữa phòng
+  rect(-6.85, 1.9, 0.85, 0.5), // quầy cà phê nhỏ, chừa lối đi dọc tường z>=3
 ];
 
 function blockedByRect(x: number, z: number, box: ObstacleRect, clearance: number): boolean {
@@ -591,11 +613,19 @@ function navEdge(a: Position, b: Position, occupied: readonly OccupiedAgent[]): 
   return segmentBlocked(a, b, occupied) ? Infinity : Math.hypot(b[0] - a[0], b[1] - a[1]);
 }
 
-/** Cached static cost unless an occupied agent can affect either endpoint/segment. */
+/** Squared distance from an agent centre to a segment — mid-segment occupancy matters. */
+function agentTouchesSegment(agent: OccupiedAgent, a: Position, b: Position): boolean {
+  const dx = b[0] - a[0], dz = b[1] - a[1];
+  const lenSq = dx * dx + dz * dz;
+  const t = lenSq > 0 ? Math.max(0, Math.min(1, ((agent.pos[0] - a[0]) * dx + (agent.pos[1] - a[1]) * dz) / lenSq)) : 0;
+  const px = a[0] + dx * t - agent.pos[0], pz = a[1] + dz * t - agent.pos[1];
+  const reach = agent.radius + NAV_CLEARANCE + 0.08;
+  return px * px + pz * pz <= reach * reach;
+}
+
+/** Cached static cost unless an occupied agent can affect the segment anywhere. */
 function cachedNavEdge(a: Position, b: Position, ai: number, bi: number, occupied: readonly OccupiedAgent[]): number {
-  // Occupied agents can sit mid-segment far from both endpoints. Never trust the
-  // static cache in that case — correctness beats ~25ms of recomputation.
-  if (occupied.length > 0) return navEdge(a, b, occupied);
+  if (occupied.some((agent) => agentTouchesSegment(agent, a, b))) return navEdge(a, b, occupied);
   return STATIC_NAV_EDGES[ai]?.[bi] ?? Infinity;
 }
 
@@ -701,7 +731,7 @@ export const IDLE_ZONES: readonly Position[] = [
   [-6.0, 2.7], // water cooler aisle
   [5.4, 1.15], // printer aisle
   [-4.6, 2.6], // window
-  [0.4, 3.1], // coffee corner
+  [-1.3, 2.5], // QA aisle, giữa bàn QA và vách ngăn V5
   [-1.7, 3.35], // reading corner, beside side table
   [5.6, 2.9], // plant/fish corner, clear of chair
 ];
