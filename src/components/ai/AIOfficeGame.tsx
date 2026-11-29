@@ -23,9 +23,7 @@ import {
   sendCeoCommand,
 } from './aiOfficeGameFlow';
 import { can } from '../../types/teamChat';
-import { createTeamRunScheduler } from '../../services/ai/office/scheduler';
-
-const HUD_SCHEDULER = createTeamRunScheduler(12);
+import { peekRun } from '../../services/ai/office/teamRunManager';
 import {
   ONBOARD_KEY,
   advanceAlongPath,
@@ -537,7 +535,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     }
   }, [db, delegating, flowContext.leaderId, pushToast]);
 
-  /** NeedInput = follow-up turn with replyToId; never resumes a committed step/tool. */
+  /** NeedInput = correlated follow-up turn by assignmentId; never resumes a committed step/tool. */
   const replyNeedInput = useCallback(async (agentId: string, assignmentId: string, text: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
@@ -547,7 +545,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       return;
     }
     setNeedInputReply((old) => ({ ...old, [`${agentId}:${assignmentId}`]: '' }));
-    setStatus({ text: `Đã gửi phản hồi NeedInput ${assignmentId} · follow-up, không resume step.`, blocked: false });
+    setStatus({ text: `Đã gửi phản hồi NeedInput · correlation ${assignmentId} · follow-up, không resume step.`, blocked: false });
     pushToast('success', `Phản hồi ${assignmentId} đã gửi`);
   }, [db, pushToast]);
 
@@ -2025,6 +2023,10 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
 
   const queuedCount = Object.values(followUps).reduce((sum, queue) => sum + queue.length, 0);
   const runningCount = view.taskCount + localRuns.length;
+  // HUD reads the real scheduler, not the local assignment overlay.
+  const runtimeCoordinator = flowContext.teamId ? peekRun(db, flowContext.teamId) : undefined;
+  const runtimeRunning = runtimeCoordinator?.getRunningCount() ?? 0;
+  const runtimeQueued = runtimeCoordinator?.getQueuedCount() ?? 0;
   const bannerTitle = phase === 'assign' ? 'Chọn task → agent (bận vẫn nhận) → xác nhận.'
     : phase === 'track' ? `${runningCount} chạy · ${queuedCount} xếp hàng · theo dõi tool và tiến độ.`
       : `${results.length} nhiệm vụ có kết quả · kết quả mô phỏng (local).`;
@@ -2049,9 +2051,8 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       <div className="ai-office-game__flow-hud" aria-label="Trạng thái vận hành văn phòng">
         <b>{view.agents.length} staff</b>
         <span>· nổi bật trạng thái đáng chú ý</span>
-        <span className="ai-office-game__flow-count" data-testid="flow-running">{runningCount} chạy</span>
-        <span className="ai-office-game__flow-count" data-testid="flow-queued">{queuedCount} xếp hàng</span>
-        <span className="ai-office-game__flow-count">giới hạn {HUD_SCHEDULER.getLimit()} concurrent</span>
+        <span className="ai-office-game__flow-count" data-testid="flow-running">{runtimeRunning} chạy</span>
+        <span className="ai-office-game__flow-count" data-testid="flow-queued">{runtimeQueued} xếp hàng</span>
       </div>
       <div className="ai-office-game__camera" role="group" aria-label="Điều khiển camera">
         <button type="button" onClick={cycleTime} title="Chuyển giờ: sáng → hoàng hôn → tối">🌗 Giờ</button>
@@ -2307,11 +2308,12 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
                 ...Object.values(followUps).flatMap((queue) => queue.map((row) => row.id)),
               ]);
               const picked = pickQuickAssignment(queuedTasks, view.agents, claimed);
-              if (!picked) { setStatus({ text: 'Không còn task/agent rảnh cho Giao nhanh.', blocked: true }); return; }
-              const agent = view.agents.find((row) => row.id === picked.agentId);
+              if (!picked) { setStatus({ text: 'Không có task/leader để ủy quyền; không tự giao agent rảnh.', blocked: true }); return; }
+              const leader = view.agents.find((row) => row.id === picked.agentId);
               const task = queuedTasks.find((row) => row.id === picked.taskId);
-              if (agent && task) assignTask(task, agent);
-            }}>⚡ Giao nhanh</button>
+              if (!leader || !task) return;
+              void delegateToLeader(`Ủy quyền cho Leader: hãy xét việc ${task.id} (${task.task}). Nêu rationale và chờ duyệt trước khi delegate_batch.`);
+            }}>Ủy quyền nhanh cho Leader</button>
 
             <p className={`ai-office-game__status${status.blocked ? ' blocked' : ''}`}>{status.text}</p>
             <p className="ai-office-game__footnote">Giao việc chỉ là overlay local; agent bận vẫn nhận follow-up vào cùng 1 thể, đọc ở vòng sau. Mọi ghi đè ledger do teamRunCoordinator đảm nhiệm.</p>

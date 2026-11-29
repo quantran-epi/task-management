@@ -408,6 +408,8 @@ export interface TeamRunCoordinator {
   setGlobalThresholdPct(pct: number): void;
   /** D-07 diagnostic seam: live scheduler slots, so a leak is observable without a provider. */
   getRunningCount(): number;
+  /** 261129-v3o: live scheduler waiters — the HUD reads these, never a local overlay count. */
+  getQueuedCount(): number;
   /**
    * 37.1 SC5 test seam: the inbox drain, so the disposed gate is provable without a provider.
    * Production reaches it through `beforeToolRound`; this exists for the same reason
@@ -4607,6 +4609,10 @@ export function createTeamRunCoordinator(
     return scheduler.getRunningCount();
   }
 
+  function getQueuedCount(): number {
+    return scheduler.getQueuedCount();
+  }
+
   function subscribe(listener: () => void): () => void {
     listeners.add(listener);
     return () => {
@@ -4668,6 +4674,7 @@ export function createTeamRunCoordinator(
     setTeamThresholdPct,
     setGlobalThresholdPct,
     getRunningCount,
+    getQueuedCount,
     drainInbox,
     subscribe,
     getState,

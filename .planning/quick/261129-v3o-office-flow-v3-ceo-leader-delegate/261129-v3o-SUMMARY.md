@@ -32,3 +32,10 @@ Bản chốt architect + UX cross-check SIGN-OFF v3. Implementation bám Hybrid 
 - Không đụng `.planning/sketches/**`, `teamRunCoordinator.ts`, `teamTools.ts`, `aiOfficeRepo.ts`, `aiTeamRunRepo.ts`, DOCX/telegram worker files.
 
 ## Self-Check: PASSED
+
+## Architect review — 2 major + nit FIXED
+
+- M1: bỏ `HUD_SCHEDULER` local. Expose additive `getQueuedCount()` trên coordinator (`teamRunCoordinator.ts:411`, impl `:4610`, return `:4672`); HUD đọc `peekRun(db, flowContext.teamId)?.getRunningCount()/getQueuedCount()` (`AIOfficeGame.tsx:2030`). Test assert UI dùng runtime thật, không method tồn tại suông.
+- M2: nút "⚡ Giao nhanh" đổi thành "Ủy quyền nhanh cho Leader" (`AIOfficeGame.tsx:2303`), gọi `delegateToLeader(command)` có taskId + rationale/chờ duyệt; KHÔNG còn gọi `assignTask` local overlay.
+- Nit: UI `coordinator.send()` không nhận `replyToId` từ participant; đổi wording thành "correlation <assignmentId> · follow-up, không resume step" (`AIOfficeGame.tsx:548`), không hứa replyToId giả. Cần architect đổi wording chốt/nâng entrypoint ở phase sau nếu muốn replyToId thật.
+- Gate sau fix: scoped 6 file 55/55, tsc exit 0, eslint 3 file đổi sạch, build exit 0, Chrome 1400×900 FPS 60, pageerror=[], overflow 0, ảnh `v3o-review-fix.png` (UAT artifact). Port 4186 tạm đã đóng, không đụng 5173.
