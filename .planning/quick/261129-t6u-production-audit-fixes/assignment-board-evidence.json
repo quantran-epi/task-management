@@ -1,0 +1,60 @@
+{
+  "mode": "fake-model-local-only",
+  "keyLabel": "local-uat-fake-key",
+  "endpointIntercepted": true,
+  "externalCalls": 0,
+  "calls": [
+    {
+      "n": 0,
+      "isLead": true,
+      "lastUser": "Ủy quyền cho Leader: hãy xét Tạo assignment fe1c2a27-3c05-42d8-8e52-395b40e74167 · nguồn cr cr-1 · UAT assignment. Rationale: Cần review. Nêu rationale và chờ duyệt trước khi delegate_batch.",
+      "auth": "Bearer local-uat-fake-key",
+      "toolName": "delegate_batch"
+    },
+    {
+      "n": 1,
+      "isLead": true,
+      "lastUser": "Ủy quyền cho Leader: hãy xét Tạo assignment fe1c2a27-3c05-42d8-8e52-395b40e74167 · nguồn cr cr-1 · UAT assignment. Rationale: Cần review. Nêu rationale và chờ duyệt trước khi delegate_batch.",
+      "auth": "Bearer local-uat-fake-key",
+      "toolName": ""
+    },
+    {
+      "n": 2,
+      "isLead": false,
+      "lastUser": "UAT assignment",
+      "auth": "Bearer local-uat-fake-key",
+      "toolName": "send_message"
+    },
+    {
+      "n": 3,
+      "isLead": false,
+      "lastUser": "UAT assignment",
+      "auth": "Bearer local-uat-fake-key",
+      "toolName": ""
+    },
+    {
+      "n": 4,
+      "isLead": true,
+      "lastUser": "[Tin nhắn từ nhóm — emp-1] Đã xử lý local.",
+      "auth": "Bearer local-uat-fake-key",
+      "toolName": ""
+    }
+  ],
+  "before": {
+    "drafts": 0,
+    "targets": 2,
+    "gate": "CEO/Leader: giao · Agent: chỉ send"
+  },
+  "afterCreate": {
+    "drafts": 1,
+    "title": "UAT assignment"
+  },
+  "modalText": "✓Xác nhận giao assignmentcoordinator.send · chờ leader rationale + approve✕Nguồncr · cr-1 · UAT assignmentĐíchLeader · delegate_batchWrite pathcoordinator.send → delegate_batchRationale (bắt buộc)HủyGiao assignment",
+  "afterSend": {
+    "drafts": 0,
+    "status": "Kế hoạch 1: đã duyệt",
+    "modal": 0
+  },
+  "errors": [],
+  "screenshot": "/Users/tranducquan/Working/Personal/task-management/.planning/quick/261129-t6u-production-audit-fixes/assignment-board-1280.png"
+}
