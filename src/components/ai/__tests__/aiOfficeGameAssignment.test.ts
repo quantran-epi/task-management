@@ -58,7 +58,7 @@ describe('sketch 024 A — assignment board', () => {
 
   it('write path đi qua coordinator.send, không ghi seat map/localRuns hay agentPose per row', () => {
     const src = readFileSync('src/components/ai/AIOfficeGame.tsx', 'utf8');
-    expect(src).toContain('runtimeCoordinatorRef.current.send(command)');
+    expect(src).toContain('return await sendCeoCommand(db, command);');
     expect(src).toContain('assignmentSending');
     expect(src).toContain('Tạo assignment');
     expect(src).toContain('CEO/Leader: giao · Agent: chỉ send');

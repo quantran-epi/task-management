@@ -684,14 +684,14 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
 
   /** CEO → Leader or direct agent mention through the ONE coordinator.send write path. */
   const sendAssignmentCommand = useCallback(async (command: string) => {
-    if (!runtimeCoordinatorRef.current || assignmentSending) return 'blocked';
+    if (assignmentSending) return 'blocked';
     if (!can('user', 'dispatch')) {
       setStatus({ text: 'Role gate: chỉ CEO/Leader được giao assignment.', blocked: true });
       return 'blocked';
     }
     setAssignmentSending(true);
     try {
-      return await runtimeCoordinatorRef.current.send(command);
+      return await sendCeoCommand(db, command);
     } finally {
       setAssignmentSending(false);
     }
@@ -891,11 +891,11 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     }
     const command = assignmentCommand(selectedDraft, selectedAssignmentTarget, rationale);
     const outcome = await sendAssignmentCommand(command);
+    setAssignmentDrafts((old) => old.filter((draft) => draft.draftId !== selectedDraft.draftId));
     if (outcome === 'blocked' || outcome === 'refused') {
-      setStatus({ text: 'Không gửi được assignment; draft vẫn giữ lại.', blocked: true });
+      setStatus({ text: 'Không gửi được assignment; transcript vẫn giữ lại lệnh đã soạn.', blocked: true });
       return;
     }
-    setAssignmentDrafts((old) => old.filter((draft) => draft.draftId !== selectedDraft.draftId));
     setSelectedDraftId(null);
     setAssignmentTargetId(null);
     setAssignmentConfirmOpen(false);
