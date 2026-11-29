@@ -370,7 +370,7 @@ export interface TeamRunCoordinator {
    */
   retryAssignment(assignmentId: string): Promise<void>;
   resolvePlan(approved: boolean): void;
-  resolveApproval(approved: boolean): void;
+  resolveApproval(approved: boolean, agentId?: string): void;
   stopAgent(agentId: string): void;
   abortAll(): void;
   topUp(scope: TopUpScope, amount: number): Promise<void>;
@@ -852,6 +852,8 @@ export function createTeamRunCoordinator(
   // D-03 / AIO-TEAM-03: a later batch's employees see the previous batch's settled
   // reports. Same-batch peers stay isolated — no mid-batch barrier.
   let priorBatchResults: BatchResult[] = [];
+  /** T6U G1: bounded in-memory ledger projection for `team_work_snapshot` (no sync DB reads). */
+  const workAssignmentIndex = new Map<string, AiTeamAssignment[]>();
 
   const memberIds = new Map<string, string>();
   const memberBudgets = new Map<string, number>();
@@ -1551,6 +1553,7 @@ export function createTeamRunCoordinator(
         phase: derivePhase(),
         running: scheduler.getRunningCount(),
         queued: scheduler.getQueuedCount(),
+        totalAgents: agents.size,
         agents: [...agents.values()].slice(0, 12).map((agent) => {
           const employee = roster.employees.find((row) => row.id === agent.agentId);
           const skill = roster.skills.find((row) => row.id === employee?.skillId);
@@ -1566,6 +1569,21 @@ export function createTeamRunCoordinator(
             activeAssignmentId: activeAssignmentByAgent.get(agent.agentId)?.assignmentId ?? null,
             steps: agent.steps?.length ?? 0,
             streamingLength: agent.streamingText.length,
+            // T6U G1: ledger rows for this agent from the live coordinator's own batch ids.
+            assignments: [...new Set([
+              ...(openBatchId ? [openBatchId] : []),
+              ...[...workAssignmentIndex.keys()].slice(-8),
+            ])].flatMap((batchId) => workAssignmentIndex.get(batchId) ?? [])
+              .filter((row) => row.agentId === agent.agentId)
+              .map((row) => ({
+                assignmentId: row.id,
+                agentId: row.agentId,
+                task: row.task,
+                runStatus: row.runStatus,
+                stopReason: row.stopReason,
+                ...(row.needInputMessageId ? { needInputMessageId: row.needInputMessageId } : {}),
+                ...(row.skillVersion !== undefined ? { skillVersion: row.skillVersion } : {}),
+              })),
           };
         }),
       }),
@@ -3028,6 +3046,7 @@ export function createTeamRunCoordinator(
       Array.isArray(parsed?.operations) ? parsed.operations : [];
 
     const rows = await listBatchAssignments(batchId, db);
+    workAssignmentIndex.set(batchId, rows.slice(0, 12));
     const byId = new Map(rows.map((row) => [row.id, row]));
     // WR-09: a rewrite needs a live batch controller to dispatch its replacement. Without
     // one the row would sit `queued` forever and hang the settle poll, so refuse the WHOLE
@@ -3825,6 +3844,8 @@ export function createTeamRunCoordinator(
     batchControllers.set(batch.id, batchController);
 
     const attemptIdsByAgent = new Map<string, string>();
+    // T6U G1: publish queued rows immediately, before dispatch/turn creation can park.
+    workAssignmentIndex.set(batch.id, await listBatchAssignments(batch.id, db));
     // WR-06: the create/dispatch loop awaits `createAssignment`/`saveTeamMessage` per
     // assignment. A throw there escapes `runBatch` to the orchestrator's tool-error path;
     // `startLeadTurn` only resets `ready` from the lead phases, so the coordinator was left
@@ -3855,6 +3876,7 @@ export function createTeamRunCoordinator(
         // before any runtime exists. Cleared by the dispatch task's `finally`.
         assignmentIdsByAgent.set(employee.id, attemptRow.id);
         agentByAssignmentId.set(attemptRow.id, employee.id);
+        workAssignmentIndex.set(batch.id, await listBatchAssignments(batch.id, db));
         attemptIdsByAgent.set(employee.id, attemptRow.id);
         // Queued means nothing has started: no runtime, no live-use claim, no turn registration.
         updateAgent(employee.id, { status: 'queued', streamingText: '', steps: [] });
@@ -3979,6 +4001,7 @@ export function createTeamRunCoordinator(
       let deadlineExpired = false;
       while (!disposed && !batchController?.signal.aborted) {
         const rows = await listBatchAssignments(batchId, db);
+    workAssignmentIndex.set(batchId, rows.slice(0, 12));
         if (!rows.some((row) => row.runStatus === 'queued' || row.runStatus === 'running')) break;
         if (Date.now() > deadline) {
           deadlineExpired = true;
@@ -4166,6 +4189,7 @@ export function createTeamRunCoordinator(
    */
   async function collectBatchReports(batchId: string): Promise<BatchResult[]> {
     const rows = await listBatchAssignments(batchId, db);
+    workAssignmentIndex.set(batchId, rows.slice(0, 12));
     const latestByAgent = new Map<string, AiTeamAssignment>();
     for (const row of rows) {
       const previous = latestByAgent.get(row.agentId);
@@ -4432,12 +4456,13 @@ export function createTeamRunCoordinator(
 
   function resolveApproval(approved: boolean, agentId?: string): void {
     // WR-05: `get` would instantiate a runtime when the turn already settled.
-    const parkedAgentId = agentId
-      ?? [...pendingApprovals.keys()].find((id) => pendingApprovals.has(id))
-      ?? roster.lead?.id;
-    pendingApprovals.delete(parkedAgentId ?? '');
-    if (parkedAgentId !== undefined) registry.peek(parkedAgentId)?.resolveApproval(approved);
-    notify();
+    const parkedAgentId = agentId ?? pendingApprovals.keys().next().value ?? roster.lead?.id;
+    try {
+      if (parkedAgentId !== undefined) registry.peek(parkedAgentId)?.resolveApproval(approved);
+    } finally {
+      if (parkedAgentId !== undefined) pendingApprovals.delete(parkedAgentId);
+      notify();
+    }
   }
 
   function stopAgent(agentId: string): void {

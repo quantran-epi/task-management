@@ -120,6 +120,8 @@ export interface TeamToolContext {
     phase: string;
     running: number;
     queued: number;
+    /** F5: full live agent count; agents[] is capped at 12. */
+    totalAgents?: number | undefined;
     agents: Array<{
       id: string;
       name: string;
@@ -132,6 +134,16 @@ export interface TeamToolContext {
       activeAssignmentId: string | null;
       steps: number;
       streamingLength: number;
+      /** T6U G1: ledger rows projected by the coordinator, never read here. */
+      assignments?: ReadonlyArray<{
+        assignmentId: string;
+        agentId: string;
+        task: string;
+        runStatus: string;
+        stopReason: string;
+        needInputMessageId?: string | undefined;
+        skillVersion?: number | undefined;
+      }> | undefined;
     }>;
   }) | undefined;
 }
@@ -566,17 +578,30 @@ function teamWorkSnapshot(ctx: TeamToolContext): string {
     steps: agent.steps,
     streamingLength: agent.streamingLength,
   }));
+  const assignments = source.agents.flatMap((agent) =>
+    (agent.assignments ?? []).map((row) => ({
+      assignmentId: row.assignmentId,
+      agentId: row.agentId,
+      task: wrapUntrusted('CÔNG VIỆC', row.task),
+      // machine enums: only free text is wrapped (see status above).
+      runStatus: row.runStatus,
+      stopReason: row.stopReason,
+      ...(row.needInputMessageId ? { needInputMessageId: row.needInputMessageId } : {}),
+      ...(row.skillVersion !== undefined ? { skillVersion: row.skillVersion } : {}),
+    }))
+  ).slice(0, 12);
   const base = {
     phase: source.phase,
     running: source.running,
     queued: source.queued,
-    total: source.agents.length,
+    total: source.totalAgents ?? source.agents.length,
   };
-  let text = JSON.stringify({ ...base, agents });
+  let text = JSON.stringify({ ...base, agents, assignments });
   // Wrap text can be large; drop rows until the serialized snapshot fits 8 KB.
-  while (text.length > 8192 && agents.length > 0) {
-    agents.pop();
-    text = JSON.stringify({ ...base, ...(agents.length < Math.min(12, source.agents.length) ? { truncated: true } : {}), agents });
+  while (text.length > 8192 && (agents.length > 0 || assignments.length > 0)) {
+    if (agents.length > 0) agents.pop();
+    else assignments.pop();
+    text = JSON.stringify({ ...base, ...(agents.length < Math.min(12, source.agents.length) ? { truncated: true } : {}), agents, assignments });
   }
   return text;
 }
