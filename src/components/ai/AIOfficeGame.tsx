@@ -1038,7 +1038,6 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
           const advanced = advanceAlongPath(here, runtime.roamPath ?? [runtime.roamTarget], runtime.roamIndex);
           runtime.root.position.x = advanced.pos[0];
           runtime.root.position.z = advanced.pos[1];
-          runtime.pathIndex = advanced.index;
           runtime.roamIndex = advanced.index;
           if (advanced.done) runtime.roamTarget = undefined;
         }

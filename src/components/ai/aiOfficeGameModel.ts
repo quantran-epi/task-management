@@ -327,7 +327,12 @@ export function compactChatHistory<T extends { role: 'user' | 'agent'; text: str
   if (messages.length <= threshold) return messages;
   const keep = 3;
   const older = messages.slice(0, messages.length - keep);
-  const summary = older.map((message) => `${message.role === 'user' ? 'User' : 'Agent'}: ${message.text}`).join('\n');
+  const compactMarker = '### Tóm tắt ngữ cảnh trước đó';
+  const summary = older
+    .filter((message) => !message.text.startsWith(compactMarker))
+    .map((message) => `${message.role === 'user' ? 'User' : 'Agent'}: ${message.text}`)
+    .join('\n')
+    .slice(0, 1200);
   const marker = {
     role: 'agent' as const,
     text: `### Tóm tắt ngữ cảnh trước đó\n${summary}`,
@@ -526,22 +531,38 @@ const STATIC_NAV_NODES: readonly Position[] = (() => {
   return [...unique.values()].filter((node) => !pointBlocked(node));
 })();
 
-/** Nearest free point on the line from `from` towards a blocked destination. */
+/** Free point closest to a blocked destination that is still reachable from `from`. */
 export function safeDestination(
   from: Position,
   to: Position,
   occupied: readonly OccupiedAgent[] = []
 ): Position {
   if (!pointBlocked(to, occupied)) return to;
-  for (let step = 0; step <= 1; step += 0.02) {
+  // Scan backwards from the target: first free point is nearest to the destination.
+  for (let step = 1; step >= 0; step -= 0.02) {
     const candidate: Position = [from[0] + (to[0] - from[0]) * step, from[1] + (to[1] - from[1]) * step];
-    if (step > 0 && !pointBlocked(candidate, occupied)) return candidate;
+    if (step < 1 && !pointBlocked(candidate, occupied)
+      && !segmentBlockedSkippingStart(from, candidate, occupied)) return candidate;
   }
-  return from;
+  // Line scan blocked: use the closest free lattice node reachable from `from`.
+  const near = STATIC_NAV_NODES
+    .filter((node) => !pointBlocked(node, occupied) && !segmentBlockedSkippingStart(from, node, occupied))
+    .sort((a, b) => Math.hypot(a[0] - to[0], a[1] - to[1]) - Math.hypot(b[0] - to[0], b[1] - to[1]));
+  return near[0] ?? from;
 }
 
 function navEdge(a: Position, b: Position, occupied: readonly OccupiedAgent[]): number {
   return segmentBlocked(a, b, occupied) ? Infinity : Math.hypot(b[0] - a[0], b[1] - a[1]);
+}
+
+/** Cached static cost unless an occupied agent can affect either endpoint/segment. */
+function cachedNavEdge(a: Position, b: Position, ai: number, bi: number, occupied: readonly OccupiedAgent[]): number {
+  if (occupied.length === 0) return STATIC_NAV_EDGES[ai]?.[bi] ?? Infinity;
+  const touches = occupied.some((agent) =>
+    Math.min(Math.hypot(a[0] - agent.pos[0], a[1] - agent.pos[1]), Math.hypot(b[0] - agent.pos[0], b[1] - agent.pos[1]))
+      < agent.radius + NAV_CLEARANCE + 1.5);
+  if (!touches) return STATIC_NAV_EDGES[ai]?.[bi] ?? Infinity;
+  return navEdge(a, b, occupied);
 }
 
 /** Stats for perf guard — static graph stays small and cached. */
@@ -560,9 +581,7 @@ export function findRoute(
 ): Position[] {
   const goal = safeDestination(from, to, occupied);
   if (!segmentBlocked(from, goal, occupied)) return [from, goal];
-  const intermediates = occupied.length === 0
-    ? STATIC_NAV_NODES
-    : STATIC_NAV_NODES.filter((node) => !pointBlocked(node, occupied));
+  const intermediates = STATIC_NAV_NODES;
   // Keep from/to even when `from` sits inside a clearance zone.
   const usable: Position[] = [from, ...intermediates, goal];
   const last = usable.length - 1;
@@ -570,8 +589,8 @@ export function findRoute(
     if (index === next) return Infinity;
     if (index === 0) return segmentBlockedSkippingStart(node, other, occupied)
       ? Infinity : Math.hypot(other[0] - node[0], other[1] - node[1]);
-    if (occupied.length === 0 && index !== last && next !== last) {
-      return STATIC_NAV_EDGES[index - 1]?.[next - 1] ?? Infinity;
+    if (index !== last && next !== last) {
+      return cachedNavEdge(node, other, index - 1, next - 1, occupied);
     }
     return navEdge(node, other, occupied);
   }));

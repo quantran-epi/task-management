@@ -137,3 +137,14 @@ describe('auto compact — review v4', () => {
     expect(compactChatHistory(messages, 8)).toBe(messages);
   });
 });
+
+describe('compact không lồng marker', () => {
+  it('compact lặp không nhân đôi markersummary', async () => {
+    const { compactChatHistory } = await import('../aiOfficeGameModel');
+    const messages = Array.from({ length: 20 }, (_, i) => ({ role: (i % 2 ? 'user' : 'agent') as 'user' | 'agent', text: `M${i}` }));
+    const once = compactChatHistory(messages, 8);
+    const twice = compactChatHistory(once, 8);
+    expect(twice.filter((m) => m.text.startsWith('### Tóm tắt'))).toHaveLength(1);
+    expect(twice[0]!.text.length).toBeLessThan(1400);
+  });
+});

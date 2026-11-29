@@ -161,3 +161,21 @@ describe('không đi tại chỗ + idle zones', () => {
     expect(targets.size).toBeGreaterThan(5);
   });
 });
+
+describe('review v5', () => {
+  it('occupied vẫn dùng cache static, không recompute toàn bộ', () => {
+    const t = performance.now();
+    for (let i = 0; i < 5; i += 1) findRoute([0, 3], [4.6, -0.18], [{ pos: [3, 0] as Position, radius: 0.5 }]);
+    const avg = (performance.now() - t) / 5;
+    expect(avg).toBeLessThan(30);
+  });
+
+  it('safeDestination tiến gần đích thay vì đứng tại chỗ', async () => {
+    const { safeDestination } = await import('../aiOfficeGameModel');
+    const from: Position = [0, 3], to: Position = [-4.4, -1.2];
+    const goal = safeDestination(from, to);
+    expect(Math.hypot(goal[0] - to[0], goal[1] - to[1]))
+      .toBeLessThan(Math.hypot(from[0] - to[0], from[1] - to[1]));
+    expect(goal).not.toEqual(from);
+  });
+});
