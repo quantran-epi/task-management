@@ -5,7 +5,7 @@ milestone_name: Design System & UI Consistency
 status: verifying
 stopped_at: context exhaustion at 96% (2026-11-29)
 last_updated: "2026-11-29T06:47:56.433Z"
-last_activity: "2026-11-29 -- Quick task 261129-bva finish giữ tab + OS notification; tsc sạch, 81/81 test, Chrome FPS 60"
+last_activity: "2026-11-29 -- Quick task 261129-bva notification warnings: agentEvents category + needs-input transition; tsc sạch, 83/83 test"
 progress:
   total_phases: 2
   completed_phases: 2
