@@ -1,6 +1,7 @@
 import type {
   AiEmployee,
   AiLead,
+  AiSkill,
   AiTeamAssignment,
   AiTeamBatch,
   AiTeamAssignmentRunStatus,
@@ -108,6 +109,11 @@ export interface GameAgentView {
   role: string;
   color: string;
   initials: string;
+  /** Đúng 1 leader; extra lead rows vẫn hiển thị nhưng isLead=false. */
+  isLead?: boolean | undefined;
+  /** capability/skill thật từ AI staff — leader dùng để phân việc, không bịa. */
+  capability?: string | undefined;
+  skill?: string | undefined;
   // D-02: ChatScopeType has no agent variant; team scope carries the real batch.teamId.
   teamId?: string | undefined;
   active?: GameAgentActive | undefined;
@@ -125,6 +131,7 @@ export interface GameViewInput {
   assignments: readonly AiTeamAssignment[];
   batches: readonly AiTeamBatch[];
   now: number;
+  skills?: readonly Pick<AiSkill, 'id' | 'name'>[] | undefined;
 }
 
 export interface GameView {
@@ -133,7 +140,15 @@ export interface GameView {
   doneCount: number;
 }
 
-type RosterMember = Pick<AiEmployee, 'id' | 'name' | 'role' | 'createdAt'>;
+type RosterMember = {
+  id: string;
+  name: string;
+  role: string;
+  createdAt: string;
+  capability: string;
+  isLead: boolean;
+  skill?: string | undefined;
+};
 
 const TOOL_PATTERN =
   /\b(file_read|file_write|ssh_read|generate_file|review_notes|run_tests|git_read|write_doc|read_chat_turn|search_chat_history)\b/g;
@@ -163,20 +178,32 @@ export function inferCategory(task: string): GameCategory {
 
 /** Pure derivation: no DB access, no hidden state — state comes from positions. */
 export function deriveGameView(input: GameViewInput): GameView {
+  const byId = (a: { createdAt: string; id: string }, b: { createdAt: string; id: string }) =>
+    a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  const leads = [...input.roster.leads].sort(byId);
+  const soleLeadId = leads[0]?.id;
+  const skillNames = new Map(input.skills?.map((skill) => [skill.id, skill.name]) ?? []);
   const members: RosterMember[] = [
-    ...input.roster.leads.map((lead) => ({
+    ...leads.map((lead) => ({
       id: lead.id,
       name: lead.name,
       role: lead.role,
       createdAt: lead.createdAt,
+      capability: lead.capability,
+      isLead: lead.id === soleLeadId,
     })),
     ...input.roster.employees.map((employee) => ({
       id: employee.id,
       name: employee.name,
       role: employee.role,
       createdAt: employee.createdAt,
+      capability: employee.capability,
+      isLead: false,
+      ...(employee.skillId && skillNames.has(employee.skillId)
+        ? { skill: skillNames.get(employee.skillId)! }
+        : {}),
     })),
-  ].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
+  ].sort(byId);
 
   const teamByBatch = new Map(input.batches.map((batch) => [batch.id, batch.teamId]));
   const activeByAgent = new Map<string, AiTeamAssignment>();
@@ -212,6 +239,9 @@ export function deriveGameView(input: GameViewInput): GameView {
       role: member.role,
       color: colorFor(member.id),
       initials: initials(member.name),
+      isLead: member.isLead,
+      ...(member.capability ? { capability: member.capability } : {}),
+      ...(member.skill ? { skill: member.skill } : {}),
       ...(teamId ? { teamId } : {}),
       ...(() => {
         const queue = followUpsByAgent.get(member.id);
@@ -400,14 +430,15 @@ export function appendTimelineEvent(events: readonly TimelineEvent[], event: Tim
   return [...events, event].slice(-6);
 }
 
+/** Ủy quyền luôn target đúng 1 leader; không random idle, không fallback agent thường. */
 export function pickQuickAssignment(
   tasks: readonly { id: string }[],
   agents: readonly GameAgentView[],
   claimed: ReadonlySet<string>
 ): { taskId: string; agentId: string } | null {
   const task = tasks.find((row) => !claimed.has(row.id));
-  const agent = agents.find((row) => !effectiveActive(row, new Set()));
-  return task && agent ? { taskId: task.id, agentId: agent.id } : null;
+  const leader = agents.find((row) => row.isLead === true);
+  return task && leader ? { taskId: task.id, agentId: leader.id } : null;
 }
 
 export function toastBatch(

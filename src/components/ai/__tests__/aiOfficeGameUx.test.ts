@@ -23,11 +23,12 @@ describe('UX vòng 2 logic — RED', () => {
     expect(ONBOARD_KEY).not.toContain('sketch022');
   });
 
-  it('giao nhanh chọn task chưa nhận + agent rảnh đầu tiên', () => {
+  it('giao nhanh chọn task chưa nhận + leader duy nhất, không random idle', () => {
     const tasks = [{ id: 'T1', task: 'file_read', batchId: 'b' }, { id: 'T2', task: 'review', batchId: 'b' }];
-    const picked = pickQuickAssignment(tasks, [agent('busy', 'ACTIVE'), agent('free')], new Set(['T1']));
-    expect(picked).toEqual({ taskId: 'T2', agentId: 'free' });
-    expect(pickQuickAssignment(tasks, [agent('busy', 'ACTIVE')], new Set())).toBeNull();
+    const leader: GameAgentView = { ...agent('lead'), isLead: true };
+    const picked = pickQuickAssignment(tasks, [agent('busy', 'ACTIVE'), agent('free'), leader], new Set(['T1']));
+    expect(picked).toEqual({ taskId: 'T2', agentId: 'lead' });
+    expect(pickQuickAssignment(tasks, [agent('busy', 'ACTIVE'), agent('free')], new Set())).toBeNull();
   });
 
   it('timeline giữ tối đa 6 event mới nhất', () => {

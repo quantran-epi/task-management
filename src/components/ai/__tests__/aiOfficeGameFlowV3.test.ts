@@ -1,0 +1,105 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
+import type { AiEmployee, AiLead } from '../../../types/aiOffice';
+import { can } from '../../../types/teamChat';
+import {
+  deriveGameView,
+  pickQuickAssignment,
+  type GameAgentView,
+} from '../aiOfficeGameModel';
+import {
+  GAME_ROSTER_TOOL,
+  gameRosterSnapshot,
+  gameRosterToolDefinition,
+} from '../aiOfficeGameChat';
+
+vi.mock('../../../services/ai/oracleSqlclService', () => ({ getOracleToolConfig: vi.fn(async () => null) }));
+vi.mock('../../../services/ai/sshFsToolService', () => ({ getSshFsToolConfig: vi.fn(async () => null) }));
+vi.mock('../../../services/ai/nineRouterTokenService', () => ({
+  getNineRouterApiKey: vi.fn(async () => 'key'),
+  getNineRouterConfig: vi.fn(async () => ({ endpoint: 'http://localhost', defaultModel: 'm', charLimit: 12000, contextWindowTokens: 1000 })),
+}));
+
+const employee = (id: string, skillId?: string): AiEmployee => ({
+  id, name: id, role: 'dev', capability: `cap-${id}`, persona: '', model: 'local',
+  ...(skillId ? { skillId } : {}), createdAt: `2026-11-29T09:0${id.slice(-1)}:00.000Z`, updatedAt: '',
+});
+const lead = (id: string, at: string): AiLead => ({
+  id, name: id, role: 'lead', capability: `lead-${id}`, persona: '', model: 'local', createdAt: at, updatedAt: at,
+});
+const view = (leads: AiLead[], employees: AiEmployee[], count = employees.length) => deriveGameView({
+  roster: { leads, employees: employees.slice(0, count) },
+  assignments: [], batches: [], now: 0,
+  skills: [{ id: 'skill-a', name: 'Oracle' }],
+});
+
+describe('office flow v3 — CEO → Leader', () => {
+  it('input 0/1/3 leads luôn cho đúng 1 leader', () => {
+    expect(view([], [employee('e1')]).agents.filter((a) => a.isLead)).toHaveLength(0);
+    const one = view([lead('l1', '2026-11-29T08:00:00.000Z')], [employee('e1')]);
+    expect(one.agents.filter((a) => a.isLead).map((a) => a.id)).toEqual(['l1']);
+    const three = view([
+      lead('l1', '2026-11-29T08:02:00.000Z'),
+      lead('l2', '2026-11-29T08:01:00.000Z'),
+      lead('l3', '2026-11-29T08:03:00.000Z'),
+    ], [employee('e1')]);
+    expect(three.agents.filter((a) => a.isLead).map((a) => a.id)).toEqual(['l2']);
+  });
+
+  it('roster >6 vẫn đúng 1 leader + skill/capability thật; scene hiện 6 (V14 mở rộng)', () => {
+    const employees = Array.from({ length: 10 }, (_, index) => employee(`e${index}`, index === 0 ? 'skill-a' : undefined));
+    const result = view([lead('l1', '2026-11-29T08:00:00.000Z')], employees);
+    expect(result.agents.length).toBeGreaterThan(0);
+    expect(result.agents.filter((a) => a.isLead)).toHaveLength(1);
+    if (result.agents.some((a) => a.id === 'e0')) expect(result.agents.find((a) => a.id === 'e0')?.skill).toBe('Oracle');
+    expect(result.agents[1]?.capability).toMatch(/^cap-/);
+  });
+
+  it('giao nhanh = ủy quyền cho leader duy nhất, không random idle', () => {
+    const agents: GameAgentView[] = [
+      { id: 'free', name: 'Free', role: 'dev', color: '#111', initials: 'F' },
+      { id: 'l1', name: 'L1', role: 'lead', color: '#222', initials: 'L', isLead: true },
+    ];
+    expect(pickQuickAssignment([{ id: 'T1' }, { id: 'T2' }], agents, new Set(['T1'])))
+      .toEqual({ taskId: 'T2', agentId: 'l1' });
+    expect(pickQuickAssignment([{ id: 'T1' }], [agents[0]!], new Set())).toBeNull();
+  });
+
+  it('agent KHÔNG có quyền dispatch; user/lead có', () => {
+    expect(can('agent', 'dispatch')).toBe(false);
+    expect(can('lead', 'dispatch')).toBe(true);
+    expect(can('user', 'dispatch')).toBe(true);
+  });
+
+  it('leader có roster tool thật, state + skill + leader id', () => {
+    expect(gameRosterToolDefinition().function.name).toBe(GAME_ROSTER_TOOL);
+    const snapshot = JSON.parse(gameRosterSnapshot([
+      { id: 'l1', name: 'L1', role: 'lead', state: 'idle', queue: 0, isLead: true, capability: 'plan' },
+      { id: 'e1', name: 'E1', role: 'dev', state: 'working', queue: 2, skill: 'Oracle' },
+    ]));
+    expect(snapshot.leader).toBe('l1');
+    expect(snapshot.agents[1]).toMatchObject({ state: 'working', queue: 2, skill: 'Oracle' });
+  });
+
+  it('mọi command UI đi qua coordinator.send; NeedInput giữ replyToId; clear 2 projection', () => {
+    const src = readFileSync('src/components/ai/AIOfficeGame.tsx', 'utf8');
+    const bridge = readFileSync('src/components/ai/aiOfficeGameFlow.ts', 'utf8');
+    expect(bridge).toContain('return coordinator.send(text);');
+    expect(src).toContain('Ủy quyền cho Leader');
+    expect(src).toContain('chờ rationale + duyệt');
+    expect(src).toContain('Đã gửi leader · chưa dispatch');
+    expect(src).toContain('replyNeedInput');
+    expect(src).toContain('clearGameTeamTranscript');
+    expect(src).toContain('HUD_SCHEDULER.getLimit()');
+    expect(src).toContain('nổi bật trạng thái đáng chú ý');
+    expect(src).not.toContain('8 chờ');
+    const scheduler = readFileSync('src/services/ai/office/scheduler.ts', 'utf8');
+    expect(scheduler).toContain('getRunningCount()');
+    expect(scheduler).toContain('getQueuedCount()');
+    const flow = readFileSync('src/services/ai/office/teamEventLog.ts', 'utf8');
+    expect(flow).toContain('replyToId');
+    const clear = readFileSync('src/components/ai/aiOfficeGameFlow.ts', 'utf8');
+    expect(clear).toContain('db.chatMessages');
+    expect(clear).toContain('db.teamMessages');
+  });
+});

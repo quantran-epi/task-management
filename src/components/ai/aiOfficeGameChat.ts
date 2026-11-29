@@ -6,7 +6,7 @@ import type { TaskPlannerDatabase } from '../../db';
 import { getOracleToolConfig } from '../../services/ai/oracleSqlclService';
 import { getSshFsToolConfig } from '../../services/ai/sshFsToolService';
 import { getToolsForTurnWithRemote } from '../../services/ai/chatTurnTools';
-import { runAiOrchestratorLoop } from '../../services/ai/aiOrchestratorLoop';
+import { dispatchAiToolCall, runAiOrchestratorLoop } from '../../services/ai/aiOrchestratorLoop';
 import { isMutationTool } from '../../services/ai/aiTools';
 import { getNineRouterApiKey, getNineRouterConfig } from '../../services/ai/nineRouterTokenService';
 
@@ -75,12 +75,40 @@ export async function gameMutationCheck(
   };
 }
 
+/** Game-owned read-only roster tool — status + real capability/skill, never team ledger. */
+export const GAME_ROSTER_TOOL = 'office_roster';
+export interface GameRosterEntry {
+  id: string;
+  name: string;
+  role: string;
+  state: 'idle' | 'walking' | 'sitting' | 'working';
+  queue: number;
+  capability?: string | undefined;
+  skill?: string | undefined;
+  isLead?: boolean | undefined;
+}
+export function gameRosterToolDefinition() {
+  return {
+    type: 'function' as const,
+    function: {
+      name: GAME_ROSTER_TOOL,
+      description: 'Liệt kê roster văn phòng: trạng thái bận/rảnh, số việc xếp hàng, capability/kỹ năng thật và leader duy nhất. Dùng để phân việc hợp lý.',
+      parameters: { type: 'object' as const, properties: {}, required: [] as string[] },
+    },
+  };
+}
+export function gameRosterSnapshot(entries: readonly GameRosterEntry[]): string {
+  return JSON.stringify({ leader: entries.find((e) => e.isLead)?.id ?? null, agents: entries });
+}
+
 export interface GameChatTurnInput {
   db: TaskPlannerDatabase;
   prompt: string;
   history: readonly { role: 'user' | 'agent'; text: string; agentId?: string | undefined }[];
   recipients: readonly { id: string; name: string; role: string }[];
   channel: string;
+  /** Injected live game view. Chat owns transcript; this is read-only roster context. */
+  roster?: readonly GameRosterEntry[] | undefined;
   onDelta?: (delta: string) => void;
 }
 
@@ -93,12 +121,21 @@ export async function runGameChatTurn(input: GameChatTurnInput): Promise<string>
   ]);
   if (!apiKey?.trim()) throw new Error('Chưa cấu hình API Key AI trong Cài đặt.');
   const names = input.recipients.map((agent) => `${agent.id} (${agent.name} · ${agent.role})`).join(', ');
+  const roster = input.roster ?? [];
+  const leader = roster.find((agent) => agent.isLead);
   const system = [
     gameCapabilityPrompt(capability),
     input.channel === 'broadcast'
       ? `Tin này gửi tới toàn bộ roster: ${names}. Gắn tên agent khi trả lời cho từng người.`
       : `Tin này gửi tới ${names}. Trả lời với tư cách agent này.`,
+    leader
+      ? `Leader duy nhất: ${leader.name} (${leader.id}). Leader quản lý/chia việc; agent báo cáo/hỏi input qua send_message; brainstorm chỉ khi leader mời.`
+      : 'Không có leader trong roster; không tự tạo leader và không dispatch thay leader.',
+    `Hiện trạng roster: ${gameRosterSnapshot(roster)}. Dùng capability/skill và trạng thái bận/rảnh/xếp hàng để phối hợp; không random, không bịa kỹ năng, không đọc ledger team.`,
   ].join('\n\n');
+  const tools = input.roster
+    ? [...gameToolsForTurn(capability), gameRosterToolDefinition()]
+    : gameToolsForTurn(capability);
   const outcome = await runAiOrchestratorLoop({
     endpoint: config.endpoint,
     apiKey,
@@ -108,9 +145,13 @@ export async function runGameChatTurn(input: GameChatTurnInput): Promise<string>
       ...input.history.map((turn) => ({ role: turn.role === 'agent' ? 'assistant' as const : 'user' as const, content: turn.text })),
       { role: 'user', content: input.prompt },
     ],
-    tools: gameToolsForTurn(capability),
+    tools,
     db: input.db,
     onMutationCheck: gameMutationCheck,
+    ...(input.roster ? {
+      executeToolFn: async (name: string, args: Record<string, any>, toolDb: TaskPlannerDatabase) =>
+        name === GAME_ROSTER_TOOL ? gameRosterSnapshot(roster) : dispatchAiToolCall(name, args, toolDb),
+    } : {}),
     ...(input.onDelta ? { onTextChunk: input.onDelta } : {}),
   });
   return outcome.cleanResponse.trim() || 'Không có phản hồi từ engine AI.';
