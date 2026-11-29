@@ -65,7 +65,7 @@ metrics:
 - `deriveGameView` thuần: lead trước employee, mỗi agent tối đa 1 active assignment, bỏ terminal status, tool/category/desk/state/fallback đều derive; 10 scoped test xanh.
 - Chat 💬 gọi `openChatWithDraft({ type:'team', id: batch.teamId ?? agent.id, title: agent.name })`; drawer shell có sẵn chat/SSH/context/search/clear/compact.
 - UI responsive 375/768/1280 light/dark, không horizontal overflow, `pageerror=[]`, FPS 60 trong mọi cấu hình.
-- Camera xoay mượt: intent từ A/D/W/S/mũi tên được tích lũy rồi lerp trong rAF theo dt clamp 0.05; keydown không ghi góc trực tiếp; OrbitControls damping cho kéo chuột; preset dùng chung rAF target.
+- Camera xoay mượt theo prototype final: chỉ A/D/←/→, `Set` phím giữ + `yawGoal/yawCurrent`, dt clamp 0.05, unwrap góc, keyup/blur/focusin clear; W/S/Shift bị bỏ; OrbitControls damping cho kéo chuột; preset dùng chung rAF target.
 - Async boundary: `useLiveQuery` đọc async 4 bảng; tool regex/roster sort/ledger scan chạy `requestIdleCallback` (fallback `setTimeout 0`); render loop chỉ tính animation + project + render, không parse hay await logic nặng.
 
 ## Task Commits
@@ -74,8 +74,9 @@ metrics:
 2. **Task 1 GREEN** — `11e07937` (feat: pure deriveGameView)
 3. **Task 2** — `611099ef` (feat: game 3D + workbench integration)
 4. **Task 1 test correction** — `2fc10bb7` (test: teamId assertion theo batch)
+5. **UX final + review fixes** — `6edc65f2` (feat: camera Set phím, FX/minimap/NPC card, drag-drop, progress snapshot, mobile CSS)
 
-**Plan metadata:** orchestrator commit SUMMARY.md riêng.
+**Plan metadata:** `635cfd29` (docs: plan/summary/state).
 
 ## Files Created/Modified
 
@@ -130,7 +131,25 @@ metrics:
 - **Verification:** UAT click latency 43 ms, FPS 60 trong khi agent chạy.
 - **Committed in:** `611099ef`
 
-**Total deviations:** 4 auto-fixed (2 Rule 3, 2 Rule 2). Không scope creep, không đụng file isolation.
+**5. [Rule 1 - Bug] Progress/tool chain luôn 0 do snapshot sai**
+- **Found during:** independent review sau UAT
+- **Issue:** `progressOf()` tìm assignmentId trong `initials:state:progress`; task finished/localRuns bị `claimed` loại khỏi queue.
+- **Fix:** metrics snapshot có `tasks: [{id, agent, state, progress}]`; `claimed` bỏ finished.
+- **Committed in:** `6edc65f2`
+
+**6. [Rule 2 - Review gap] UX final prototype chưa đầy đủ**
+- **Found during:** independent review đối chiếu README + index-webgl.html
+- **Issue:** thiếu FX state, minimap/giờ máy, NPC card, drag-drop, tool icon/done, result pop; camera còn W/S/Shift; reduced-motion freeze cả simulation.
+- **Fix:** bổ sung全部 trong `AIOfficeGame.tsx/CSS`; camera Set phím + yawGoal/yawCurrent; tách `reducedMotion` khỏi progress simulation; listener change.
+- **Committed in:** `6edc65f2`
+
+**7. [Rule 3 - Blocking] Debug object thiếu `positions`**
+- **Found during:** UAT sau patch
+- **Issue:** `window.__aiOfficeGame.positions` undefined → `pageerror` lặp, minimap 0 dot.
+- **Fix:** wire `positions`/`emitFx` vào Object.assign debug.
+- **Committed in:** `6edc65f2`
+
+**Total deviations:** 7 auto-fixed. Không scope creep, không đụng file isolation.
 
 ## Issues Encountered
 
@@ -147,9 +166,12 @@ metrics:
 - Chrome thật `chromium.launch({ channel:'chrome', headless:true })`, không flag SwiftShader/ANGLE:
   - 375/768/1280 × light/dark: `overflow=0`, `pageerror=[]`, FPS 60 ở 5/6 cấu hình và 60 ở cấu hình còn lại sau warm-up.
   - Ảnh: `bva-375-light.png`, `bva-375-dark.png`, `bva-768-light.png`, `bva-768-dark.png`, `bva-1280-light.png`, `bva-1280-dark.png` trong thư mục quick task.
-  - Camera: `a/d/w/s` + 4 mũi tên đều đổi vị trí (delta 0.066–0.716); `cameraSteps=8`.
-  - Typing: focus radio rồi `ArrowLeft`/`w` → camera unchanged.
-  - Easing: 11 bước trung gian, deltas 0.126→0.002, `smoothRotation=true`.
+  - Camera final: giữ `d/a/ArrowRight/ArrowLeft` 1s sample 100ms → 4/4 smooth, max delta 0.99–1.90, `pageerror=[]`; W/S/Shift no-op (`wsIgnored=true`).
+  - Typing: focus form → camera unchanged; focusin clear phím.
+  - Easing: `yawGoal/yawCurrent` + dt clamp, unwrap góc; preset/drag vẫn mượt.
+  - Mobile 375 light/dark: banner 51px, sidebar 220px, overflow 0, FPS 60; nút Giao việc disabled nền trong suốt (secondary).
+  - Ảnh final: `bva-final-375-light.png`, `bva-final-375-dark.png`, `bva-final-1280-light.png`.
+  - Minimap 2 dot real roster, tool icon/done, NPC card, drag-drop + result pop có mặt trong DOM.
   - Chat 💬 mở drawer, text `team` scope hiện; `chatOpened=true`.
   - Responsive under load: click phase tab trong khi scene chạy `43–64 ms`, FPS trước/sau đều 60.
 
@@ -175,3 +197,4 @@ Tab game sẵn sàng dùng; rủi ro còn lại: roster thật đang rỗng trê
 - 5 file created/updated tồn tại trên disk.
 - 4 commit hash tồn tại trong git history.
 - Scoped test 10/10, tsc sạch, build exit 0, isolation diff trống.
+- 5 commit hash tồn tại (thêm `6edc65f2`).
