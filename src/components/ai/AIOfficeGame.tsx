@@ -2132,7 +2132,15 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       if (pos) value[agent.id] = deskIndexForSeat(pos);
     }
     const timer = window.setTimeout(() => {
-      void db.settings.put({ key: GAME_SEAT_SLOTS_KEY, value }).catch(() => undefined);
+      void db.settings.get(GAME_SEAT_SLOTS_KEY).then((row) => {
+        const stored = row?.value;
+        if (stored && typeof stored === 'object' && !Array.isArray(stored)) {
+          const previous = stored as Record<string, unknown>;
+          const keys = new Set([...Object.keys(previous), ...Object.keys(value)]);
+          if ([...keys].every((key) => previous[key] === value[key])) return;
+        }
+        void db.settings.put({ key: GAME_SEAT_SLOTS_KEY, value }).catch(() => undefined);
+      }).catch(() => undefined);
     }, 250);
     return () => window.clearTimeout(timer);
   }, [db, view.agents, seatMap]);
