@@ -334,9 +334,20 @@ Tab game sẵn sàng dùng; rủi ro còn lại: roster thật đang rỗng trê
 *Plan: 261129-bva*
 *Completed: 2026-11-29*
 
+## Review v6 FIX — CRITICAL occupied giữa segment
+
+| Finding | Trạng thái | Evidence |
+|---------|------------|----------|
+| Cache static invalidation chỉ xét endpoint | FIXED | `cachedNavEdge` bỏ cache hoàn toàn khi có occupied; recompute theo point-to-segment. Perf occupied ~152ms, no-occupied ~3.7ms, threshold test 200ms |
+| Repro `[-6,4] -> [6,4]` qua agent `[0,4]` | FIXED | first leg từ điểm nằm clearance tĩnh chỉ phải clear occupied; các leg sau clear tuyệt đối; thêm test assert riêng both cases |
+| Repro `[-7.4,-4.9] -> [7.4,4.9]` qua `[-6.5,-1]` / `[-6.5,-0.5]` | FIXED | 2 repro test pass; route không cắt agent |
+| `safeDestination` both-blocked trả from | FIXED | fallback lattice node gần đích nhất, test không trùng from |
+
+Commit code: `178b62af`. Scoped tests 59/59 (4 file), `tsc --noEmit` sạch, `vite build` exit 0. Chrome thật channel=chrome, headless, không GPU flag: FPS 60, state walking/idle, pageerror rỗng. Console error duy nhất: `localhost:20128/v1/models` connection refused (LLM provider local không chạy, ngoài scope game). Preview tạm 4174, browser/context/port/temp đã đóng và xoá; không đụng dev server 5173 hay worker khác.
+
 ## Self-Check: PASSED
 
 - 5 file created/updated tồn tại trên disk.
-- 4 commit hash tồn tại trong git history.
-- Scoped test 10/10, tsc sạch, build exit 0, isolation diff trống.
-- 5 commit hash tồn tại (thêm `6edc65f2`).
+- 6 commit hash tồn tại trong git history (thêm `6edc65f2`, `178b62af`).
+- Scoped test 59/59, tsc sạch, build exit 0, isolation diff trống.
+- Chrome thật FPS 60, pageerror rỗng; console error duy nhất là LLM provider local `localhost:20128` ngoài scope.
