@@ -5,9 +5,10 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { chmod, mkdir, readFile, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { openAsBlob } from 'node:fs';
+import { chmod, mkdir, readFile, readdir, realpath, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const DEFAULT_DIR_NAME = join('.taskmate', 'telegram-bridge');
@@ -20,12 +21,66 @@ const BACKOFF_MIN = 2000;
 const BACKOFF_MAX = 30000;
 const FLUSH_INTERVAL_MS = 2000;
 const SEND_TIMEOUT_MS = 10000;
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+const PHOTO_EXTENSIONS = new Map([['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg']]);
 const QUARANTINE_DIR_NAME = 'quarantine';
 const HTML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const PLAIN_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
 
 export function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => HTML_ENTITIES[ch]);
+}
+
+function photoRoots({ env = process.env, workdir = process.cwd(), home = homedir(), dir } = {}) {
+  const roots = [resolve(workdir), dir ? resolve(dir) : join(home, DEFAULT_DIR_NAME), resolve(tmpdir())];
+  const extra = typeof env.TELEGRAM_BRIDGE_PHOTO_DIRS === 'string' ? env.TELEGRAM_BRIDGE_PHOTO_DIRS : '';
+  for (const entry of extra.split(/[:\n]/).filter(Boolean)) {
+    if (isAbsolute(entry)) roots.push(resolve(entry));
+  }
+  return [...new Set(roots)];
+}
+
+function withinRoots(path, roots) {
+  return roots.some((root) => {
+    const rel = relative(root, path);
+    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel) && !rel.split(sep).includes('..'));
+  });
+}
+
+async function resolvedRoots(roots) {
+  const result = [];
+  for (const root of roots) {
+    try {
+      result.push(await realpath(root));
+    } catch {
+      // Root may not exist yet; keep the absolute path for containment checks.
+      result.push(resolve(root));
+    }
+  }
+  return [...new Set(result)];
+}
+
+async function readPhotoFile({ photo, roots, fileReader }) {
+  if (typeof photo !== 'string' || photo.trim() === '') throw new Error('photo path rỗng');
+  if (!isAbsolute(photo)) throw new Error('photo path không tuyệt đối');
+  if (photo.includes('\0') || photo.split(/[\\/]/).includes('..')) throw new Error('photo path không hợp lệ');
+
+  const expected = PHOTO_EXTENSIONS.get(extname(photo).toLowerCase());
+  if (!expected) throw new Error('photo extension không được hỗ trợ');
+
+  const reader = fileReader ?? ((path) => openAsBlob(path, { type: expected }));
+  const real = await realpath(photo);
+  const safeRoots = await resolvedRoots(roots);
+  if (!withinRoots(real, safeRoots)) throw new Error('photo path ngoài allowlist');
+
+  const info = await stat(real);
+  if (!info.isFile() || info.size === 0 || info.size > MAX_PHOTO_BYTES) throw new Error('photo kích thước không hợp lệ');
+
+  const blob = await reader(real);
+  if (!(blob instanceof Blob)) throw new Error('photo reader không trả Blob');
+  if (blob.type !== expected) throw new Error('photo MIME không khớp extension');
+  if (blob.size === 0 || blob.size > MAX_PHOTO_BYTES) throw new Error('photo Blob kích thước không hợp lệ');
+  return { blob, filename: basename(real) || 'photo' };
 }
 
 function codePoint(value) {
@@ -165,6 +220,10 @@ export function createTelegramBridge({
   log = (line) => console.log(`[telegram-bridge] ${line}`),
   flushIntervalMs = FLUSH_INTERVAL_MS,
   now = () => Date.now(),
+  fileReader,
+  formDataImpl = FormData,
+  env = process.env,
+  photoRoots: allowedPhotoRoots = photoRoots({ dir, env }),
 } = {}) {
   const inboxDir = join(dir, 'inbox');
   const outboxDir = join(dir, 'outbox');
@@ -319,26 +378,54 @@ export function createTelegramBridge({
         continue;
       }
       const htmlText = payload.text.slice(0, MAX_TEXT);
-      const htmlBody = { chat_id: chatId, text: htmlText, parse_mode: 'HTML' };
-      const attempts = [htmlBody];
+      const hasPhoto = payload.photo !== undefined && payload.photo !== null && payload.photo !== '';
+      let photo;
+      if (hasPhoto) {
+        try {
+          photo = await readPhotoFile({ photo: payload.photo, roots: allowedPhotoRoots, fileReader });
+        } catch {
+          if (stopped || flushController.signal.aborted) return;
+          log('Không đọc được ảnh outbox, chuyển quarantine thay vì gửi caption trơ.');
+          await quarantineOutboxFile(name, path);
+          continue;
+        }
+      }
+
+      const attempts = [];
+      const send = hasPhoto
+        ? (caption) => {
+            const form = new formDataImpl();
+            form.set('chat_id', String(chatId));
+            form.set('photo', photo.blob, photo.filename);
+            if (caption.length > 0) form.set('caption', caption);
+            return fetchImpl(apiUrl('sendPhoto'), {
+              method: 'POST',
+              body: form,
+              signal: AbortSignal.any([flushController.signal, AbortSignal.timeout(SEND_TIMEOUT_MS)]),
+            });
+          }
+        : (text, parseMode) => sendMessage({ chat_id: chatId, text, ...(parseMode ? { parse_mode: parseMode } : {}) });
+
+      const firstCaption = hasPhoto ? htmlToPlain(htmlText).slice(0, MAX_TEXT) : htmlText;
       try {
-        let response = await sendMessage(htmlBody);
+        attempts.push(firstCaption);
+        let response = await send(firstCaption, hasPhoto ? undefined : 'HTML');
         if (response.status === 400) {
-          log('sendMessage từ chối HTML (400), thử lại plain text.');
-          const plainBody = { chat_id: chatId, text: htmlToPlain(htmlText).slice(0, MAX_TEXT) };
-          attempts.push(plainBody);
-          response = await sendMessage(plainBody);
+          const plainCaption = htmlToPlain(firstCaption).slice(0, MAX_TEXT);
+          log(hasPhoto ? 'sendPhoto từ chối caption (400), thử lại caption plain.' : 'sendMessage từ chối HTML (400), thử lại plain text.');
+          attempts.push(plainCaption);
+          response = await send(plainCaption);
         }
         if (response.ok) {
           await unlink(path).catch(() => {});
           outboxFailures.delete(name);
         } else {
-          log(`sendMessage lỗi HTTP ${response.status} sau ${attempts.length} lần thử.`);
+          log(`${hasPhoto ? 'sendPhoto' : 'sendMessage'} lỗi HTTP ${response.status} sau ${attempts.length} lần thử.`);
           await noteOutboxFailure(name, path);
         }
       } catch {
         if (stopped || flushController.signal.aborted) return;
-        log('sendMessage lỗi mạng.');
+        log(`${hasPhoto ? 'sendPhoto' : 'sendMessage'} lỗi mạng.`);
         await noteOutboxFailure(name, path);
       }
     }

@@ -12,6 +12,7 @@ Bridge là tiến trình Node độc lập, không phải runtime của TaskMate
 | `TELEGRAM_BRIDGE_ALLOWED_CHAT_IDS` | Danh sách chat ID cách nhau bằng dấu phẩy, chỉ số nguyên dương. Ưu tiên hơn file config. |
 | `TELEGRAM_BRIDGE_CONFIG` | Đường dẫn file JSON cấu hình, đặt ngoài repo. |
 | `TELEGRAM_BRIDGE_DIR` | Thư mục chứa `state.json`, `inbox/`, `outbox/`. Mặc định `~/.taskmate/telegram-bridge`. |
+| `TELEGRAM_BRIDGE_PHOTO_DIRS` | Tùy chọn. Danh sách thư mụcabsolute (phân cách bằng `:` hoặc xuống dòng) được phép đọc ảnh outbox, cộng thêm với workdir, bridge dir và temp dir hệ thống. |
 
 File config mẫu (`~/.taskmate/telegram-bridge/config.json`, ngoài repo):
 
@@ -63,6 +64,42 @@ CẦN DUYỆT
 
 Markup do session tạo đã được escape nên bridge không escape lại; cắt 4000 ký tự là cắt thô theo ký tự, tag có thể dangling → Telegram 400 → fallback plain text tự động. Không retry vô hạn.
 
+## Gửi ảnh thật qua outbox
+
+Payload ảnh là phần mở rộng của payload text, **không thay thế** text-only:
+
+```json
+{
+  "id": "report-2",
+  "chatId": 123456789,
+  "text": "<b>KẾT QUẢ UAT</b>\n• Ảnh màn hình đính kèm",
+  "photo": "/Users/.../task-management/.planning/quick/.../uat-1280.png"
+}
+```
+
+- `photo` **bắt buộc là đường dẫn tuyệt đối** tới file `.png`, `.jpg` hoặc `.jpeg` (không nhận URL, base64 hay đường dẫn tương đối). Ảnh thuộc repo/workdir, bridge dir, temp dir hệ thống, hoặc thư mục khai báo trong `TELEGRAM_BRIDGE_PHOTO_DIRS`. Bridge `realpath` rồi kiểm tra nằm trong allowlist → symlink/path traversal ra ngoài bị từ chối.
+- Giới hạn: file > 10 MB, file rỗng, extension/MIME không khớp → **không gửi caption trơ**, outbox file vào quarantine, chỉ log metadata trung tính (không log token/chat ID/response body).
+- Gửi qua Telegram `sendPhoto` với `multipart/form-data`: `chat_id` vẫn re-check whitelist; `photo` là Blob đọc từ đĩa; `caption` là `text` đã bỏ tag HTML rồi cắt 4000 ký tự. Text-only vẫn dùng `sendMessage` + `parse_mode: "HTML"` y hệt cũ.
+- Nếu Telegram trả 400 do caption/parse, bridge thử lại đúng 1 lần với caption plain. Retry/backoff/quarantine giữ nguyên cơ chế sendMessage (tối đa 3 lần).
+
+Ví dụ coordinator ghi outbox kèm ảnh (dùng `escapeHtml` cho mọi dữ liệu lạ):
+
+```js
+import { escapeHtml } from './telegram-bridge.mjs';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+const chatId = 123456789;
+const id = 'report-2';
+const text = `<b>UAT CHROME</b>\n• ${escapeHtml('1280 light/dark')}`;
+const photo = join(process.cwd(), '.planning/quick/261129-grd-telegram-bridge-h-tr-g-i-nh-qua-outbox', 'uat-1280.png');
+await writeFile(
+  join(process.env.TELEGRAM_BRIDGE_DIR, 'outbox', `${id}.json`),
+  `${JSON.stringify({ id, chatId, text, photo })}\n`,
+  { mode: 0o600 },
+);
+```
+
 ## Chạy dưới session điều phối
 
 Mô hình chốt: mở các Claude worker + đúng 1 session điều phối. Session điều phối là nơi duy nhất tiêu thụ inbox và ghi outbox bằng công cụ Claude Code có sẵn; script chỉ báo tín hiệu, **không spawn `claude` và không tạo session rời rạc**.
@@ -79,7 +116,7 @@ Chỉ 1 lệnh npm cần chạy: `npm run telegram:control` (chạy bridge + wat
 
 1. Thấy `INBOX <id>.json` trên stdout của `telegram:control`.
 2. `npm run telegram:inbox-once` → nhận một dòng JSON `{ id, chatId, text, command, args }` (hoặc `NO_INBOX`). Không archive ở bước này.
-3. Session điều phối tự xử lý bằng công cụ Claude Code, rồi ghi `<dir>/outbox/<id>.json` = `{ id, chatId, text }` tối đa 4000 ký tự, `text` là HTML theo mục "Format báo cáo HTML" (bridge tự cắt và gửi `parse_mode: "HTML"`, fallback plain khi 400).
+3. Session điều phối tự xử lý bằng công cụ Claude Code, rồi ghi `<dir>/outbox/<id>.json` = `{ id, chatId, text }` tối đa 4000 ký tự, `text` là HTML theo mục "Format báo cáo HTML" (bridge tự cắt và gửi `parse_mode: "HTML"`, fallback plain khi 400). Muốn gửi ảnh thật thì thêm trường `photo` theo mục "Gửi ảnh thật qua outbox".
 4. `npm run telegram:archive -- <id>` — chỉ move inbox sang archive khi outbox đã tồn tại. Nếu session quyết định không phản hồi, dùng `npm run telegram:archive -- <id> --force`; cờ này là lựa chọn rõ ràng, bỏ qua hàng rào outbox.
 
 `TELEGRAM_WATCHER_POLL_MS` đặt chu kỳ poll (mặc định 1000ms, chỉ nhận số nguyên dương). Log watcher chỉ có trạng thái và tên file inbox (`update_id`), không token/chat ID/nội dung lệnh.

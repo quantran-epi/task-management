@@ -629,6 +629,200 @@ test('gửi hỏng retry bounded rồi quarantine, không gửi vô hạn', asyn
   assert.deepEqual(await readdir(join(dir, 'outbox')), []);
 });
 
+const PNG_BYTES = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nScAAAAASUVORK5CYII=',
+  'base64',
+);
+const JPEG_BYTES = Buffer.from(
+  '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAv/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCdABmX/9k=',
+  'base64',
+);
+const PHOTO_MIME = new Map([['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg']]);
+
+async function makePhotoFile(dir, name = 'sample.png', bytes = PNG_BYTES) {
+  const path = join(dir, name);
+  await writeFile(path, bytes, { mode: 0o600 });
+  return path;
+}
+
+function blobFileReader(bytes) {
+  return async (path) => {
+    const ext = join(path).slice(path.lastIndexOf('.')).toLowerCase();
+    return new Blob([bytes], { type: PHOTO_MIME.get(ext) ?? 'application/octet-stream' });
+  };
+}
+
+function methodFetchWithPhotos(handlers, calls) {
+  return async (url, init) => {
+    const method = init?.method === 'POST'
+      ? String(url).endsWith('/sendPhoto') ? 'sendPhoto' : 'sendMessage'
+      : 'getUpdates';
+    calls.push({ url: String(url), init: init ?? {}, method });
+    const queue = handlers[method] ?? [];
+    const next = queue.shift();
+    if (!next) throw new Error(`${method} fetch queue exhausted`);
+    return typeof next === 'function' ? next(url, init) : next;
+  };
+}
+
+async function runPhotoTest(t, {
+  photo,
+  sendResponses = [jsonResponse({ ok: true })],
+  bytes = PNG_BYTES,
+  fileReader,
+  extraRoots = [],
+  logs = [],
+  text = '<b>TIÊU ĐỀ</b>',
+  dir: existingDir,
+}) {
+  const dir = existingDir ?? await makeTempDir(t);
+  await mkdir(join(dir, 'outbox'), { recursive: true });
+  const outboxFile = join(dir, 'outbox', 'photo.json');
+  await writeFile(outboxFile, JSON.stringify({ id: 'photo', chatId: ALLOWED, text, ...(photo ? { photo } : {}) }));
+  const calls = [];
+  const bridge = createTelegramBridge({
+    fetchImpl: methodFetchWithPhotos(
+      { getUpdates: [blockedGetUpdates()], sendPhoto: sendResponses, sendMessage: sendResponses },
+      calls,
+    ),
+    config: await makeConfig(dir),
+    dir,
+    fileReader: fileReader ?? blobFileReader(bytes),
+    photoRoots: [dir, ...extraRoots],
+    log: (line) => logs.push(line),
+  });
+  const running = bridge.run();
+  await waitFor(async () => logs.length > 0 || !await readFile(outboxFile, 'utf8').then(() => true, () => false).catch(() => false));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  bridge.stop();
+  await running;
+  return {
+    calls: calls.filter((call) => call.method === 'sendPhoto' || call.method === 'sendMessage'),
+    outboxFile,
+    dir,
+  };
+}
+
+test('outbox có photo → sendPhoto multipart đúng whitelist, caption plain slice 4000', async (t) => {
+  const dir = await makeTempDir(t);
+  const photo = await makePhotoFile(dir);
+  const longText = `<b>TIÊU ĐỀ</b>\n• ${'x'.repeat(4100)}`;
+  const { calls, outboxFile } = await runPhotoTest(t, { dir, photo, text: longText });
+
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /\/sendPhoto$/);
+  assert.equal(calls[0].init.headers, undefined);
+  const form = calls[0].init.body;
+  assert.equal(form instanceof FormData, true);
+  assert.equal(form.get('chat_id'), String(ALLOWED));
+  assert.equal(form.get('caption'), `<b>TIÊU ĐỀ</b>\n• ${'x'.repeat(4100)}`.slice(0, 4000).replace(/<[^>]*>/g, '').slice(0, 4000));
+  const photoPart = form.get('photo');
+  assert.equal(photoPart instanceof Blob, true);
+  assert.equal(photoPart.type, 'image/png');
+  assert.equal(photoPart.size, PNG_BYTES.length);
+  assert.equal(form.get('parse_mode'), null);
+  assert.equal(await readFile(outboxFile, 'utf8').then(() => true, () => false), false);
+});
+
+test('outbox photo với jpg MIME khớp → sendPhoto có photo Blob', async (t) => {
+  const dir = await makeTempDir(t);
+  const photo = await makePhotoFile(dir, 'shot.jpg', JPEG_BYTES);
+  const { calls } = await runPhotoTest(t, { dir, photo, bytes: JPEG_BYTES });
+
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /\/sendPhoto$/);
+  const photoPart = calls[0].init.body.get('photo');
+  assert.equal(photoPart.type, 'image/jpeg');
+  assert.equal(photoPart.size, JPEG_BYTES.length);
+});
+
+test('outbox photo 400 → retry caption plain 1 lần rồi xoá file', async (t) => {
+  const dir = await makeTempDir(t);
+  const logs = [];
+  const photo = await makePhotoFile(dir);
+  const { calls, outboxFile } = await runPhotoTest(t, {
+    dir,
+    photo,
+    sendResponses: [jsonResponse({ ok: false }, 400), jsonResponse({ ok: true })],
+    logs,
+  });
+
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].url, /\/sendPhoto$/);
+  assert.match(calls[1].url, /\/sendPhoto$/);
+  assert.match(logs.join('\n'), /sendPhoto.*400.*plain/);
+  assert.equal(await readFile(outboxFile, 'utf8').then(() => true, () => false), false);
+});
+
+test('outbox photo nằm ngoài allowlist → quarantine, không gọi sendPhoto', async (t) => {
+  const outside = await makeTempDir(t);
+  const photo = await makePhotoFile(outside);
+  const { calls, outboxFile, dir } = await runPhotoTest(t, { photo });
+
+  assert.equal(calls.length, 0);
+  assert.equal(await readFile(outboxFile, 'utf8').then(() => true, () => false), false);
+  const quarantined = await readdir(join(dir, 'quarantine'));
+  assert.equal(quarantined.length, 1);
+});
+
+test('outbox photo path traversal → quarantine, không đọc file ngoài allowlist', async (t) => {
+  const outside = await makeTempDir(t);
+  const photo = await makePhotoFile(outside);
+  const { calls, dir } = await runPhotoTest(t, { photo: `${outside}/../${outside.split('/').pop()}/sample.png` });
+
+  assert.equal(calls.length, 0);
+  assert.equal((await readdir(join(dir, 'quarantine'))).length, 1);
+});
+
+test('outbox photo extension/MIME sai → quarantine, không gửi', async (t) => {
+  const dir = await makeTempDir(t);
+  const badExt = await makePhotoFile(dir, 'malware.txt');
+  const badMime = await makePhotoFile(dir, 'mismatch.png');
+  const first = await runPhotoTest(t, { photo: badExt });
+  assert.equal(first.calls.length, 0);
+  assert.equal((await readdir(join(first.dir, 'quarantine'))).length, 1);
+
+  const second = await runPhotoTest(t, {
+    photo: badMime,
+    fileReader: async () => new Blob([PNG_BYTES], { type: 'application/octet-stream' }),
+  });
+  assert.equal(second.calls.length, 0);
+  assert.equal((await readdir(join(second.dir, 'quarantine'))).length, 1);
+});
+
+test('outbox photo > 10MB → quarantine, không gọi sendPhoto', async (t) => {
+  const dir = await makeTempDir(t);
+  const big = await makePhotoFile(dir, 'big.png', Buffer.alloc(10 * 1024 * 1024 + 1, 1));
+  const { calls, dir: bridgeDir } = await runPhotoTest(t, { photo: big, bytes: big });
+
+  assert.equal(calls.length, 0);
+  assert.equal((await readdir(join(bridgeDir, 'quarantine'))).length, 1);
+});
+
+test('outbox photo đọc hỏng → quarantine, không gửi caption trơ', async (t) => {
+  const dir = await makeTempDir(t);
+  const photo = await makePhotoFile(dir);
+  const { calls, dir: bridgeDir } = await runPhotoTest(t, {
+    photo,
+    fileReader: async () => { throw new Error('read failed'); },
+  });
+
+  assert.equal(calls.length, 0);
+  assert.equal((await readdir(join(bridgeDir, 'quarantine'))).length, 1);
+});
+
+test('outbox text-only vẫn sendMessage HTML, không gọi sendPhoto', async (t) => {
+  const { calls } = await runPhotoTest(t, { text: '<b>BÁO CÁO</b>' });
+
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /\/sendMessage$/);
+  assert.deepEqual(JSON.parse(calls[0].init.body), {
+    chat_id: ALLOWED,
+    text: '<b>BÁO CÁO</b>',
+    parse_mode: 'HTML',
+  });
+});
+
 test('gọi flushOutbox đồng thời chỉ gửi mỗi file một lần', async (t) => {
   const dir = await makeTempDir(t);
   await mkdir(join(dir, 'outbox'), { recursive: true });
