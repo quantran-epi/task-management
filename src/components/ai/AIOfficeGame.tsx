@@ -29,6 +29,7 @@ import {
   inferCategory,
   isBusy,
   isTaskTaken,
+  clampPanTarget,
   phaseFromKey,
   pickQuickAssignment,
   pointBlocked,
@@ -482,6 +483,16 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     controls.maxDistance = 28;
     controls.maxPolarAngle = Math.PI / 2.05;
     controls.target.set(0, 1, 0);
+    controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
+    const clampPan = () => {
+      const t = controls.target;
+      const [x, z] = clampPanTarget(t.x, t.z);
+      if (x === t.x && z === t.z) return;
+      const dx = x - t.x, dz = z - t.z;
+      t.x = x; t.z = z;
+      camera.position.x += dx; camera.position.z += dz;
+    };
+    controls.addEventListener('change', clampPan);
     controls.update();
     scene.add(new THREE.HemisphereLight(0xffffff, 0xbda989, 1.5));
     const sun = new THREE.DirectionalLight(0xfff3dc, 1.9);
@@ -581,18 +592,81 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         sBox(0.17, h, 0.34, -7.55 + i * 0.34, y + h / 2 + 0.05, -3.9, noteColors[(i + 1) % 5] ?? 0xffffff, 0.03);
       }
     }
-    staticAdd(cylGeo(0.36, 0.4, 0.56, 14), material(0xc47a54, 0.85), 7.15, 0.3, -4.2);
-    for (const [x, y, z, s] of [[7.15, 1.05, -4.2, 1], [6.82, 0.92, -4.02, 0.78], [7.5, 0.96, -4.32, 0.82]]) {
-      staticAdd(icoGeo((s ?? 1) * 0.5, 1), material(0x63b47a, 0.88), x ?? 0, y ?? 0, z ?? 0, 0.2, 0, 0.18);
-    }
-    const desk = (x: number, z: number, rot = 0, topColor = 0xd9ac78) => {
+    // Ghế xoay liền mạch: đệm 2 lớp, tựa lưng bo 2 đoạn + thành đỡ, tay vịn,
+    // trụ/cần nâng, đế 5 cánh + bánh xe, vệt tiếp xúc mờ. Ghế khách = 4 chân.
+    const officeChair = (
+      place: (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx?: number, ry?: number, rz?: number) => void,
+      cx: number, cz: number, face = 0, color = 0x7f9ec0, kind: 'task' | 'guest' = 'task'
+    ) => {
+      const c = Math.cos(face), s = Math.sin(face);
+      const P = (geo: THREE.BufferGeometry, mat: THREE.Material, lx: number, ly: number, lz: number, rx = 0, ry = 0, rz = 0) =>
+        place(geo, mat, cx + lx * c + lz * s, ly, cz - lx * s + lz * c, rx, face + ry, rz);
+      const fabric = material(color, 0.88), frame = material(0x64758a, 0.55), wheel = material(0x445266, 0.72);
+      P(roundedGeo(0.86, 0.006, 0.8, 0.02), material(0x71849a, 0.95, { transparent: true, opacity: 0.15, depthWrite: false }), 0, 0.016, 0);
+      if (kind === 'guest') {
+        for (const [lx, lz] of [[-0.26, -0.22], [0.26, -0.22], [-0.26, 0.22], [0.26, 0.22]]) {
+          P(cylGeo(0.028, 0.036, 0.44, 7), frame, lx ?? 0, 0.23, lz ?? 0, 0, 0, (lx ?? 0) * 0.12);
+        }
+        P(roundedGeo(0.6, 0.095, 0.56, 0.08), fabric, 0, 0.49, 0);
+        P(roundedGeo(0.56, 0.5, 0.1, 0.09), fabric, 0, 0.79, 0.27, -0.1);
+        P(roundedGeo(0.44, 0.07, 0.035, 0.02), frame, 0, 0.62, 0.23, -0.1);
+        return;
+      }
+      P(cylGeo(0.12, 0.15, 0.1, 10), frame, 0, 0.14, 0);
+      for (let i = 0; i < 5; i += 1) {
+        const a = i * Math.PI * 2 / 5;
+        P(roundedGeo(0.07, 0.05, 0.48, 0.025), frame, Math.sin(a) * 0.22, 0.13, Math.cos(a) * 0.22, 0, a);
+        P(cylGeo(0.055, 0.055, 0.05, 8), wheel, Math.sin(a) * 0.45, 0.07, Math.cos(a) * 0.45);
+      }
+      P(cylGeo(0.055, 0.075, 0.34, 10), material(0xa8b9c8, 0.45), 0, 0.34, 0);
+      P(cylGeo(0.045, 0.045, 0.18, 8), frame, 0, 0.55, 0);
+      P(roundedGeo(0.045, 0.03, 0.16, 0.015), frame, 0.09, 0.44, -0.04, 0, 0.5);
+      P(roundedGeo(0.66, 0.09, 0.62, 0.1), material(0x5d7897, 0.9), 0, 0.5, 0);
+      P(roundedGeo(0.62, 0.13, 0.58, 0.11), fabric, 0, 0.57, 0);
+      P(roundedGeo(0.6, 0.5, 0.11, 0.1), fabric, 0, 0.94, 0.28, -0.11);
+      P(roundedGeo(0.52, 0.32, 0.1, 0.09), fabric, 0, 1.2, 0.33, -0.13);
+      for (const lx of [-0.27, 0.27]) {
+        P(roundedGeo(0.06, 0.46, 0.07, 0.03), frame, lx, 0.77, 0.22, -0.14);
+        P(roundedGeo(0.08, 0.055, 0.38, 0.04), frame, lx, 0.75, 0.02);
+        P(roundedGeo(0.1, 0.045, 0.3, 0.04), fabric, lx, 0.79, 0);
+      }
+    };
+
+    // Cây lá thật: chậu bo, đất, thân, 5 nhánh × 3 chùm lá 3 tông.
+    const leafyTree = (x: number, z: number, scale = 1) => {
+      staticAdd(cylGeo(0.4 * scale, 0.48 * scale, 0.62 * scale, 14), material(0xc47a54, 0.86), x, 0.31 * scale, z);
+      staticAdd(cylGeo(0.36 * scale, 0.36 * scale, 0.04, 14), material(0x6a533c, 0.96), x, 0.63 * scale, z);
+      staticAdd(cylGeo(0.055 * scale, 0.075 * scale, 1.05 * scale, 8), material(0x8a6b4b, 0.9), x, 1.1 * scale, z);
+      for (let b = 0; b < 5; b += 1) {
+        const ang = b * 1.26, len = (0.42 + (b % 2) * 0.12) * scale;
+        staticAdd(cylGeo(0.026 * scale, 0.032 * scale, len, 7), material(0x8a6b4b, 0.9),
+          x + Math.cos(ang) * len / 2, 1.35 * scale + Math.sin(b) * 0.1, z + Math.sin(ang) * len / 2, 0, 0, Math.PI / 2 - ang * 0.3);
+        const lx = x + Math.cos(ang) * len, lz = z + Math.sin(ang) * len;
+        for (let k = 0; k < 3; k += 1) {
+          const dark = k === 0 ? 0x3f8f62 : k === 1 ? 0x63b47a : 0x88c98f;
+          staticAdd(icoGeo((0.34 - k * 0.06) * scale, 1), material(dark, 0.88),
+            lx + Math.cos(ang + k) * 0.08, 1.55 * scale + k * 0.14, lz + Math.sin(ang + k) * 0.08, 0.25, ang, 0.16);
+        }
+      }
+      staticAdd(icoGeo(0.5 * scale, 1), material(0x63b47a, 0.88), x, 1.72 * scale, z, 0.2, 0, 0.14);
+      staticAdd(icoGeo(0.34 * scale, 1), material(0x88c98f, 0.88), x + 0.16 * scale, 1.9 * scale, z + 0.1 * scale, 0.3, 0.4, 0.2);
+    };
+    leafyTree(7.35, 3.4, 1);
+    leafyTree(7.15, -4.2, 0.72);
+    staticAdd(cylGeo(0.24, 0.2, 0.3, 10), material(0xd9a974, 0.85), -7.4, 2.15, -2.0);
+    staticAdd(cylGeo(0.2, 0.2, 0.03, 10), material(0x6a533c, 0.96), -7.4, 2.31, -2.0);
+    for (let k = 0; k < 4; k += 1) staticAdd(icoGeo(0.19 - k * 0.02, 1), material(k % 2 ? 0x63b47a : 0x88bc8d, 0.88), -7.4 + (k - 1.5) * 0.12, 2.5 + k * 0.09, -2.0, 0.3, k * 0.5, 0.2);
+
+    const DESK_ROLE_COLORS = [0x8d7fc0, 0x7f9ec0, 0x7f9ec0, 0x7f9ec0, 0x7f9ec0];
+    const desk = (x: number, z: number, rot: number, topColor: number, role: number) => {
       const c = Math.cos(rot), s = Math.sin(rot);
       const P = (lx: number, ly: number, lz: number): [number, number, number] =>
         [x + lx * c + lz * s, ly, z - lx * s + lz * c];
       const S = (geo: THREE.BufferGeometry, mat: THREE.Material, lx: number, ly: number, lz: number, rx = 0, ry = 0, rz = 0) =>
         staticAdd(geo, mat, ...P(lx, ly, lz), rx, rot + ry, rz);
-      const wood = material(0x936a47, 0.86);
-      const metal = material(0x64758a, 0.5);
+      const wood = material(0x936a47, 0.86), metal = material(0x64758a, 0.5), light = material(0xfaf6ec, 0.85);
+      const blue = material(0x4668d8, 0.62), teal = material(0x2aa5a0, 0.62);
+      const paper = material(0xfdf7e9, 0.9), ink = material(0x40506b, 0.7);
       S(roundedGeo(2.65, 0.16, 1.25, 0.11), material(topColor, 0.72), 0, 0.76, 0);
       for (const [lx, lz] of [[-1.15, -0.5], [1.15, -0.5], [-1.15, 0.5], [1.15, 0.5]]) {
         S(roundedGeo(0.12, 0.68, 0.12, 0.04), wood, lx ?? 0, 0.37, lz ?? 0);
@@ -601,36 +675,90 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       for (let i = 0; i < 2; i += 1) S(roundedGeo(0.72, 0.025, 0.025, 0.01), metal, -0.72, 0.55 - i * 0.18, 0.24);
       S(roundedGeo(0.86, 0.52, 0.07, 0.06), material(0x415068, 0.45), 0.05, 1.1, -0.3);
       S(roundedGeo(0.79, 0.45, 0.02, 0.04), material(0x9ed7d2, 0.35, { emissive: 0x2c6663, emissiveIntensity: 0.22 }), 0.05, 1.1, -0.25);
+      for (let i = 0; i < 4; i += 1) {
+        const lineColor = i === 0 ? 0x4668d8 : i === 3 ? 0x2aa5a0 : 0xe9f7f2;
+        S(roundedGeo(0.5 - (i % 2) * 0.14, 0.022, 0.008, 0.004), material(lineColor, 0.6, { emissive: lineColor, emissiveIntensity: 0.25 }), -0.18, 1.24 - i * 0.09, -0.23);
+      }
+      S(roundedGeo(0.18, 0.1, 0.008, 0.01), material(0xffdca8, 0.55, { emissive: 0xffd08a, emissiveIntensity: 0.2 }), 0.32, 1.16, -0.23);
       S(cylGeo(0.045, 0.045, 0.24, 10), metal, 0.05, 0.93, -0.3);
       S(cylGeo(0.18, 0.2, 0.05, 12), metal, 0.05, 0.84, -0.3);
-      S(roundedGeo(0.72, 0.045, 0.25, 0.03), material(0xfaf6ec, 0.85), 0.05, 0.86, 0.28);
-      S(cylGeo(0.09, 0.09, 0.2, 12), material(0xf2f5f7, 0.6), 0.92, 0.94, 0.22);
-      S(torusGeo(0.09, 0.022), material(0xf2f5f7, 0.6), 1.03, 0.94, 0.22, 0, Math.PI / 2);
-      S(roundedGeo(0.82, 0.13, 0.72, 0.12), material(0x7f9ec0, 0.85), 0, 0.56, 1.22);
-      S(roundedGeo(0.8, 0.72, 0.14, 0.12), material(0x7f9ec0, 0.85), 0, 1.02, 1.56, -0.12);
-      S(cylGeo(0.06, 0.06, 0.5, 10), metal, 0, 0.3, 1.22);
-      for (const [lx, lz] of [[-0.32, 0.92], [0.32, 0.92], [-0.32, 1.52], [0.32, 1.52]]) {
-        S(sphereGeo(0.07, 8, 6), material(0x445266, 0.7), lx ?? 0, 0.08, lz ?? 0);
+      S(roundedGeo(0.72, 0.045, 0.25, 0.03), light, 0.05, 0.86, 0.28);
+      // Dây chạy ra sau monitor, không cắt bàn phím.
+      S(roundedGeo(0.012, 0.012, 0.34, 0.004), material(0x35435a, 0.85), 0.05, 0.96, -0.06);
+      S(roundedGeo(0.012, 0.012, 0.16, 0.004), material(0x35435a, 0.85), 0.28, 0.82, -0.29, 0, 0.5);
+      S(roundedGeo(0.022, 0.014, 0.012, 0.004), material(0x8fd8c6, 0.5, { emissive: 0x2aa5a0, emissiveIntensity: 0.25 }), 0.4, 1.06, -0.255);
+      // Cốc: đáy chạm mặt bàn y=.84, quai nhỏ hơn thân.
+      S(cylGeo(0.075, 0.085, 0.16, 12), material(0xf2f5f7, 0.55), 0.92, 0.94, 0.22);
+      S(roundedGeo(0.13, 0.012, 0.13, 0.01), material(0xe9e3d4, 0.8), 0.92, 0.842, 0.22);
+      S(torusGeo(0.06, 0.016), material(0xf2f5f7, 0.55), 1.03, 0.94, 0.22, 0, Math.PI / 2);
+      // Đồ theo role (leader / ba / architect / dev / qa).
+      if (role === 0) {
+        S(roundedGeo(0.52, 0.035, 0.38, 0.04), teal, -0.92, 0.87, -0.18, 0, 0.08);
+        S(roundedGeo(0.46, 0.025, 0.3, 0.03), paper, -0.92, 0.9, -0.18, 0, 0.08);
+        S(cylGeo(0.035, 0.035, 0.34, 8), blue, 1.08, 0.96, -0.18, 0, 0, Math.PI / 2);
+        S(roundedGeo(0.34, 0.06, 0.22, 0.03), material(0xe9d9bd, 0.88), 1.05, 0.87, 0.36);
+      } else if (role === 1) {
+        for (let i = 0; i < 3; i += 1) {
+          S(roundedGeo(0.2, 0.016, 0.2, 0.02), material(noteColors[i] ?? 0xffffff, 0.9), -0.98 + i * 0.22, 0.88 + i * 0.002, -0.32, 0, 0, (i - 1) * 0.05);
+        }
+        S(roundedGeo(0.52, 0.34, 0.025, 0.04), material(0x415068, 0.5), 0.72, 1.03, -0.32, 0.12);
+        S(roundedGeo(0.44, 0.26, 0.012, 0.02), teal, 0.72, 1.03, -0.3, 0.12);
+        S(roundedGeo(0.58, 0.035, 0.4, 0.03), paper, -0.72, 0.85, 0.42, 0, -0.14);
+      } else if (role === 2) {
+        S(cylGeo(0.055, 0.055, 0.62, 10), material(0xdfc08a, 0.85), -1.0, 0.9, -0.24, 0, 0, Math.PI / 2);
+        S(roundedGeo(0.56, 0.02, 0.38, 0.02), material(0xbfe3f5, 0.8), -0.66, 0.86, -0.24, 0, 0.12);
+        for (let i = 0; i < 2; i += 1) S(roundedGeo(0.3, 0.022, 0.018, 0.01), blue, -0.66, 0.88, -0.32 + i * 0.16, 0, 0.12);
+        S(roundedGeo(0.38, 0.05, 0.26, 0.03), material(0xdcd2f7, 0.8), 1.0, 0.87, 0.34);
+      } else if (role === 3) {
+        S(roundedGeo(0.72, 0.42, 0.05, 0.05), material(0x35445b, 0.6), 0.72, 1.18, -0.38, -0.1);
+        S(roundedGeo(0.64, 0.34, 0.012, 0.03), material(0xa7e0da, 0.35, { emissive: 0x2c6663, emissiveIntensity: 0.3 }), 0.72, 1.18, -0.35, -0.1);
+        S(cylGeo(0.055, 0.055, 0.03, 10), ink, 1.18, 0.96, 0.28);
+        S(roundedGeo(0.24, 0.035, 0.16, 0.03), paper, -0.98, 0.87, 0.34, 0, 0.2);
+      } else {
+        S(roundedGeo(0.62, 0.04, 0.44, 0.03), paper, -0.96, 0.87, 0.32, 0, -0.12);
+        for (let i = 0; i < 3; i += 1) S(roundedGeo(0.42, 0.012, 0.026, 0.01), ink, -0.96, 0.9, 0.22 + i * 0.1, 0, -0.12);
+        S(torusGeo(0.16, 0.035), material(0xf2f5f7, 0.75), 1.1, 1.02, 0.28, Math.PI / 2);
+        S(roundedGeo(0.22, 0.05, 0.16, 0.03), teal, 1.1, 0.87, 0.28);
       }
+      // Đèn bàn + vệt sáng + lịch để bàn.
+      S(cylGeo(0.13, 0.15, 0.035, 12), metal, -1.12, 0.87, 0.12);
+      S(cylGeo(0.025, 0.035, 0.3, 8), material(0x64758a, 0.45), -1.12, 1.03, 0.12);
+      S(cylGeo(0.05, 0.16, 0.13, 12), material(0xe7c9a2, 0.7), -1.12, 1.23, 0.12);
+      S(cylGeo(0.14, 0.14, 0.012, 12), material(0xffdca8, 0.55, { emissive: 0xffd08a, emissiveIntensity: 0.55 }), -1.12, 1.17, 0.12);
+      S(roundedGeo(0.32, 0.006, 0.26, 0.01), material(0xffe9b0, 0.95, { transparent: true, opacity: 0.24, emissive: 0xffd08a, emissiveIntensity: 0.3 }), -1.12, 0.855, 0.3);
+      S(roundedGeo(0.26, 0.02, 0.18, 0.02), material(0xe9e3d4, 0.9), -0.1, 0.86, 0.42, 0, 0.1);
+      S(roundedGeo(0.2, 0.012, 0.12, 0.01), material(noteColors[role % noteColors.length] ?? 0xffffff, 0.9), -0.1, 0.875, 0.42, 0, 0.1);
+      for (let i = 0; i < 3; i += 1) S(roundedGeo(0.4, 0.006, 0.012, 0.005), ink, -0.72, 0.872, 0.4 + i * 0.07, 0, -0.14);
+      // Khe hở + 2 bút + contact highlight mềm trên mặt bàn.
+      S(roundedGeo(1.9, 0.04, 0.07, 0.02), material(0x7b5940, 0.9), 0, 0.66, -0.56);
+      S(cylGeo(0.014, 0.014, 0.26, 7), ink, -0.5, 0.865, -0.34, 0, 0, Math.PI / 2);
+      S(cylGeo(0.014, 0.014, 0.26, 7), blue, -0.44, 0.865, -0.34, 0, 0, Math.PI / 2);
+      S(roundedGeo(2.5, 0.006, 1.1, 0.02), material(0xffffff, 0.95, { transparent: true, opacity: 0.08, depthWrite: false }), 0, 0.847, 0);
+      const chairPos = P(0, 0, 1.22);
+      officeChair(staticAdd, chairPos[0], chairPos[2], rot, DESK_ROLE_COLORS[role], 'task');
     };
-    desk(-4.4, -1.7);
-    desk(-1.2, -3.2);
-    desk(2, -3.2);
-    desk(4.6, -1.4);
-    desk(0.4, 1.7, Math.PI, 0xd2a06c);
+    desk(-4.4, -1.7, 0, 0xd9ac78, 0);
+    desk(-1.2, -3.2, 0, 0xd9ac78, 1);
+    desk(2, -3.2, 0, 0xd9ac78, 2);
+    desk(4.6, -1.4, 0, 0xd9ac78, 3);
+    desk(0.4, 1.7, Math.PI, 0xd2a06c, 4);
     // Meeting corner, printer, files, water, cork board, clock.
     staticAdd(cylGeo(1.05, 1.05, 0.05, 20), material(0xd5e7dc, 0.92), -5.1, 0.045, 4.05);
     staticAdd(cylGeo(0.08, 0.08, 0.52, 10), material(0xa97e56, 0.8), -5.1, 0.31, 4.05);
     staticAdd(cylGeo(0.7, 0.76, 0.1, 18), material(0xe7c07f, 0.76), -5.1, 0.64, 4.05);
     for (const ang of [-0.7, 1.4, 3.5]) {
       const cx = -5.1 + Math.cos(ang) * 1.45, cz = 4.05 + Math.sin(ang) * 1.45;
-      staticAdd(cylGeo(0.3, 0.34, 0.07, 12), material(0x7f9ec0, 0.85), cx, 0.5, cz);
-      staticAdd(roundedGeo(0.56, 0.56, 0.12, 0.1), material(0x7f9ec0, 0.85), cx + Math.cos(ang) * 0.22, 0.82, cz + Math.sin(ang) * 0.22, 0, -ang);
-      staticAdd(cylGeo(0.05, 0.05, 0.4, 8), material(0x64758a, 0.5), cx, 0.25, cz);
+      officeChair(staticAdd, cx, cz, -ang, 0x7f9ec0, 'guest');
     }
+    // Printer: dây nguồn → ổ cắm, 3 nút, khe giấy + giấy nhô.
     sBox(1.65, 0.82, 0.72, 6.85, 0.42, 1.15, 0xa8b9c8, 0.08);
     sBox(1.45, 0.1, 0.62, 6.85, 0.93, 1.15, 0xf2f5f7, 0.04);
     sBox(1.05, 0.48, 0.52, 6.85, 1.22, 1.14, 0xe8edf2, 0.07);
+    sBox(0.9, 0.02, 0.06, 6.85, 1.48, 1.14, 0x64758a, 0.01);
+    sBox(0.86, 0.018, 0.3, 6.85, 1.49, 1.02, 0xfdf7e9, 0.01);
+    for (let i = 0; i < 3; i += 1) staticAdd(cylGeo(0.026, 0.026, 0.012, 8), material(noteColors[i] ?? 0xffffff, 0.6), 6.55 + i * 0.16, 1.24, 0.86);
+    sBox(0.012, 0.012, 0.5, 7.5, 0.12, 0.92, 0x35435a, 0.004);
+    sBox(0.22, 0.16, 0.05, 7.62, 0.09, 0.68, 0xfaf6ec, 0.02);
     sBox(1.5, 2.15, 0.55, 7.18, 1.08, -2.35, 0xc69b6d, 0.07);
     for (const y of [0.4, 0.95, 1.5]) {
       sBox(1.24, 0.06, 0.5, 7.18, y, -2.02, 0xe0bd8e, 0.02);
@@ -640,6 +768,57 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     staticAdd(cylGeo(0.28, 0.32, 0.56, 14), material(0x9ed7d2, 0.38, { transparent: true, opacity: 0.82 }), -7.15, 1.27, 4.35);
     sBox(2.3, 1.5, 0.08, -7.86, 3.15, -1.1, 0xd9a974, 0.06, Math.PI / 2);
     staticAdd(cylGeo(0.4, 0.4, 0.07, 20), material(0xfffaf0, 0.7), -0.45, 3.85, -5.24, Math.PI / 2);
+    // Ảnh treo tường phải, rèm cửa, thảm 2 lớp + thảm nhỏ, dây cáp/ổ cắm.
+    sBox(1.3, 0.95, 0.05, 4.9, 3.1, -5.32, 0xb8895e, 0.06);
+    sBox(1.12, 0.78, 0.02, 4.9, 3.1, -5.28, 0xddeed9, 0.03);
+    staticAdd(icoGeo(0.2, 0), material(0x63b47a, 0.85), 4.7, 3.08, -5.26);
+    sBox(0.18, 2.4, 0.05, -6.5, 3.0, -5.22, 0xe8c79c, 0.03);
+    sBox(0.18, 2.4, 0.05, -2.8, 3.0, -5.22, 0xe8c79c, 0.03);
+    staticAdd(cylGeo(1.35, 1.35, 0.012, 24), material(0xb9d3c4, 0.92), 1.4, 0.018, 2.4);
+    staticAdd(cylGeo(1.05, 1.05, 0.014, 24), material(0xe4d3b0, 0.92), 1.4, 0.026, 2.4);
+    sBox(0.9, 0.012, 0.6, -6.2, 0.02, 0.8, 0xcbb69c, 0.02);
+    for (let i = 0; i < 3; i += 1) staticAdd(cylGeo(0.012, 0.012, 0.3, 6), material(0x35435a, 0.85), 7.45 + i * 0.1, 0.015, -1.2, 0, 0, Math.PI / 2);
+    sBox(0.22, 0.16, 0.05, 7.68, 0.09, -1.2, 0xfaf6ec, 0.02);
+    // Đèn trần + chùm + vệt sáng.
+    staticAdd(cylGeo(0.018, 0.018, 0.9, 8), material(0x64758a, 0.5), 1.2, 4.55, 0.4);
+    staticAdd(cylGeo(0.05, 0.42, 0.3, 14), material(0xe7c9a2, 0.72), 1.2, 3.95, 0.4);
+    staticAdd(cylGeo(0.36, 0.36, 0.014, 14), material(0xffe9b0, 0.55, { emissive: 0xffd08a, emissiveIntensity: 0.45 }), 1.2, 3.8, 0.4);
+    staticAdd(cylGeo(1.5, 1.5, 0.01, 24), material(0xffe9b0, 0.95, { transparent: true, opacity: 0.09, depthWrite: false }), 1.2, 0.035, 0.4);
+    // Bàn phụ góc họp (sổ + cốc), tủ thấp + 3 hộp, vali có tay kéo/bánh xe.
+    sBox(1.2, 0.06, 0.75, -3.1, 0.72, 3.72, 0xd9ac78, 0.05);
+    for (const lx of [-0.48, 0.48]) for (const lz of [-0.26, 0.26]) sBox(0.07, 0.68, 0.07, -3.1 + lx, 0.35, 3.72 + lz, 0x936a47, 0.02);
+    sBox(0.42, 0.03, 0.3, -3.3, 0.765, 3.7, 0xfdf7e9, 0.02);
+    staticAdd(cylGeo(0.06, 0.07, 0.13, 10), material(0xf2f5f7, 0.55), -2.85, 0.82, 3.72);
+    sBox(1.7, 0.9, 0.8, -4.4, 0.45, 4.75, 0xc69b6d, 0.06);
+    for (let i = 0; i < 3; i += 1) sBox(0.46, 0.26, 0.6, -4.95 + i * 0.55, 1.03, 4.75, noteColors[i] ?? 0xffffff, 0.03);
+    staticAdd(cylGeo(0.18, 0.2, 0.3, 8), material(0xc47a54, 0.85), -5.05, 1.13, 4.75);
+    staticAdd(icoGeo(0.26, 1), material(0x63b47a, 0.88), -5.05, 1.4, 4.75, 0.2, 0, 0.14);
+    sBox(0.8, 0.42, 0.66, -2.2, 0.24, 4.82, 0x64758a, 0.06);
+    for (const lx of [-0.25, 0.25]) staticAdd(cylGeo(0.07, 0.07, 0.06, 8), material(0x445266, 0.72), -2.2 + lx, 0.05, 4.82);
+    sBox(0.05, 0.62, 0.05, -2.2, 0.62, 4.82, 0xa8b9c8, 0.02);
+    sBox(0.2, 0.05, 0.05, -2.2, 0.94, 4.82, 0xa8b9c8, 0.02);
+    // Bể cá nước: chân đỡ, khung, nước trong + phản chiếu, sỏi, cây nước, phụ kiện.
+    const TANK = { x: 6.9, y: 1.62, z: -1.0, w: 1.5, h: 0.72, d: 0.62 };
+    sBox(1.62, 0.08, 0.72, TANK.x, 1.2, TANK.z, 0x8fa5b8, 0.04);
+    for (const sx of [-0.68, 0.68]) for (const sz of [-0.26, 0.26]) sBox(0.08, 1.2, 0.08, TANK.x + sx, 0.6, TANK.z + sz, 0x64758a, 0.02);
+    sBox(TANK.w, 0.06, TANK.d, TANK.x, TANK.y - TANK.h / 2, TANK.z, 0x6f8aa3, 0.04);
+    sBox(TANK.w, 0.06, TANK.d, TANK.x, TANK.y + TANK.h / 2, TANK.z, 0x9fc6c8, 0.03);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) sBox(0.055, TANK.h, 0.055, TANK.x + sx * TANK.w / 2, TANK.y, TANK.z + sz * TANK.d / 2, 0x7f9ec0, 0.02);
+    sBox(TANK.w - 0.1, TANK.h - 0.1, TANK.d - 0.06, TANK.x, TANK.y, TANK.z + 0.01, 0x74d3d8, 0.05, 0, 0.16);
+    staticAdd(roundedGeo(TANK.w - 0.16, 0.018, TANK.d - 0.1, 0.01), material(0xd8fbf7, 0.1, { transparent: true, opacity: 0.62, emissive: 0x9ed7d2, emissiveIntensity: 0.4 }), TANK.x, TANK.y + TANK.h / 2 - 0.04, TANK.z + 0.02);
+    for (let i = 0; i < 3; i += 1) staticAdd(roundedGeo(TANK.w - 0.2 - i * 0.06, 0.01, 0.035, 0.005), material(0xffffff, 0.1, { transparent: true, opacity: 0.16, emissive: 0xffffff, emissiveIntensity: 0.15 }), TANK.x, TANK.y + 0.12 + i * 0.13, TANK.z + TANK.d / 2 - 0.02);
+    for (let i = 0; i < 11; i += 1) staticAdd(sphereGeo(0.055 + (i % 3) * 0.012, 7, 5), material(i % 2 ? 0xe9d9bd : 0xb9c9ae, 0.95), TANK.x - 0.58 + (i % 6) * 0.22, TANK.y - 0.29, TANK.z - 0.12 + (i % 3) * 0.1);
+    for (const px of [6.42, 7.32]) {
+      staticAdd(cylGeo(0.018, 0.025, 0.3, 7), material(0x3f9c76, 0.85), px, TANK.y - 0.12, TANK.z - 0.06);
+      for (let k = 0; k < 3; k += 1) staticAdd(icoGeo(0.075 - k * 0.012, 0), material(0x63b47a, 0.82), px + (k - 1) * 0.05, TANK.y + 0.02 + k * 0.05, TANK.z - 0.06, 0.4, 0, 0.3);
+    }
+    sBox(0.2, 0.26, 0.18, 7.55, 1.65, -0.66, 0x64758a, 0.04);
+    staticAdd(cylGeo(0.03, 0.03, 0.3, 6), material(0x8fa5b8, 0.6), 7.55, 1.86, -0.66);
+    staticAdd(cylGeo(0.012, 0.012, 0.26, 6), material(0x8fd8c6, 0.6), 7.42, 1.78, -0.7, 0, 0, -0.3);
+    sBox(0.14, 0.1, 0.14, 6.32, 1.68, -0.66, 0xffd9c9, 0.03);
+    staticAdd(cylGeo(0.04, 0.04, 0.06, 8), material(0xe7c9a2, 0.7), 6.32, 1.76, -0.66);
+    staticAdd(cylGeo(0.07, 0.09, 0.04, 10), material(0x9ed7d2, 0.4, { emissive: 0x9ed7d2, emissiveIntensity: 0.4 }), 6.95, 2.03, -1.0);
+    staticAdd(roundedGeo(1.1, 0.012, 0.34, 0.01), material(0xd8fbf7, 0.1, { transparent: true, opacity: 0.28, emissive: 0x9ed7d2, emissiveIntensity: 0.35 }), TANK.x, 0.26, TANK.z - 0.45);
     for (const bucket of staticBuckets.values()) {
       const merged = mergeGeometries(bucket.geo, false);
       if (!merged) continue;
@@ -650,6 +829,53 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       bucket.geo.forEach((g) => g.dispose());
     }
     staticBuckets.clear();
+
+    // 4 cá + 4 bọt: animate trong rAF, ẩn khi camera xa > 22 (active culling).
+    const fishGroup = new THREE.Group();
+    scene.add(fishGroup);
+    const fish: Array<{ group: THREE.Group; tail: THREE.Mesh; phase: number; speed: number; baseY: number; z: number }> = [];
+    const fishPalettes = [[0xffb26b, 0xff8f5c], [0x6fb7e8, 0x2f7fb0], [0xff8f9c, 0xc75e74], [0xffd980, 0xd2a63f]];
+    for (let i = 0; i < 4; i += 1) {
+      const palette = fishPalettes[i] ?? fishPalettes[0]!;
+      const bodyMat = material(palette[0] ?? 0xffb26b, 0.42, { emissive: palette[1] ?? 0xff8f5c, emissiveIntensity: 0.3 });
+      const bellyMat = material(0xfff3d8, 0.5, { emissive: 0xffdca8, emissiveIntensity: 0.18 });
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(sphereGeo(0.12, 12, 8), bodyMat);
+      body.scale.set(1.6, 0.9, 0.75);
+      const belly = new THREE.Mesh(sphereGeo(0.085, 10, 7), bellyMat);
+      belly.scale.set(1.35, 0.55, 0.5); belly.position.set(0.01, -0.04, 0.045);
+      const tail = new THREE.Mesh(icoGeo(0.1, 0), bodyMat);
+      tail.position.x = -0.2; tail.scale.set(1.5, 0.95, 0.18);
+      const fin = new THREE.Mesh(icoGeo(0.055, 0), bodyMat);
+      fin.position.set(-0.02, 0.085, 0); fin.scale.set(0.9, 0.7, 0.22);
+      const eye = new THREE.Mesh(sphereGeo(0.024, 7, 6), material(0x1c2734, 0.35));
+      eye.position.set(0.14, 0.04, 0.085);
+      g.add(body, belly, tail, fin, eye);
+      fishGroup.add(g);
+      fish.push({ group: g, tail, phase: i * 1.7, speed: 0.28 + i * 0.07, baseY: TANK.y - 0.08 + (i % 3) * 0.09, z: TANK.z - 0.06 + (i % 2) * 0.1 });
+    }
+    const bubbles: Array<{ mesh: THREE.Mesh; seed: number; x: number; z: number }> = [];
+    const bubbleMat = remember(new THREE.MeshBasicMaterial({ color: 0xe6ffff, transparent: true, opacity: 0.55, depthWrite: false }));
+    for (let i = 0; i < 4; i += 1) {
+      const mesh = new THREE.Mesh(sphereGeo(0.022 + i * 0.004, 6, 5), bubbleMat);
+      fishGroup.add(mesh);
+      bubbles.push({ mesh, seed: i * 0.37, x: TANK.x - 0.45 + i * 0.28, z: TANK.z - 0.02 });
+    }
+    const tankCenter = new THREE.Vector3(TANK.x, TANK.y, TANK.z);
+    const animateTank = (time: number) => {
+      fishGroup.visible = camera.position.distanceTo(tankCenter) <= 22;
+      if (!fishGroup.visible) return;
+      for (const f of fish) {
+        const phase = time * f.speed + f.phase;
+        f.group.position.set(TANK.x + Math.sin(phase) * 0.52, f.baseY + Math.sin(time * 1.3 + f.phase) * 0.045, f.z);
+        f.group.rotation.y = Math.cos(phase) >= 0 ? 0 : Math.PI;
+        f.tail.rotation.y = Math.sin(time * 7 + f.phase) * 0.55;
+      }
+      for (const b of bubbles) {
+        const t = (time * 0.35 + b.seed) % 1;
+        b.mesh.position.set(b.x + Math.sin(time * 2 + b.seed) * 0.02, TANK.y - 0.28 + t * 0.55, b.z);
+      }
+    };
 
     const skinMat = material(0xf4c9a6, 0.82);
     const hairMat = material(0x3d3546, 0.88);
@@ -933,7 +1159,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     // Camera intent is accumulated by key events, then eased inside rAF with
     // a clamped dt. No direct angle writes on keydown — rotation stays smooth.
     const keyState = new Set<string>();
-    const CAM_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD']);
+    const CAM_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD']);
     let yawGoal = 0;
     let yawCurrent = 0;
     const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -944,6 +1170,21 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     };
     syncCameraGoals();
     const updateCameraKeys = (dt: number) => {
+      if (keyState.has('ShiftLeft') || keyState.has('ShiftRight')) {
+        let px = 0, pz = 0;
+        if (keyState.has('ArrowLeft')) px -= 1;
+        if (keyState.has('ArrowRight')) px += 1;
+        if (keyState.has('ArrowUp')) pz -= 1;
+        if (keyState.has('ArrowDown')) pz += 1;
+        if (px || pz) {
+          const [tx, tz] = clampPanTarget(controls.target.x + px * 4 * dt, controls.target.z + pz * 4 * dt);
+          const dx = tx - controls.target.x, dz = tz - controls.target.z;
+          controls.target.x = tx; controls.target.z = tz;
+          camera.position.x += dx; camera.position.z += dz;
+          metrics.cameraSteps += 1;
+        }
+        return;
+      }
       const left = keyState.has('ArrowLeft') || keyState.has('KeyA');
       const right = keyState.has('ArrowRight') || keyState.has('KeyD');
       if (!left && !right) return;
@@ -1068,6 +1309,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         project(runtime, ms);
       }
       controls.update();
+      if (!reducedMotion) animateTank(time);
       renderer.render(scene, camera);
       fpsFrames += 1;
       metrics.frames += 1;
@@ -1096,16 +1338,20 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
 
     const setCamera = (mode: CameraMode) => {
       const preset = CAMERA_PRESETS[mode];
-      controls.target.set(preset.target[0], preset.target[1], preset.target[2]);
+      const [tx, tz] = clampPanTarget(preset.target[0], preset.target[2]);
+      const shiftX = tx - preset.target[0], shiftZ = tz - preset.target[2];
+      const target = new THREE.Vector3(tx, preset.target[1], tz);
+      controls.target.copy(target);
       cameraGoal = {
-        pos: new THREE.Vector3(preset.pos[0], preset.pos[1], preset.pos[2]),
-        target: new THREE.Vector3(preset.target[0], preset.target[1], preset.target[2]),
+        pos: new THREE.Vector3(preset.pos[0] + shiftX, preset.pos[1], preset.pos[2] + shiftZ),
+        target,
       };
     };
     const focusAgent = (id: string) => {
       const runtime = runtimes.get(id);
       if (!runtime) return;
-      const target = new THREE.Vector3(runtime.root.position.x, 1.2, runtime.root.position.z);
+      const [tx, tz] = clampPanTarget(runtime.root.position.x, runtime.root.position.z);
+      const target = new THREE.Vector3(tx, 1.2, tz);
       camOffset.subVectors(camera.position, controls.target);
       const distance = Math.max(7, Math.min(12, camOffset.length()));
       camOffset.setLength(distance);
@@ -1115,6 +1361,10 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     };
     const releaseCameraKeys = () => { keyState.clear(); };
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+        if (!typingInForm(event.target)) keyState.add(event.code);
+        return;
+      }
       if (!CAM_KEYS.has(event.code) || typingInForm(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
       if (document.activeElement && typingInForm(document.activeElement)) return;
       event.preventDefault();
@@ -1465,14 +1715,14 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('right')} title="Xoay phải">↷</button>
         <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('zoom')} title="Zoom">+</button>
         <button type="button" onClick={() => { const id = hoverAgentId ?? selectedAgentId; if (id) window.__aiOfficeGame?.focusAgent(id); }} title="Focus agent (F)">F</button>
-        <span className="ai-office-game__hint">A/D · ←/→ xoay · F focus · 1/2/3 tab · kéo task → agent</span>
+        <span className="ai-office-game__hint">A/D · ←/→ xoay · kéo giữa/Shift+←→↑↓ pan · F focus · 1/2/3 tab · kéo task → agent</span>
       </div>
       {showOnboard && (
         <div className="ai-office-game__onboard" role="dialog" aria-label="Hướng dẫn nhanh">
           <b>Chào mừng đến Văn phòng AI</b>
           <span>Kéo task vào agent — agent bận vẫn nhận, việc mới xếp hàng.</span>
           <span>Badge trên đầu agent là chat giả lập, không gọi LLM.</span>
-          <span>A/D hoặc ←/→ xoay camera; F focus; 1/2/3 đổi tab.</span>
+          <span>A/D hoặc ←/→ xoay; kéo giữa chuột hoặc Shift+←/→/↑/↓ để pan; F focus; 1/2/3 đổi tab.</span>
           <button type="button" onClick={() => {
             setShowOnboard(false);
             try { window.localStorage.setItem(ONBOARD_KEY, '1'); } catch { /* storage blocked */ }

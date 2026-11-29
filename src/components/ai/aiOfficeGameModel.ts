@@ -439,9 +439,20 @@ export type Obstacle = ObstacleRect | ObstacleCircle;
 export interface OccupiedAgent { pos: Position; radius: number }
 
 const NAV_CLEARANCE = 0.32;
-const DESK_CENTERS: readonly Position[] = [
+export const DESK_CENTERS: readonly Position[] = [
   [-4.4, -1.7], [-1.2, -3.2], [2, -3.2], [4.6, -1.4], [0.4, 1.7],
 ];
+/** V4: each desk has a role-specific prop set; index matches DESK_CENTERS. */
+export const DESK_ROLES = ['leader', 'ba', 'architect', 'dev', 'qa'] as const;
+export type DeskRole = typeof DESK_ROLES[number];
+/** V4 camera pan bounds, shared by middle-drag, Shift+Arrow, presets and focus. */
+export const PAN_BOUNDS = { x: [-7.2, 7.2] as const, z: [-4.8, 4.8] as const };
+export function clampPanTarget(x: number, z: number): Position {
+  return [
+    Math.max(PAN_BOUNDS.x[0], Math.min(PAN_BOUNDS.x[1], x)),
+    Math.max(PAN_BOUNDS.z[0], Math.min(PAN_BOUNDS.z[1], z)),
+  ];
+}
 const rect = (cx: number, cz: number, w: number, d: number): ObstacleRect => ({
   kind: 'rect', minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2,
 });
@@ -454,6 +465,11 @@ export const OFFICE_OBSTACLES: readonly Obstacle[] = [
   { kind: 'circle', center: [7.15, -4.2], radius: 0.6 },
   rect(-7.15, 4.35, 0.62, 0.62),
   rect(-6.85, -3.9, 2.1, 0.48),
+  // V4 object pass: sát tường/đồ thấp, không chắn lối đi giữa các bàn.
+  rect(-3.1, 3.72, 1.2, 0.75), // bàn phụ góc họp (dời khỏi ghế khách)
+  rect(-4.4, 4.75, 1.7, 0.8), // tủ thấp + 3 hộp lưu trữ
+  rect(-2.2, 4.82, 0.8, 0.66), // vali có tay kéo/bánh xe
+  { kind: 'circle', center: [7.35, 3.4], radius: 0.48 }, // chậu cây lớn
 ];
 
 function blockedByRect(x: number, z: number, box: ObstacleRect, clearance: number): boolean {
@@ -676,14 +692,17 @@ export function advanceAlongPath(
 }
 
 /** Idle roam zones with purpose (office landmarks), clamped inside the room. */
+/** V4: thêm góc đọc/bàn phụ, tất cả tránh bàn/ghế/máy in/bể cá/object mới. */
 export const IDLE_ZONES: readonly Position[] = [
-  [-3.4, 4.05], // beside round meeting table
+  [-3.4, 2.65], // beside round meeting table, clear of V4 side table
   [-5.3, -3.9], // bookshelf aisle
   [5.9, -3.3], // plant corner
   [-6.0, 2.7], // water cooler aisle
   [5.4, 1.15], // printer aisle
   [-4.6, 2.6], // window
   [0.4, 3.1], // coffee corner
+  [-1.7, 3.35], // reading corner, beside side table
+  [5.6, 2.9], // plant/fish corner, clear of chair
 ];
 
 /** Time-varying purposeful zone target; never returns a blocked spot. */
