@@ -674,9 +674,12 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     if (!trimmed) return;
     const row = data.assignments.find((assignment) => assignment.id === assignmentId);
     const replyToId = row?.needInputMessageId;
+    const agent = view.agents.find((candidate) => candidate.id === agentId);
+    // T6U F2: real mention routes the reply to the asking agent; ledger ids are correlation only.
+    const mention = `@[${agent?.name ?? agentId}](agent:${agentId})`;
     const outcome = await sendCeoCommand(
       db,
-      `Trả lời yêu cầu input của ${agentId} (${assignmentId}): ${trimmed}`,
+      `${mention} Trả lời yêu cầu input của ${agent?.name ?? agentId} (${assignmentId}): ${trimmed}`,
       { ...(replyToId ? { replyToId } : {}), assignmentId }
     );
     if (outcome === 'blocked' || outcome === 'refused') {
@@ -687,7 +690,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     setNeedInputReply((old) => ({ ...old, [`${agentId}:${assignmentId}`]: '' }));
     setStatus({ text: `Đã gửi phản hồi NeedInput · assignmentId ${assignmentId}${replyToId ? ` · replyToId ${replyToId}` : ''} · follow-up, không resume step.`, blocked: false });
     pushToast('success', `Phản hồi ${assignmentId} đã gửi`);
-  }, [db, data.assignments, pushToast]);
+  }, [db, data.assignments, pushToast, view.agents]);
   replyNeedInputRef.current = replyNeedInput;
 
   const clearTranscript = useCallback(async () => {
