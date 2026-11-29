@@ -1315,6 +1315,8 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       overlay.appendChild(badge);
       const bubble = document.createElement('div');
       bubble.className = 'ai-office-game__bubble';
+      // State owner: Every visible agent starts with a real bubble; setAction only updates it.
+      bubble.textContent = `💬 ${IDLE_LINES[index % IDLE_LINES.length] ?? IDLE_LINES[0]!}`;
       overlay.appendChild(bubble);
       const fx = document.createElement('div');
       fx.className = 'ai-office-game__fx';

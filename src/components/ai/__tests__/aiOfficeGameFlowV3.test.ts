@@ -124,6 +124,7 @@ describe('office flow v3 — CEO → Leader', () => {
     expect(src).toContain("event.key === 'Escape'");
     expect(src).toContain('useEffect(() => { setCeoPaletteOpen(false); }, [phase]);');
     expect(src).toContain('replyNeedInputRef.current(need.id, need.active.assignmentId, text)');
+    expect(src).toContain('bubble.textContent = `💬 ${IDLE_LINES[index % IDLE_LINES.length] ?? IDLE_LINES[0]!}`');
     expect(src).toContain('state.openTabs.some((tab) => tab.id === state.activeTabId && tab.viewType === \'ai_office_game\')');
     expect(src).not.toContain('HUD_SCHEDULER');
     const coordinator = readFileSync('src/services/ai/office/teamRunCoordinator.ts', 'utf8');

@@ -55,3 +55,9 @@ Bản chốt architect + UX cross-check SIGN-OFF v3. Implementation bám Hybrid 
 - Leader-only: `pickQuickAssignment` target leader, quick delegate gọi `delegateToLeader`, permission `can('user','dispatch')`, agent không dispatch.
 - Chờ sếp review sau: threshold gap bàn-ghế; preset close camera cận cảnh riêng (hiện chưa có preset close trong code — không alias reset).
 - Gate: scoped 6 file 49/49, tsc exit 0, build exit 0. Commit WIP KHÔNG push.
+
+## Bubble regression fix (cross-check)
+
+- `AIOfficeGame.tsx`: bubble text khởi tạo ngay当 tạo runtime (`💬 <idleLine>`), không đợi `setAction`; state đổi vẫn update qua `setAction`.
+- Chrome 1280×800 seed 2 employees + 1 lead: 3/3 bubble visible có text (`💬 uống cà phê ☕`, `💬 giãn cơ`, `💬 đi loanh quanh`), pageerror=[]; ảnh `v3o-bubble-1280.png` (UAT artifact).
+- Gate: scoped 6 file 49/49, tsc sạch, build exit 0. Commit riêng KHÔNG push.
