@@ -1,0 +1,9 @@
+{
+  "taskDeskFront": 0.3,
+  "taskChairMin": 0.441,
+  "taskGap": 0.141,
+  "directorDeskFront": 0.83,
+  "directorChairMin": 1.031,
+  "directorGap": 0.201,
+  "topDeskFront": 0.21
+}

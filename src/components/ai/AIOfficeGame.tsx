@@ -651,9 +651,12 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         ...localRuns.map((run) => run.assignmentId),
         ...Object.values(followUpsRef.current).flatMap((queue) => queue.map((row) => row.id)),
       ]);
-      const task = data.assignments.find((row) => row.runStatus === 'queued' && !claimedIds.has(row.id));
+      const task = data.assignments
+        .map((row) => ({ row, teamId: data.batches.find((batch) => batch.id === row.batchId)?.teamId }))
+        .find(({ row, teamId }) => row.runStatus === 'queued' && !claimedIds.has(row.id)
+          && (!flowContext.teamId || teamId === flowContext.teamId));
       void delegateToLeader(task
-        ? `Ủy quyền cho Leader: hãy xét việc ${task.id} (${task.task}). Nêu rationale và chờ duyệt trước khi delegate_batch.`
+        ? `Ủy quyền cho Leader: hãy xét việc ${task.row.id} (${task.row.task}). Nêu rationale và chờ duyệt trước khi delegate_batch.`
         : 'Ủy quyền cho Leader: hãy rà soát công việc và đề xuất phân việc, chờ duyệt trước khi delegate.');
       return;
     }
@@ -678,7 +681,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       : 'CEO → Leader: hãy báo cáo trạng thái công việc và đề xuất bước tiếp theo.';
     // Cùng gate leader/permission + cùng refusal handling với nút Ủy quyền.
     void delegateToLeader(text);
-  }, [delegateToLeader, data.assignments, localRuns, view.agents, needInputReply, pushToast]);
+  }, [delegateToLeader, data.assignments, data.batches, flowContext.teamId, localRuns, view.agents, needInputReply, pushToast]);
 
   /** NeedInput = correlated follow-up turn by assignmentId; never resumes a committed step/tool. */
   const replyNeedInput = useCallback(async (agentId: string, assignmentId: string, text: string) => {
@@ -2255,12 +2258,12 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       .map((agent) => effectiveActive(agent, finished)?.assignmentId)
       .filter((id): id is string => !!id));
     return data.assignments
-      .filter((row) => row.runStatus === 'queued' && !claimed.has(row.id))
-      .map((row) => {
-        const teamId = data.batches.find((batch) => batch.id === row.batchId)?.teamId;
-        return { id: row.id, task: row.task, batchId: row.batchId, ...(teamId ? { teamId } : {}) };
-      });
-  }, [data.assignments, data.batches, view.agents, finished]);
+      .map((row) => ({ row, teamId: data.batches.find((batch) => batch.id === row.batchId)?.teamId }))
+      // N1: the game rail belongs to ONE team; never surface or delegate another team's ledger.
+      .filter(({ row, teamId }) => row.runStatus === 'queued' && !claimed.has(row.id)
+        && (!flowContext.teamId || teamId === flowContext.teamId))
+      .map(({ row, teamId }) => ({ id: row.id, task: row.task, batchId: row.batchId, ...(teamId ? { teamId } : {}) }));
+  }, [data.assignments, data.batches, view.agents, finished, flowContext.teamId]);
 
   const selectedTask = queuedTasks.find((task) => task.id === selectedTaskId);
   const isTaken = (taskId: string): boolean => {
@@ -2668,7 +2671,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         {phase === 'assign' && (
           <div className="ai-office-game__panel">
             <p className="ai-office-game__section-title">Task queued từ ledger thật</p>
-            {queuedTasks.length === 0 && <p className="ai-office-game__empty">Không có assignment queued. Roster/state vẫn đọc từ AI Office thật.</p>}
+            {queuedTasks.length === 0 && <p className="ai-office-game__empty">Không có việc queued của team này. Roster/state vẫn đọc từ AI Office thật.</p>}
             {queuedTasks.map((task) => (
               <button
                 type="button"

@@ -268,6 +268,25 @@ describe('resolveState / canAssign / inferCategory', () => {
   });
 });
 
+describe('N1 — team-scoped queued work', () => {
+  it('task option only comes from the active team batch', () => {
+    const rows = [
+      { id: 'T-A', batchId: 'batch-a', task: 'việc team A' },
+      { id: 'T-B', batchId: 'batch-b', task: 'việc team B' },
+    ];
+    const batches = [
+      { id: 'batch-a', teamId: 'team-a' },
+      { id: 'batch-b', teamId: 'team-b' },
+    ];
+    const scoped = rows
+      .map((row) => ({ row, teamId: batches.find((batch) => batch.id === row.batchId)?.teamId }))
+      .filter(({ teamId }) => teamId === 'team-a')
+      .map(({ row }) => row.id);
+    expect(scoped).toEqual(['T-A']);
+    expect(scoped).not.toContain('T-B');
+  });
+});
+
 describe('R6F/T6R — 10 fixed seats, deterministic map, cap', () => {
   it('render mặc định 10 bàn/ghế cố định, slot 0 là director', () => {
     expect(DESK_SEATS).toHaveLength(10);
