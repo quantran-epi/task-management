@@ -2201,12 +2201,12 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     return () => window.clearTimeout(timer);
   }, [chatHistory]);
 
-  const poseFor = useCallback((agent: GameAgentView): AgentPose | null => {
-    return window.__aiOfficeGame?.agentPose(agent.id) ?? null;
-  }, []);
+  // P0: UI rows read only the lightweight state projection shared with the minimap.
+  // `agentPose()` stays a full debug/audit payload and must never be called per row.
   const stateFor = useCallback((agent: GameAgentView): AgentState => {
-    return poseFor(agent)?.state ?? (agent.active ? 'walking' : 'idle');
-  }, [poseFor]);
+    return positions.find((pos) => pos.id === agent.id)?.state
+      ?? (agent.active ? 'walking' : 'idle');
+  }, [positions]);
 
   const chatAuthor = useCallback((agentId?: string) => {
     if (!agentId) return { name: 'Văn phòng AI', color: '#4668d8', initials: 'AI' };
