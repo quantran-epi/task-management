@@ -507,3 +507,4 @@ Last activity: 2026-11-27 - Completed quick task 261127-vya: SSH explorer untrac
 
 Last activity: 2026-11-27 - Completed quick task 261127-mmz: PGID scan keeps partial bytes across wakeups, grants PGID only on complete line/EOF, bounded error diagnostic.
 | 177 | 261129-docx-media: classify AI chat provider errors instead of masking all as unavailable | 2026-11-29 | 99280620 | ✓ | — |
+| 178 | 261129-docx-media: harden AI error classification against raw provider text | 2026-11-29 | c751776d | ✓ | — |
