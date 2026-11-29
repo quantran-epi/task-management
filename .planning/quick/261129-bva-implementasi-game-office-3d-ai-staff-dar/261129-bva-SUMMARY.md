@@ -216,6 +216,26 @@ metrics:
 - Queue: giao thêm cho agent đang bận → HUD `3 chạy · 3 xếp hàng`, 1 instance, `isTaskTaken` chặn task đã nhận. UAT riêng (`bva-autonext-uat.mjs`): result card `✅ TASK-0 · emp-alpha · hoàn tất` xuất hiện rồi tracking `TASK-3 · AL · sitting` — task queued tự chạy tiếp trên cùng 1 agent, `errors=[]`.
 - Script UAT nằm ở `/private/tmp/bva-final-uat3.mjs`, `/private/tmp/bva-keyboard-check.mjs`, `/private/tmp/bva-autonext-uat.mjs` — không commit. Ảnh then chốt nằm ở `/private/tmp/bva-final-shots/` — không commit.
 
+## Synth review FIX (task-management-52)
+
+| # | Finding | Trạng thái | Evidence |
+|---|---------|------------|----------|
+| 1 | `result-card' pop'` nháy đơn lạc | FIXED | source-level test + Chrome class `ai-office-game__result-card pop` |
+| 2 | Ghế scene lệch derive (gọi `seatForAgent(id)` không rosterIds) | FIXED | `seatMapForAgents(rosterIds)` tính 1 lần, truyền scene + `agentPose`; test collision `agent-0`/`agent-6` và đổi thứ tự roster không đổi map |
+| 3 | Sau finish UI mâu thuẫn | FIXED | `effectiveActive(agent, finished)` dùng chung scene/queue/track/claim; test finish consistency |
+| 4 | Chat fallback `team:<employeeId>` sai | FIXED | `chatScopeForAgent(id, db.aiTeamMembers)`; có membership → `team:<teamId>`, không có → `global`; test phủ |
+| 5 | Idle roam target tĩnh theo phase | FIXED | `idleRoamTarget(pos, phase, time)` đổi theo thời gian, clamp `[-6.8,6.8]×[-4.4,4.4]`; test target khác nhau |
+| 6 | Rò rỉ listener matchMedia | FIXED | lưu `releaseMotionListener`, gọi trong `dispose`; source-level test |
+| 7 | Idle badge dùng `runtime.idleLine` | FIXED | `bubbleText` đã dùng `idleLine`, giữ nguyên |
+| 8 | Pose review/read nâng giấy, ẩn keyboard; talk gesture riêng | FIXED | `papers=true` cho `review/read/write`, `keyboard` chỉ cho `typing/write`, `talk` arm riêng |
+| 9 | Copy "artifact sẵn sàng" | FIXED | đổi thành "kết quả mô phỏng (local)" |
+| A | Status xếp hàng bị ẩn sau `setPhase('track')` | FIXED | track panel render `status.text`; UAT DOM kiểm tra sau assign busy |
+| B | 375 banner/minimap chồng lấp, tab wrap | FIXED | CSS ≤480: banner `calc(100% - 116px)`, minimap 92×62 đưa xuống `bottom:44px`, tab `nowrap`; Chrome 375 đo overlap=false, tabsSameRow=true, overflow=0, FPS 60, errors=[] |
+
+Test review: `aiOfficeGameReviewFix.test.ts` 6 test RED trước GREEN sau, cùng `aiOfficeGameModel.test.ts` → 22/22 xanh. `tsc --noEmit` sạch, `npm run lint` chỉ 1 lỗi pre-existing `CommandPaletteModal.test.tsx:4` (ngoài scope), `vite build` exit 0. Không sửa #13/#14/#15 (REJECTED).
+
+Chrome UAT review fix (preview build, `channel:'chrome', headless:true`): 4 góc FPS 58.4–60, `pageerror=[]`; ghế alpha `[4.6,-0.18]` / beta `[-1.2,-1.98]` distinct; track status sau assign busy `Follow-up TASK-3 → AL: đang walking, xếp hàng (1) · 1 thể.`; chat beta fallback scope `global`, không leak `team:emp-beta`; result card class `ai-office-game__result-card pop`; 375 `overflow=0`, overlap=false, tabsSameRow=true, FPS 60.
+
 ## Isolation Check
 
 - `git diff --name-only | grep -E 'AIPopoutView|AIChatContext|teamRunCoordinator|TeamWorkspace|aiOfficeRepo|telegram|standalone'` → trống.
