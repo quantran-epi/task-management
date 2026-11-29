@@ -6,23 +6,35 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { db as defaultDb, type TaskPlannerDatabase } from '../../db';
 import { listEmployees, listLeads } from '../../db/repositories/aiOfficeRepo';
-import { useAIChat } from '../../context/AIChatContext';
 import { useThemeMode } from '../../hooks/useThemeMode';
 import type { AiTeamAssignment, AiTeamBatch, AiTeamMember } from '../../types/aiOffice';
+import { getNineRouterApiKey, getNineRouterConfig } from '../../services/ai/nineRouterTokenService';
+import { streamChatCompletion, stripThinkingBlocks } from '../../services/ai/nineRouterClient';
 import {
+  ONBOARD_KEY,
+  appendTimelineEvent,
   canAssign,
-  chatScopeForAgent,
+  decodeGameSession,
   deriveGameView,
   deskForAgent,
+  encodeGameSession,
   effectiveActive,
   extractTools,
+  findRoute,
   idleRoamTarget,
   inferCategory,
   isBusy,
   isTaskTaken,
+  phaseFromKey,
+  pickQuickAssignment,
+  pointBlocked,
   resolveState,
+  toastBatch,
+  walkStep,
   seatMapForAgents,
   type AgentState,
+  type TimelineEvent,
+  type ToastItem,
   type GameAgentActive,
   type GameAgentView,
   type GameView,
@@ -57,6 +69,7 @@ const CATEGORY_ACTION = {
   doc: ['write', 'typing', 'read'],
   meeting: ['talk', 'read', 'wave'],
 } as const;
+const GAME_SESSION_KEY = 'ai-office-game-session-v1';
 const SIT_DURATION = 0.7;
 const STAND_DURATION = 1.4;
 const MAXSTEP = 0.016;
@@ -134,6 +147,8 @@ interface AgentRuntime {
   phase: number;
   idleLine: string;
   roamTarget?: Position | undefined;
+  roamPath?: Position[] | undefined;
+  roamIndex: number;
   tagKey: string;
   fx: HTMLDivElement;
   fxUntil: number;
@@ -166,6 +181,7 @@ interface SceneApi {
   syncAgents: (agents: GameAgentView[], runs: LocalRun[], finished: Set<string>, seats: SeatMap) => void;
   setDark: (dark: boolean) => void;
   setCamera: (mode: CameraMode) => void;
+  focusAgent: (id: string) => void;
   metrics: () => { fps: number; frames: number; cameraSteps: number; agents: number; states: string[]; tasks: Array<{ id: string; agent: string; state: AgentState; progress: number }> };
   cameraState: () => number[];
   positions: () => Array<{ id: string; x: number; z: number; state: AgentState }>;
@@ -217,7 +233,6 @@ export interface AIOfficeGameProps {
 }
 
 export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
-  const { openChatWithDraft } = useAIChat();
   const { mode } = useThemeMode();
   const [phase, setPhase] = useState<Phase>('assign');
   const [view, setView] = useState<GameView>(EMPTY_VIEW);
@@ -230,6 +245,18 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const [finished, setFinished] = useState<Set<string>>(() => new Set());
   const [results, setResults] = useState<Array<{ id: string; agent: string; tool: string; artifact: string }>>([]);
   const [status, setStatus] = useState<{ text: string; blocked: boolean }>({ text: '', blocked: false });
+  const [showOnboard, setShowOnboard] = useState(() => {
+    try { return window.localStorage.getItem(ONBOARD_KEY) !== '1'; } catch { return true; }
+  });
+  const [hoverAgentId, setHoverAgentId] = useState<string | null>(null);
+  const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatChannel, setChatChannel] = useState<string>('broadcast');
+  const [chatHistory, setChatHistory] = useState<Record<string, Array<{ role: 'user' | 'agent'; text: string; agentId?: string | undefined }>>>({});
+  const [chatDraft, setChatDraft] = useState('');
+  const [chatBusy, setChatBusy] = useState(false);
+  const [chatError, setChatError] = useState('');
   const [, setUiTick] = useState(0);
   const [envHour, setEnvHour] = useState(() => new Date().getHours());
   const [positions, setPositions] = useState<ReturnType<NonNullable<Window['__aiOfficeGame']>['positions']>>([]);
@@ -273,6 +300,38 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [data]);
 
+  // Restore durable game session once (chat modal close/reopen must not lose progress).
+  const hydratedRef = useRef(false);
+  useEffect(() => {
+    let cancelled = false;
+    void db.settings.get(GAME_SESSION_KEY).then((row) => {
+      if (cancelled) return;
+      const session = decodeGameSession(row?.value as string | undefined);
+      if (!session) { hydratedRef.current = true; return; }
+      setLocalRuns(session.localRuns);
+      setFollowUps(session.followUps);
+      setFinished(new Set(session.finished));
+      setResults(session.results);
+      hydratedRef.current = true;
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [db]);
+
+  // Save on state change, off the render path.
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    const value = encodeGameSession({
+      localRuns,
+      followUps,
+      finished: [...finished],
+      results,
+    });
+    const timer = window.setTimeout(() => {
+      void db.settings.put({ key: GAME_SESSION_KEY, value }).catch(() => undefined);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [db, localRuns, followUps, finished, results]);
+
   // 500 ms UI refresh for progress labels; never touches the render loop.
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -285,9 +344,20 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
 
   const stageRef = useRef<HTMLDivElement>(null);
   const apiRef = useRef<SceneApi | null>(null);
-  const openChatRef = useRef(openChatWithDraft);
-  openChatRef.current = openChatWithDraft;
   const openAgentChatRef = useRef<(agent: GameAgentView, task?: string) => void>(() => undefined);
+  const hoverRef = useRef<string | null>(null);
+  hoverRef.current = hoverAgentId;
+  const pushToast = useCallback((kind: ToastItem['kind'], text: string) => {
+    const at = Date.now();
+    setToasts((old) => toastBatch(old, { id: `${kind}-${at}-${Math.random().toString(36).slice(2, 6)}`, kind, text, at }, at));
+  }, []);
+  const pushEvent = useCallback((kind: TimelineEvent['kind'], id: string) => {
+    setTimeline((old) => appendTimelineEvent(old, { id, kind, at: Date.now() }));
+  }, []);
+  const toastRef = useRef(pushToast);
+  toastRef.current = pushToast;
+  const eventRef = useRef(pushEvent);
+  eventRef.current = pushEvent;
   const finishRef = useRef<(run: LocalRun, tool: string) => void>(() => undefined);
   finishRef.current = (run, tool) => {
     setResults((old) => [{
@@ -314,18 +384,62 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       }]);
     }
     window.__aiOfficeGame?.emitFx(run.agentId, '🎉', 1200);
+    eventRef.current('done', run.assignmentId);
+    toastRef.current('success', `Xong ${run.assignmentId} · ${run.agentId}`);
     setPhase('result');
   };
 
   const membershipsRef = useRef<AiTeamMember[]>(data.memberships);
   membershipsRef.current = data.memberships;
   const openAgentChat = useCallback((agent: GameAgentView, task?: string) => {
-    const scope = chatScopeForAgent(agent.id, membershipsRef.current);
-    const draft = task ? `Tiếp tục ${task}: ` : undefined;
-    if (draft) openChatRef.current({ ...scope, title: agent.name }, draft);
-    else openChatRef.current({ ...scope, title: agent.name });
+    // Game-owned chat modal only. Never touch AIChatContext/right stripe drawer.
+    void task;
+    void membershipsRef;
+    setChatChannel(agent.id);
+    setChatOpen(true);
   }, []);
   openAgentChatRef.current = openAgentChat;
+
+  const sendGameChat = useCallback(async () => {
+    const text = chatDraft.trim();
+    if (!text || chatBusy) return;
+    const channel = chatChannel;
+    const roster = view.agents;
+    const recipients = channel === 'broadcast' ? roster : roster.filter((agent) => agent.id === channel);
+    setChatBusy(true);
+    setChatError('');
+    setChatHistory((old) => ({
+      ...old,
+      [channel]: [...(old[channel] ?? []), { role: 'user', text }],
+    }));
+    setChatDraft('');
+    try {
+      const [apiKey, config] = await Promise.all([getNineRouterApiKey(db), getNineRouterConfig(db)]);
+      if (!apiKey?.trim()) { setChatError('Chưa cấu hình API Key AI trong Cài đặt.'); return; }
+      const names = recipients.map((agent) => `${agent.id} (${agent.name} · ${agent.role})`).join(', ');
+      const system = channel === 'broadcast'
+        ? `Bạn là trợ lý trong Văn phòng AI. Tin này gửi tới toàn bộ roster: ${names}. Trả lời với attribution rõ tên từng agent khi có thể.`
+        : `Bạn là trợ lý của ${names}. Trả lời với tư cách agent này.`;
+      let reply = '';
+      for await (const chunk of streamChatCompletion({
+        endpoint: config.endpoint,
+        apiKey,
+        payload: { model: config.defaultModel, messages: [{ role: 'system', content: system }, { role: 'user', content: text }] },
+      })) reply += chunk;
+      const clean = stripThinkingBlocks(reply).trim() || 'Không có phản hồi từ engine AI.';
+      const attributed = channel === 'broadcast'
+        ? `${recipients.map((agent) => `${agent.initials} · ${agent.name}`).join(' / ')}: ${clean}`
+        : `${recipients[0]?.name ?? channel}: ${clean}`;
+      setChatHistory((old) => ({
+        ...old,
+        [channel]: [...(old[channel] ?? []), { role: 'agent', text: attributed, agentId: channel === 'broadcast' ? undefined : channel }],
+      }));
+    } catch (error) {
+      setChatError(String(error));
+    } finally {
+      setChatBusy(false);
+    }
+  }, [chatDraft, chatBusy, chatChannel, view.agents, db]);
 
   // --- three.js scene, mounted once. Static furniture merged by material. ---
   useEffect(() => {
@@ -625,7 +739,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         root, torso, head, armL, armR, legL, legR, papers, keyboard, mug,
         badge, badgeInitial, badgeLabel, bubble,
         followUps: [], state: 'idle', progress: 0, target: spot, pathIndex: 1,
-        sitPhase: 0, sitUntil: 0, standUntil: 0,
+        sitPhase: 0, sitUntil: 0, standUntil: 0, roamIndex: 1,
         act: 'rest', actUntil: 5 + index, phase: index * 1.13,
         idleLine: IDLE_LINES[index % IDLE_LINES.length] ?? IDLE_LINES[0]!,
         tagKey: '',
@@ -635,6 +749,8 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         const current = runtimes.get(agent.id) ?? runtime;
         openAgentChatRef.current(current, current.active?.task);
       });
+      badge.addEventListener('mouseenter', () => setHoverAgentId(agent.id));
+      badge.addEventListener('mouseleave', () => setHoverAgentId(null));
       return runtime;
     };
 
@@ -736,7 +852,10 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       const x = (projectVec.x * 0.5 + 0.5) * w, y = (-projectVec.y * 0.5 + 0.5) * h;
       runtime.badge.style.display = visible ? 'block' : 'none';
       runtime.badge.style.transform = `translate(-50%,-100%) translate(${x}px,${y}px)`;
-      const label = runtime.state === 'working' ? currentTool(runtime) : runtime.state === 'walking' ? 'đi tới bàn' : 'rảnh';
+      const label = runtime.state === 'working' ? currentTool(runtime)
+        : runtime.state === 'sitting' ? 'ngồi vào ghế'
+          : runtime.state === 'walking' ? 'đi tới bàn'
+            : runtime.act === 'stand' ? 'đứng dậy' : runtime.idleLine;
       const key = `${runtime.state}|${label}|${runtime.active?.assignmentId ?? ''}`;
       if (key !== runtime.tagKey) { runtime.badgeLabel.textContent = label; runtime.tagKey = key; }
       projectVec.set(runtime.root.position.x, 3.05, runtime.root.position.z).project(camera);
@@ -850,11 +969,14 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
           const p = runtime.path?.[runtime.pathIndex] ?? runtime.target;
           const dx = p[0] - runtime.root.position.x, dz = p[1] - runtime.root.position.z;
           const dist = Math.hypot(dx, dz);
-          if (dist < 0.12) arriveAtApproach(runtime, time);
-          else {
-            const step = Math.min(dist, MAXSTEP);
-            runtime.root.position.x += dx / dist * step;
-            runtime.root.position.z += dz / dist * step;
+          if (dist < 0.12) {
+            if (runtime.path && runtime.pathIndex < runtime.path.length - 1) {
+              runtime.pathIndex += 1;
+            } else arriveAtApproach(runtime, time);
+          } else {
+            const [nx, nz] = walkStep([runtime.root.position.x, runtime.root.position.z], p);
+            runtime.root.position.x = nx;
+            runtime.root.position.z = nz;
           }
         }
         if (!reducedMotion && runtime.state === 'sitting') {
@@ -879,24 +1001,29 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         }
         if (!reducedMotion && runtime.state === 'idle' && runtime.act === 'stand' && runtime.standFrom && runtime.standTo && time < runtime.standUntil) {
           const p = Math.max(0, Math.min(1, 1 - (runtime.standUntil - time) / STAND_DURATION));
-          const e = easeInOut(p);
-          runtime.root.position.x = runtime.standFrom[0] + (runtime.standTo[0] - runtime.standFrom[0]) * e;
-          runtime.root.position.z = runtime.standFrom[1] + (runtime.standTo[1] - runtime.standFrom[1]) * e;
+          if (!pointBlocked(runtime.standTo)) {
+            const e = easeInOut(p);
+            runtime.root.position.x = runtime.standFrom[0] + (runtime.standTo[0] - runtime.standFrom[0]) * e;
+            runtime.root.position.z = runtime.standFrom[1] + (runtime.standTo[1] - runtime.standFrom[1]) * e;
+          }
         }
         if (!reducedMotion && runtime.state === 'idle' && runtime.act === 'roam') {
-          if (!runtime.roamTarget || Math.hypot(runtime.roamTarget[0] - runtime.root.position.x, runtime.roamTarget[1] - runtime.root.position.z) < 0.2) {
-            runtime.roamTarget = idleRoamTarget(
-              [runtime.root.position.x, runtime.root.position.z],
-              runtime.phase,
-              time
-            );
+          const here: Position = [runtime.root.position.x, runtime.root.position.z];
+          if (!runtime.roamTarget || Math.hypot(runtime.roamTarget[0] - here[0], runtime.roamTarget[1] - here[1]) < 0.25) {
+            runtime.roamTarget = idleRoamTarget(here, runtime.phase, time);
+            const route = findRoute(here, runtime.roamTarget);
+            runtime.roamPath = route.length > 2 ? route : undefined;
+            runtime.roamIndex = 1;
           }
-          const p = runtime.roamTarget;
-          const dx = p[0] - runtime.root.position.x, dz = p[1] - runtime.root.position.z;
-          const dist = Math.hypot(dx, dz) || 1;
-          const step = Math.min(dist, MAXSTEP + 0.002);
-          runtime.root.position.x += dx / dist * step;
-          runtime.root.position.z += dz / dist * step;
+          const p = runtime.roamPath?.[runtime.roamIndex] ?? runtime.roamTarget;
+          if (Math.hypot(p[0] - here[0], p[1] - here[1]) < 0.12) {
+            if (runtime.roamPath && runtime.roamIndex < runtime.roamPath.length - 1) runtime.roamIndex += 1;
+            else runtime.roamTarget = undefined;
+          } else {
+            const [nx, nz] = walkStep(here, p);
+            runtime.root.position.x = nx;
+            runtime.root.position.z = nz;
+          }
         }
         if (!reducedMotion && time >= runtime.actUntil && runtime.act !== 'stand') {
           const list = actionsFor(runtime);
@@ -958,6 +1085,17 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         pos: new THREE.Vector3(preset.pos[0], preset.pos[1], preset.pos[2]),
         target: new THREE.Vector3(preset.target[0], preset.target[1], preset.target[2]),
       };
+    };
+    const focusAgent = (id: string) => {
+      const runtime = runtimes.get(id);
+      if (!runtime) return;
+      const target = new THREE.Vector3(runtime.root.position.x, 1.2, runtime.root.position.z);
+      camOffset.subVectors(camera.position, controls.target);
+      const distance = Math.max(7, Math.min(12, camOffset.length()));
+      camOffset.setLength(distance);
+      cameraGoal = { pos: target.clone().add(camOffset), target };
+      yawGoal = yawCurrent = Math.atan2(camOffset.x, camOffset.z);
+      keyState.clear();
     };
     const releaseCameraKeys = () => { keyState.clear(); };
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1030,7 +1168,11 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
             const waypoint: Position | undefined = close
               ? [seat.pos[0] + front[0] * 1.25, seat.pos[1] + front[1] * 1.25]
               : undefined;
-            runtime.path = waypoint ? [start, waypoint, approach] : [start, approach];
+            const occupied = [...runtimes.values()]
+              .filter((other) => other.id !== agent.id && other.state !== 'idle')
+              .map((other) => ({ pos: [other.root.position.x, other.root.position.z] as Position, radius: 0.38 }));
+            runtime.path = findRoute(start, approach, occupied);
+            if (waypoint && !pointBlocked(waypoint, occupied)) runtime.path.splice(1, 0, waypoint);
           } else {
             runtime.path = undefined;
           }
@@ -1061,6 +1203,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         if (scene.fog) scene.fog.color.setHex(color);
       },
       setCamera,
+      focusAgent,
       metrics: () => ({
         ...metrics,
         cameraSteps: metrics.cameraSteps,
@@ -1134,6 +1277,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         agentPose: api.agentPose,
         emitFx: api.emitFx,
         setCamera,
+        focusAgent: api.focusAgent,
       },
     });
 
@@ -1152,6 +1296,27 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const seatMap = useMemo<SeatMap>(() => seatMapForAgents(view.agents.map((agent) => agent.id)), [view.agents]);
   useEffect(() => { apiRef.current?.syncAgents(sceneAgents, localRuns, finished, seatMap); }, [sceneAgents, localRuns, finished, seatMap]);
   useEffect(() => { apiRef.current?.setDark(mode === 'dark'); }, [mode]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (typingInForm(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (document.activeElement && typingInForm(document.activeElement)) return;
+      const tab = phaseFromKey(event.code);
+      if (tab) { setPhase(tab); return; }
+      if (event.code === 'KeyF') {
+        const id = hoverRef.current ?? selectedAgentId;
+        if (id) window.__aiOfficeGame?.focusAgent(id);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [selectedAgentId]);
+  useEffect(() => {
+    if (!toasts.length) return;
+    const timer = window.setTimeout(() => {
+      setToasts((old) => old.filter((toast) => Date.now() - toast.at < 3200));
+    }, 3300);
+    return () => window.clearTimeout(timer);
+  }, [toasts]);
 
   const poseFor = useCallback((agent: GameAgentView): AgentPose | null => {
     return window.__aiOfficeGame?.agentPose(agent.id) ?? null;
@@ -1190,6 +1355,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const assignTask = (task: TaskOption, agent: GameAgentView) => {
     if (isTaken(task.id)) {
       setStatus({ text: `Chặn: task ${task.id} đã có agent nhận hoặc đang xếp hàng.`, blocked: true });
+      pushToast('error', `Chặn ${task.id}: đã có agent nhận`);
       return false;
     }
     const state = stateFor(agent);
@@ -1199,6 +1365,8 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       // không ghi đè task active. Tự chạy ở vòng sau khi task hiện tại xong.
       setFollowUps((old) => ({ ...old, [agent.id]: [...(old[agent.id] ?? []), task] }));
       setStatus({ text: `Follow-up ${task.id} → ${agent.initials}: đang ${state}, xếp hàng (${(followUps[agent.id]?.length ?? 0) + 1}) · 1 thể.`, blocked: false });
+      pushEvent('queue', task.id);
+      pushToast('queue', `Xếp hàng ${task.id} → ${agent.initials}`);
       setSelectedTaskId(null);
       setSelectedAgentId(null);
       setPhase('track');
@@ -1216,6 +1384,8 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       ...(batch?.teamId ?? task.teamId ? { teamId: batch?.teamId ?? task.teamId } : {}),
     }]);
     setStatus({ text: `Giao ${task.id} → ${agent.initials}: local, không ghi DB.`, blocked: false });
+    pushEvent('assign', task.id);
+    pushToast('success', `Giao ${task.id} → ${agent.initials}`);
     setSelectedTaskId(null);
     setSelectedAgentId(null);
     setPhase('track');
@@ -1262,10 +1432,66 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('left')} title="Xoay trái">↶</button>
         <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('right')} title="Xoay phải">↷</button>
         <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('zoom')} title="Zoom">+</button>
-        <span className="ai-office-game__hint">A/D · ←/→ xoay mượt · kéo task → agent</span>
+        <button type="button" onClick={() => { const id = hoverAgentId ?? selectedAgentId; if (id) window.__aiOfficeGame?.focusAgent(id); }} title="Focus agent (F)">F</button>
+        <span className="ai-office-game__hint">A/D · ←/→ xoay · F focus · 1/2/3 tab · kéo task → agent</span>
       </div>
+      {showOnboard && (
+        <div className="ai-office-game__onboard" role="dialog" aria-label="Hướng dẫn nhanh">
+          <b>Chào mừng đến Văn phòng AI</b>
+          <span>Kéo task vào agent — agent bận vẫn nhận, việc mới xếp hàng.</span>
+          <span>Badge trên đầu agent là chat giả lập, không gọi LLM.</span>
+          <span>A/D hoặc ←/→ xoay camera; F focus; 1/2/3 đổi tab.</span>
+          <button type="button" onClick={() => {
+            setShowOnboard(false);
+            try { window.localStorage.setItem(ONBOARD_KEY, '1'); } catch { /* storage blocked */ }
+          }}>Bắt đầu chơi</button>
+        </div>
+      )}
+      <div className="ai-office-game__toasts" role="status" aria-live="polite">
+        {toasts.map((toast) => (
+          <span key={toast.id} className={`ai-office-game__toast ${toast.kind}`}>{toast.text}</span>
+        ))}
+      </div>
+      {chatOpen && (
+        <div className="ai-office-game__chat-modal" role="dialog" aria-modal="true" aria-label="Hội thoại Văn phòng AI">
+          <div className="ai-office-game__chat-head">
+            <b>💬 Hội thoại Văn phòng AI</b>
+            <button type="button" onClick={() => setChatOpen(false)} aria-label="Đóng hội thoại">✕</button>
+          </div>
+          <label className="ai-office-game__chat-channel">
+            Người nhận
+            <select value={chatChannel} onChange={(event) => setChatChannel(event.target.value)}>
+              <option value="broadcast">Văn phòng / Broadcast</option>
+              {view.agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name} · {agent.role}</option>)}
+            </select>
+          </label>
+          <p className="ai-office-game__chat-context">Context ban đầu: global · 1 thread duy nhất</p>
+          <div className="ai-office-game__chat-log" role="log" aria-live="polite">
+            {(chatHistory[chatChannel] ?? []).length === 0 && <span className="ai-office-game__empty">Chưa có tin nhắn trong kênh này.</span>}
+            {(chatHistory[chatChannel] ?? []).map((message, index) => (
+              <div key={`${chatChannel}-${index}`} className={`ai-office-game__chat-msg ${message.role}`}>
+                <b>{message.role === 'user' ? 'Bạn' : (message.agentId ?? 'Văn phòng')}</b>
+                <span>{message.text}</span>
+              </div>
+            ))}
+          </div>
+          {chatError && <p className="ai-office-game__status blocked">{chatError}</p>}
+          <div className="ai-office-game__chat-compose">
+            <textarea
+              value={chatDraft}
+              onChange={(event) => setChatDraft(event.target.value)}
+              onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void sendGameChat(); } }}
+              placeholder="Nhắn cho agent hoặc Broadcast..."
+            />
+            <div className="ai-office-game__chat-actions">
+              <button type="button" onClick={() => setChatHistory((old) => ({ ...old, [chatChannel]: [] }))}>Clear</button>
+              <button type="button" onClick={() => void sendGameChat()} disabled={chatBusy || !chatDraft.trim()}>{chatBusy ? 'Đang gửi…' : 'Gửi'}</button>
+            </div>
+          </div>
+        </div>
+      )}
       {(() => {
-        const selected = view.agents.find((agent) => agent.id === selectedAgentId);
+        const selected = view.agents.find((agent) => agent.id === (hoverAgentId ?? selectedAgentId));
         if (!selected) return null;
         const state = states.get(selected.initials) ?? (selected.active ? 'walking' : 'idle');
         const local = localRuns.find((run) => run.agentId === selected.id);
@@ -1335,7 +1561,17 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
               return (
                 <div
                   key={agent.id}
+                  tabIndex={0}
+                  role="button"
+                  aria-pressed={selectedAgentId === agent.id}
                   className={`ai-office-game__row${selectedAgentId === agent.id ? ' selected' : ''}${busy ? ' taken' : ''}${dragOverId === agent.id ? ' drag-over' : ''}`}
+                  onMouseEnter={() => setHoverAgentId(agent.id)}
+                  onMouseLeave={() => setHoverAgentId(null)}
+                  onKeyDown={(event) => {
+                    if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) {
+                      event.preventDefault(); setSelectedAgentId(agent.id);
+                    }
+                  }}
                   onDragOver={(event) => { event.preventDefault(); setDragOverId(agent.id); }}
                   onDragLeave={() => setDragOverId(null)}
                   onDrop={(event) => {
@@ -1361,6 +1597,18 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
               );
             })}
             <button type="button" className="ai-office-game__confirm" onClick={confirmAssign} disabled={!selectedTask || !selectedAgentId}>Giao việc / Follow-up (local)</button>
+            <button type="button" className="ai-office-game__quick" onClick={() => {
+              const claimed = new Set([
+                ...localRuns.map((run) => run.assignmentId),
+                ...view.agents.map((agent) => effectiveActive(agent, finished)?.assignmentId).filter((id): id is string => !!id),
+                ...Object.values(followUps).flatMap((queue) => queue.map((row) => row.id)),
+              ]);
+              const picked = pickQuickAssignment(queuedTasks, view.agents, claimed);
+              if (!picked) { setStatus({ text: 'Không còn task/agent rảnh cho Giao nhanh.', blocked: true }); return; }
+              const agent = view.agents.find((row) => row.id === picked.agentId);
+              const task = queuedTasks.find((row) => row.id === picked.taskId);
+              if (agent && task) assignTask(task, agent);
+            }}>⚡ Giao nhanh</button>
 
             <p className={`ai-office-game__status${status.blocked ? ' blocked' : ''}`}>{status.text}</p>
             <p className="ai-office-game__footnote">Giao việc chỉ là overlay local; agent bận vẫn nhận follow-up vào cùng 1 thể, đọc ở vòng sau. Mọi ghi đè ledger do teamRunCoordinator đảm nhiệm.</p>
@@ -1370,6 +1618,15 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
           <div className="ai-office-game__panel">
             <p className="ai-office-game__section-title">Đang chạy</p>
             {status.text && <p className={`ai-office-game__status${status.blocked ? ' blocked' : ''}`}>{status.text}</p>}
+            {timeline.length > 0 && (
+              <div className="ai-office-game__timeline" aria-label="6 sự kiện gần đây">
+                {timeline.map((event) => (
+                  <span key={`${event.at}-${event.id}-${event.kind}`} className={`ai-office-game__event ${event.kind}`}>
+                    {event.kind === 'assign' ? '⇢ nhận' : event.kind === 'done' ? '✓ xong' : '⋮ xếp hàng'} {event.id}
+                  </span>
+                ))}
+              </div>
+            )}
             {view.agents.every((agent) => !effectiveActive(agent, finished) && !localRuns.some((run) => run.agentId === agent.id)) && (
               <p className="ai-office-game__empty">Chưa có nhiệm vụ đang chạy.</p>
             )}
@@ -1387,7 +1644,12 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
               return (
                 <div className="ai-office-game__track-card" key={agent.id}>
                   <b>{active.id} · {agent.initials}</b>
-                  <span className="ai-office-game__meta"><small>{states.get(agent.initials) ?? 'walking'} · {tool}{(followUps[agent.id]?.length ?? 0) > 0 ? ` · ${followUps[agent.id]?.length} xếp hàng (${followUps[agent.id]?.map((row) => row.id).join(', ')})` : ''}</small></span>
+                  <span className="ai-office-game__meta"><small>{states.get(agent.initials) ?? 'walking'} · {tool}</small></span>
+                  {(followUps[agent.id]?.length ?? 0) > 0 && (
+                    <span className="ai-office-game__queue">
+                      {followUps[agent.id]!.map((row, index) => <span key={row.id} className="ai-office-game__queue-chip">#{index + 1} {row.id}</span>)}
+                    </span>
+                  )}
                   <div className="ai-office-game__toolchain">
                     {active.tools.map((entry, index) => {
                       const activeIndex = active.tools.indexOf(tool);
@@ -1431,6 +1693,7 @@ declare global {
       metrics: () => { fps: number; frames: number; cameraSteps: number; agents: number; states: string[]; tasks: Array<{ id: string; agent: string; state: AgentState; progress: number }> };
       cameraState: () => number[];
       setCamera: (mode: CameraMode) => void;
+      focusAgent: (id: string) => void;
       positions: () => Array<{ id: string; x: number; z: number; state: AgentState }>;
       agentPose: (id: string) => AgentPose | null;
       emitFx: (agentId: string, glyph: string, duration?: number) => void;

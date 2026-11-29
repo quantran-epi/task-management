@@ -303,16 +303,215 @@ export function chatScopeForAgent(
 
 /** Idle roam must vary with time, not only with a fixed phase constant. */
 export function idleRoamTarget(
-  _from: Position,
+  from: Position,
   phase: number,
   time: number
 ): Position {
   const a = phase * 2.4 + time * 0.31;
   const b = phase * 1.7 - time * 0.23;
-  return [
+  const candidate: Position = [
     Math.max(-6.8, Math.min(6.8, Math.cos(a) * 6.4)),
     Math.max(-4.4, Math.min(4.4, Math.sin(b) * 4.1)),
   ];
+  if (!pointBlocked(candidate)) return candidate;
+  // Keep the current spot when the time-based target sits inside furniture —
+  // the renderer routes via findRoute, never cuts through it.
+  return pointBlocked(from) ? [0, 3.1] : from;
+}
+
+/** Game session persists in a settings row so closing chat/modal never loses progress. */
+export interface GameSessionState {
+  localRuns: Array<{
+    agentId: string; assignmentId: string; task: string; tools: string[];
+    category: GameCategory; desk: number | null; teamId?: string | undefined;
+  }>;
+  followUps: Record<string, Array<{ id: string; task: string; batchId: string; teamId?: string | undefined }>>;
+  finished: string[];
+  results: Array<{ id: string; agent: string; tool: string; artifact: string }>;
+}
+
+export function encodeGameSession(state: GameSessionState): string {
+  return JSON.stringify(state);
+}
+
+export function decodeGameSession(raw: string | null | undefined): GameSessionState | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as GameSessionState;
+    if (!Array.isArray(parsed.localRuns) || !parsed.followUps || !Array.isArray(parsed.finished) || !Array.isArray(parsed.results)) return null;
+    return parsed;
+  } catch { return null; }
+}
+
+/** UX vòng 2 — small pure helpers, event-driven (never called from rAF). */
+export const ONBOARD_KEY = 'taskmate-ai-office-onboard-v1';
+export type TimelineKind = 'assign' | 'done' | 'queue';
+export interface TimelineEvent { id: string; kind: TimelineKind; at: number }
+export interface ToastItem { id: string; kind: 'success' | 'queue' | 'error'; text: string; at: number }
+export type Phase = 'assign' | 'track' | 'result';
+
+export function appendTimelineEvent(events: readonly TimelineEvent[], event: TimelineEvent): TimelineEvent[] {
+  return [...events, event].slice(-6);
+}
+
+export function pickQuickAssignment(
+  tasks: readonly { id: string }[],
+  agents: readonly GameAgentView[],
+  claimed: ReadonlySet<string>
+): { taskId: string; agentId: string } | null {
+  const task = tasks.find((row) => !claimed.has(row.id));
+  const agent = agents.find((row) => !effectiveActive(row, new Set()));
+  return task && agent ? { taskId: task.id, agentId: agent.id } : null;
+}
+
+export function toastBatch(
+  toasts: readonly ToastItem[],
+  next: ToastItem,
+  now: number
+): ToastItem[] {
+  return [...toasts, next].filter((toast) => now - toast.at < 3200).slice(-3);
+}
+
+export function phaseFromKey(code: string): Phase | null {
+  if (code === 'Digit1') return 'assign';
+  if (code === 'Digit2') return 'track';
+  if (code === 'Digit3') return 'result';
+  return null;
+}
+
+/** Pure navigation surface. Scene uses this so walking/roam/queue never crosses furniture. */
+export interface ObstacleRect {
+  kind: 'rect';
+  minX: number; maxX: number; minZ: number; maxZ: number;
+}
+export interface ObstacleCircle {
+  kind: 'circle';
+  center: Position;
+  radius: number;
+}
+export type Obstacle = ObstacleRect | ObstacleCircle;
+export interface OccupiedAgent { pos: Position; radius: number }
+
+const NAV_CLEARANCE = 0.32;
+const DESK_CENTERS: readonly Position[] = [
+  [-4.4, -1.7], [-1.2, -3.2], [2, -3.2], [4.6, -1.4], [0.4, 1.7],
+];
+const rect = (cx: number, cz: number, w: number, d: number): ObstacleRect => ({
+  kind: 'rect', minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2,
+});
+
+export const OFFICE_OBSTACLES: readonly Obstacle[] = [
+  ...DESK_CENTERS.map(([x, z]) => rect(x, z, 2.65, 1.25)),
+  { kind: 'circle', center: [-5.1, 4.05], radius: 1.05 },
+  rect(6.85, 1.15, 1.65, 0.72),
+  rect(7.18, -2.35, 1.5, 0.55),
+  { kind: 'circle', center: [7.15, -4.2], radius: 0.6 },
+  rect(-7.15, 4.35, 0.62, 0.62),
+  rect(-6.85, -3.9, 2.1, 0.48),
+];
+
+function blockedByRect(x: number, z: number, box: ObstacleRect, clearance: number): boolean {
+  return x > box.minX - clearance && x < box.maxX + clearance
+    && z > box.minZ - clearance && z < box.maxZ + clearance;
+}
+
+export function pointBlocked(
+  point: Position,
+  occupied: readonly OccupiedAgent[] = [],
+  clearance = NAV_CLEARANCE
+): boolean {
+  const [x, z] = point;
+  if (x < -7.6 || x > 7.6 || z < -5.2 || z > 5.2) return true;
+  for (const obstacle of OFFICE_OBSTACLES) {
+    if (obstacle.kind === 'rect') {
+      if (blockedByRect(x, z, obstacle, clearance)) return true;
+    } else if (Math.hypot(x - obstacle.center[0], z - obstacle.center[1]) < obstacle.radius + clearance) {
+      return true;
+    }
+  }
+  return occupied.some((agent) =>
+    Math.hypot(x - agent.pos[0], z - agent.pos[1]) < agent.radius + clearance);
+}
+
+export function segmentBlocked(
+  from: Position,
+  to: Position,
+  occupied: readonly OccupiedAgent[] = [],
+  clearance = NAV_CLEARANCE
+): boolean {
+  const dist = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  const steps = Math.max(1, Math.ceil(dist / 0.08));
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    if (pointBlocked([from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t], occupied, clearance)) return true;
+  }
+  return false;
+}
+
+/** Visibility-graph route around static furniture and occupied agents. */
+export function findRoute(
+  from: Position,
+  to: Position,
+  occupied: readonly OccupiedAgent[] = []
+): Position[] {
+  if (!segmentBlocked(from, to, occupied)) return [from, to];
+  const nodes: Position[] = [from, to];
+  const pushCorners = (x: number, z: number, radius = 0) => {
+    const r = radius + NAV_CLEARANCE + 0.06;
+    for (const dx of [-r, r]) for (const dz of [-r, r]) nodes.push([x + dx, z + dz]);
+    for (let i = 0; i < 8; i += 1) {
+      const angle = (i / 8) * Math.PI * 2;
+      nodes.push([x + Math.cos(angle) * r, z + Math.sin(angle) * r]);
+    }
+  };
+  for (const obstacle of OFFICE_OBSTACLES) {
+    if (obstacle.kind === 'rect') {
+      for (const x of [obstacle.minX, obstacle.maxX]) {
+        for (const z of [obstacle.minZ, obstacle.maxZ]) pushCorners(x, z);
+      }
+    } else pushCorners(obstacle.center[0], obstacle.center[1], obstacle.radius);
+  }
+  for (const agent of occupied) pushCorners(agent.pos[0], agent.pos[1], agent.radius);
+  const usable = nodes.filter((node) => !pointBlocked(node, occupied));
+  const adj = usable.map((node, index) => usable.map((other, next) =>
+    index === next || segmentBlocked(node, other, occupied) ? Infinity
+      : Math.hypot(other[0] - node[0], other[1] - node[1])));
+  const dist = usable.map(() => Infinity);
+  const prev = usable.map(() => -1);
+  const visited = usable.map(() => false);
+  dist[0] = 0;
+  for (;;) {
+    let best = -1;
+    for (let i = 0; i < usable.length; i += 1) {
+      if (!visited[i] && (best < 0 || (dist[i] ?? Infinity) < (dist[best] ?? Infinity))) best = i;
+    }
+    if (best < 0 || !Number.isFinite(dist[best])) break;
+    if (best === 1) break;
+    visited[best] = true;
+    for (let i = 0; i < usable.length; i += 1) {
+      const cost = adj[best]?.[i] ?? Infinity;
+      if (cost + (dist[best] ?? Infinity) < (dist[i] ?? Infinity)) {
+        dist[i] = cost + (dist[best] ?? Infinity);
+        prev[i] = best;
+      }
+    }
+  }
+  if (!Number.isFinite(dist[1])) return [from, to];
+  const route: Position[] = [];
+  for (let at = 1; at >= 0; at = prev[at] ?? -1) {
+    const node = usable[at];
+    if (node) route.unshift(node);
+  }
+  return route;
+}
+
+/** One clamped movement step; never teleports past MAXSTEP. */
+export function walkStep(from: Position, to: Position): Position {
+  const dx = to[0] - from[0], dz = to[1] - from[1];
+  const dist = Math.hypot(dx, dz);
+  if (dist <= 0.07) return [to[0], to[1]];
+  const step = Math.min(dist, 0.016);
+  return [from[0] + dx / dist * step, from[1] + dz / dist * step];
 }
 
 /** Focused source assertions — no React mount needed for these two static fixes. */
