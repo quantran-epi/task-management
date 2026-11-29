@@ -55,6 +55,12 @@ function byCreatedAt<T extends { createdAt: string }>(rows: T[]): T[] {
   );
 }
 
+/** R6F/T6R: one director seat + nine task seats. No schema/backup field is added. */
+export const MAX_EMPLOYEES = 9;
+export const MAX_LEADS = 1;
+export const EMPLOYEE_CAP_MESSAGE = 'Đã đủ 9 nhân viên AI (9 ghế task). Xoá một nhân viên trước khi thêm.';
+export const LEAD_CAP_MESSAGE = 'Đã có 1 lead AI (1 ghế director). Chỉ sửa lead hiện tại, không thêm lead mới.';
+
 export async function listEmployees(
   db: TaskPlannerDatabase = defaultDb
 ): Promise<AiEmployee[]> {
@@ -81,7 +87,10 @@ export async function createEmployee(
   if (validated.skillId !== undefined) employee.skillId = validated.skillId;
   if (employee.name.trim() === 'Agent Developer') employee.agentKind = 'developer';
 
-  await db.aiEmployees.add(employee);
+  await db.transaction('rw', [db.aiEmployees], async () => {
+    if (await db.aiEmployees.count() >= MAX_EMPLOYEES) throw new Error(EMPLOYEE_CAP_MESSAGE);
+    await db.aiEmployees.add(employee);
+  });
   return employee;
 }
 
@@ -176,7 +185,10 @@ export async function createLead(
     updatedAt: now,
   };
 
-  await db.aiLeads.add(lead);
+  await db.transaction('rw', [db.aiLeads], async () => {
+    if (await db.aiLeads.count() >= MAX_LEADS) throw new Error(LEAD_CAP_MESSAGE);
+    await db.aiLeads.add(lead);
+  });
   return lead;
 }
 
@@ -434,12 +446,30 @@ export async function importAiStaff(
     const skillNames = new Set(
       (await db.aiSkills.toArray()).map((row) => row.name.trim().toLowerCase())
     );
+    const existingEmployees = await db.aiEmployees.toArray();
+    const existingLeads = await db.aiLeads.toArray();
     const employeeNames = new Set(
-      (await db.aiEmployees.toArray()).map((row) => row.name.trim().toLowerCase())
+      existingEmployees.map((row) => row.name.trim().toLowerCase())
     );
     const leadNames = new Set(
-      (await db.aiLeads.toArray()).map((row) => row.name.trim().toLowerCase())
+      existingLeads.map((row) => row.name.trim().toLowerCase())
     );
+    let employeesLeft = Math.max(0, MAX_EMPLOYEES - existingEmployees.length);
+    let leadsLeft = Math.max(0, MAX_LEADS - existingLeads.length);
+    // T6R: cap is validated inside the same tx before any add. Skipped rows are explicit
+    // warnings; existing rows are never deleted or force-reset.
+    const requestedEmployees = parsed.employees.filter(
+      (row) => !employeeNames.has(row.name.trim().toLowerCase())
+    ).length;
+    const requestedLeads = parsed.leads.filter(
+      (row) => !leadNames.has(row.name.trim().toLowerCase())
+    ).length;
+    if (requestedEmployees > employeesLeft) {
+      result.warnings.push(`Bỏ qua ${requestedEmployees - employeesLeft} nhân viên vượt cap ${MAX_EMPLOYEES} ghế task.`);
+    }
+    if (requestedLeads > leadsLeft) {
+      result.warnings.push(`Bỏ qua ${requestedLeads - leadsLeft} lead vượt cap ${MAX_LEADS} ghế director.`);
+    }
     const skillIdByName = new Map(
       (await db.aiSkills.toArray()).map((row) => [row.name.trim().toLowerCase(), row.id])
     );
@@ -480,9 +510,15 @@ export async function importAiStaff(
         result.skipped.employees += 1;
         continue;
       }
+      if (employeesLeft <= 0) {
+        result.skipped.employees += 1;
+        continue;
+      }
+      employeesLeft -= 1;
       const model = resolveModel(employee.name, employee.model);
       if (!model) {
         result.skipped.employees += 1;
+        employeesLeft += 1;
         continue;
       }
       const row: AiEmployee = {
@@ -517,9 +553,15 @@ export async function importAiStaff(
         result.skipped.leads += 1;
         continue;
       }
+      if (leadsLeft <= 0) {
+        result.skipped.leads += 1;
+        continue;
+      }
+      leadsLeft -= 1;
       const model = resolveModel(lead.name, lead.model);
       if (!model) {
         result.skipped.leads += 1;
+        leadsLeft += 1;
         continue;
       }
       await db.aiLeads.add({

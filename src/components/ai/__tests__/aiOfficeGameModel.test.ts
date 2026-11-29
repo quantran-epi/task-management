@@ -3,7 +3,10 @@ import type { AiEmployee, AiLead, AiTeamAssignment, AiTeamBatch } from '../../..
 import {
   BUSY,
   BUSY_RUN_STATUSES,
+  DESK_SEATS,
+  MAX_EMPLOYEES,
   TOOL_FALLBACK,
+  assignSeats,
   canAssign,
   deriveGameView,
   deskForAgent,
@@ -127,7 +130,7 @@ describe('deriveGameView', () => {
     const agent = deriveGameView(baseInput()).agents[1];
     expect(agent?.active?.tools).toEqual(['file_read', 'review_notes']);
     expect(agent?.active?.category).toBe('review');
-    expect(agent?.active?.desk).toBe(deskForAgent('emp-1', ['lead-1', 'emp-1', 'emp-2']));
+    expect(agent?.active?.desk).toBe(deskForAgent('emp-1', ['lead-1', 'emp-1', 'emp-2'], 'lead-1'));
     expect(agent?.initials).toBe('AG');
     expect(agent?.color).toMatch(/^#[0-9a-f]{6}$/);
   });
@@ -141,11 +144,12 @@ describe('deriveGameView', () => {
     ];
     const agents = deriveGameView(input).agents;
     expect(agents.filter((a) => a.active)).toHaveLength(3);
-    const seats = agents.map((a) => seatForAgent(a.id, agents.map((x) => x.id)).pos);
+    const ids = agents.map((x) => x.id);
+    const seats = ids.map((id) => seatForAgent(id, ids, 'lead-1').pos);
     expect(new Set(seats.map((seat) => seat.join(','))).size).toBe(3);
     for (const agent of agents) {
-      expect(agent.active?.desk).toBe(deskForAgent(agent.id, agents.map((x) => x.id)));
-      expect(seatForAgent(agent.id, agents.map((x) => x.id)).pos).toEqual(seats[agents.indexOf(agent)]);
+      expect(agent.active?.desk).toBe(deskForAgent(agent.id, ids, 'lead-1'));
+      expect(seatForAgent(agent.id, ids, 'lead-1').pos).toEqual(seats[ids.indexOf(agent.id)]);
     }
   });
 
@@ -159,7 +163,7 @@ describe('deriveGameView', () => {
     const shuffled = deriveGameView(input);
     const original = deriveGameView(baseInput());
     for (const id of ['emp-1', 'emp-2']) {
-      const expected = deskForAgent(id, ['lead-1', 'emp-1', 'emp-2']);
+      const expected = deskForAgent(id, ['lead-1', 'emp-1', 'emp-2'], 'lead-1');
       expect(shuffled.agents.find((a) => a.id === id)?.active?.desk ?? expected).toBe(expected);
       expect(original.agents.find((a) => a.id === id)?.active?.desk ?? expected).toBe(expected);
     }
@@ -172,8 +176,8 @@ describe('deriveGameView', () => {
       assignment('new', 'emp-2', 'batch-2', 'code task', 'queued', '2026-11-29T09:04:00.000Z'),
     ];
     const agents = deriveGameView(input).agents;
-    const emp1Desk = deskForAgent('emp-1', agents.map((a) => a.id));
-    const emp2Desk = deskForAgent('emp-2', agents.map((a) => a.id));
+    const emp1Desk = deskForAgent('emp-1', agents.map((a) => a.id), 'lead-1');
+    const emp2Desk = deskForAgent('emp-2', agents.map((a) => a.id), 'lead-1');
     expect(emp2Desk).not.toBe(emp1Desk);
     expect(agents.find((a) => a.id === 'emp-2')?.active?.desk).toBe(emp2Desk);
   });
@@ -258,5 +262,40 @@ describe('resolveState / canAssign / inferCategory', () => {
     expect(inferCategory('Review assignment plan')).toBe('review');
     expect(inferCategory('soạn tài liệu UAT checklist')).toBe('doc');
     expect(inferCategory('fix bug ở worker')).toBe('code');
+  });
+});
+
+describe('R6F/T6R — 10 fixed seats, deterministic map, cap', () => {
+  it('render mặc định 10 bàn/ghế cố định, slot 0 là director', () => {
+    expect(DESK_SEATS).toHaveLength(10);
+    expect(DESK_SEATS[0]).toEqual([1.5, -4.3 + 1.45]);
+    expect(DESK_SEATS[1]).toEqual([-1.5, -4.3 + 0.86]);
+    expect(DESK_SEATS[9]).toEqual([-1.5, 4.25 + 0.86]);
+    expect(MAX_EMPLOYEES).toBe(9);
+  });
+
+  it('lead luôn slot 0; employee map theo stable id, đổi thứ tự không đổi slot', () => {
+    const ids = ['lead-uuid', 'emp-a', 'emp-b', 'emp-c'];
+    const seats = assignSeats(ids, 'lead-uuid');
+    expect(seats['lead-uuid']!.pos).toEqual(DESK_SEATS[0]);
+    const forward = ids.map((id) => seats[id]!.pos.join(','));
+    const reversed = ids.map((id) => assignSeats([...ids].reverse(), 'lead-uuid')[id]!.pos.join(','));
+    expect(reversed).toEqual(forward);
+    const withNew = assignSeats([...ids, 'emp-new'], 'lead-uuid');
+    for (const id of ids) expect(withNew[id]!.pos).toEqual(seats[id]!.pos);
+    expect(new Set(Object.values(assignSeats([...ids, 'emp-new'], 'lead-uuid')).map((s) => s.pos.join(','))).size).toBe(5);
+  });
+
+  it('deriveGameView trả đủ 10 agent (1 lead + 9 employee)', () => {
+    const employees = Array.from({ length: 9 }, (_, i) =>
+      employee(`emp-${i}`, `2026-11-29T09:${String(i + 1).padStart(2, '0')}:00.000Z`, `Staff ${i}`));
+    const view = deriveGameView({
+      roster: { employees, leads: [lead('lead-uuid', '2026-11-29T08:00:00.000Z')] },
+      assignments: [], batches: [], now: Date.now(),
+    });
+    expect(view.agents).toHaveLength(10);
+    expect(view.agents.filter((a) => a.isLead)).toHaveLength(1);
+    const slots = view.agents.map((a) => assignSeats(view.agents.map((x) => x.id), 'lead-uuid')[a.id]!.pos.join(','));
+    expect(new Set(slots).size).toBe(10);
   });
 });

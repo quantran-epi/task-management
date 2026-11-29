@@ -8,6 +8,8 @@ import {
   deleteEmployee,
   deleteLead,
   deleteSkill,
+  MAX_EMPLOYEES,
+  MAX_LEADS,
   listEmployees,
   listLeads,
   listSkills,
@@ -64,6 +66,12 @@ export const AiStaffExplorer: React.FC<AiStaffExplorerProps> = ({ db = defaultDb
     () => leads.filter((l) => matches(l.name, l.role, l.model)),
     [leads, query]
   );
+  const leadAtCap = leads.length >= MAX_LEADS;
+  const employeeAtCap = employees.length >= MAX_EMPLOYEES;
+  const capMessage = [
+    leadAtCap ? `Đã đủ ${MAX_LEADS} lead (ghế director).` : '',
+    employeeAtCap ? `Đã đủ ${MAX_EMPLOYEES} nhân viên (ghế task).` : '',
+  ].filter(Boolean).join(' ');
   const filteredSkills = useMemo(
     () => skills.filter((s) => matches(s.name, s.description)),
     [skills, query]
@@ -191,22 +199,26 @@ export const AiStaffExplorer: React.FC<AiStaffExplorerProps> = ({ db = defaultDb
             data-testid="ai-staff-import-open"
           />
         </Tooltip>
-        <Tooltip title="Thêm Lead AI">
+        <Tooltip title={leadAtCap ? `Đã đủ ${MAX_LEADS} lead — chỉ sửa lead hiện tại` : 'Thêm Lead AI'}>
           <IconButton
             size="small"
             type="text"
             icon={<CrownOutlined style={{ color: '#d97706' }} />}
+            disabled={leadAtCap}
             onClick={() => setCreateKind('lead')}
             aria-label="Thêm Lead AI"
+            data-testid="ai-staff-lead-create"
           />
         </Tooltip>
-        <Tooltip title="Thêm Nhân viên AI">
+        <Tooltip title={employeeAtCap ? `Đã đủ ${MAX_EMPLOYEES} nhân viên — xoá một người trước khi thêm` : 'Thêm Nhân viên AI'}>
           <IconButton
             size="small"
             type="text"
             icon={<PlusOutlined />}
+            disabled={employeeAtCap}
             onClick={() => setCreateKind('employee')}
             aria-label="Thêm Nhân viên AI"
+            data-testid="ai-staff-employee-create"
           />
         </Tooltip>
         <Tooltip title="Thêm Kỹ năng">
@@ -438,6 +450,11 @@ export const AiStaffExplorer: React.FC<AiStaffExplorerProps> = ({ db = defaultDb
         </div>
       </div>
 
+      {capMessage && (
+        <div style={{ padding: '0 8px 8px' }}>
+          <Alert type="info" showIcon message={capMessage} data-testid="ai-staff-cap-alert" />
+        </div>
+      )}
       {refusal && (
         <div style={{ padding: '0 8px 8px' }}>
           <Alert

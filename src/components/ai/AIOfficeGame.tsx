@@ -9,7 +9,9 @@ import { listEmployees, listLeads } from '../../db/repositories/aiOfficeRepo';
 import { useThemeMode } from '../../hooks/useThemeMode';
 import type { AiTeamAssignment, AiTeamBatch, AiTeamMember } from '../../types/aiOffice';
 import { MarkdownContentRenderer } from './ChatMessageBubble';
-import { runGameChatTurn } from './aiOfficeGameChat';
+import { createGameChatTurn, type GameChatTurn } from './aiOfficeGameChat';
+import type { ChatTurnApprovalInfo } from './runtime/chatTurnRuntime';
+import { Button } from '../ui';
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
   NOTIFICATION_SETTINGS_KEY,
@@ -45,15 +47,20 @@ import {
   inferCategory,
   isBusy,
   isTaskTaken,
+  assignSeats,
   clampPanTarget,
+  DESK_ROLES,
+  DESK_SLOTS,
+  DIRECTOR_SEAT_Z,
+  MAX_EMPLOYEES,
   phaseFromKey,
   pickQuickAssignment,
   pointBlocked,
   recordFinishedResult,
   resolveState,
+  TASK_SEAT_Z,
   toastBatch,
   walkStep,
-  seatMapForAgents,
   switchChatChannel,
   clockLabel,
   timeLabel,
@@ -112,6 +119,8 @@ const DEFAULT_AGENT_NOTICE_SETTINGS: AgentNoticeSettings = {
 };
 const SIT_DURATION = 0.7;
 const STAND_DURATION = 1.4;
+// Half-height of CapsuleGeometry(0.3, 0.5) used for every agent torso.
+const TORSO_HALF = 0.55;
 const MAXSTEP = 0.016;
 const ACTION_LINE: Record<string, string> = {
   typing: 'gõ máy tính', review: 'đọc tài liệu review', write: 'viết tài liệu',
@@ -157,6 +166,7 @@ interface AgentRuntime {
   role: string;
   color: string;
   initials: string;
+  isLead: boolean;
   teamId?: string | undefined;
   root: THREE.Group;
   torso: THREE.Mesh;
@@ -216,6 +226,9 @@ interface AgentPose {
   toDesk: number[];
   sitPhase: number;
   torsoY: number;
+  /** Box3(torso).min.y measured from the real mesh, not from the pose formula. */
+  torsoBottomY: number;
+  seatTopY: number;
   headY: number;
   armX: number[];
   legX: number[];
@@ -311,6 +324,8 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const [chatDraft, setChatDraft] = useState('');
   const [chatBusy, setChatBusy] = useState(false);
   const [chatError, setChatError] = useState('');
+  const [chatApproval, setChatApproval] = useState<ChatTurnApprovalInfo | null>(null);
+  const gameChatRef = useRef<GameChatTurn | null>(null);
   const [, setUiTick] = useState(0);
   const [envHour, setEnvHour] = useState(() => new Date().getHours());
   const [manualHour, setManualHour] = useState<number | null>(null);
@@ -443,6 +458,10 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const openAgentChatRef = useRef<(agent: GameAgentView, task?: string) => void>(() => undefined);
   const hoverRef = useRef<string | null>(null);
   hoverRef.current = hoverAgentId;
+  const selectedRef = useRef<string | null>(null);
+  selectedRef.current = selectedAgentId;
+  const broadcastRef = useRef(false);
+  broadcastRef.current = chatOpen && chatChannel === 'broadcast';
   const pushToast = useCallback((kind: ToastItem['kind'], text: string) => {
     const at = Date.now();
     setToasts((old) => toastBatch(old, { id: `${kind}-${at}-${Math.random().toString(36).slice(2, 6)}`, kind, text, at }, at));
@@ -520,7 +539,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         task: next.task,
         tools: extractTools(next.task),
         category,
-        desk: deskForAgent(run.agentId, view.agents.map((agent) => agent.id)),
+        desk: deskForAgent(run.agentId, view.agents.map((agent) => agent.id), view.agents.find((agent) => agent.isLead)?.id),
         ...(next.teamId ? { teamId: next.teamId } : {}),
       }]);
     }
@@ -540,6 +559,10 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const membershipsRef = useRef<AiTeamMember[]>(data.memberships);
   membershipsRef.current = data.memberships;
   const closeChatModal = useCallback(() => {
+    gameChatRef.current?.abort();
+    gameChatRef.current = null;
+    setChatApproval(null);
+    setChatBusy(false);
     setChatOpen(false);
     chatOpenerRef.current?.focus();
     chatOpenerRef.current = null;
@@ -686,15 +709,16 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     }));
     setChatDraft('');
     try {
-      // Same engine/tools/capability as the drawer; game owns its transcript only.
-      const clean = await runGameChatTurn({
+      // Same engine/tools/capability as the drawer, through the shared turn runtime so
+      // mutations park on the approval card instead of being hard-denied. Transcript stays local.
+      const turn = await createGameChatTurn(
         db,
-        prompt: text,
-        history,
-        recipients,
-        channel,
-        roster: rosterSnapshot,
-      });
+        { history, recipients, channel, roster: rosterSnapshot },
+        { onAwaitingApproval: (info) => setChatApproval(info) }
+      );
+      gameChatRef.current = turn;
+      setChatBusy(turn.isRunning());
+      const clean = await turn.start(text);
       const replies = attributeBroadcastReply(clean, recipients);
       setChatHistory((old) => ({
         ...old,
@@ -703,7 +727,9 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     } catch (error) {
       setChatError(String(error));
     } finally {
+      setChatApproval(null);
       setChatBusy(false);
+      gameChatRef.current = null;
     }
   }, [chatDraft, chatBusy, chatChannel, view.agents, db, leaderSkills]);
 
@@ -928,7 +954,8 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       P(cylGeo(0.045, 0.045, 0.18, 8), frame, 0, 0.55, 0);
       P(roundedGeo(0.045, 0.03, 0.16, 0.015), frame, 0.09, 0.44, -0.04, 0, 0.5);
       P(roundedGeo(0.66, 0.09, 0.62, 0.1), material(0x5d7897, 0.9), 0, 0.5, 0);
-      P(roundedGeo(0.62, 0.13, 0.58, 0.11), fabric, 0, 0.57, 0);
+      // Cushion top y=.62 — Box3(torso) bottom must touch this exact plane when seated.
+      P(roundedGeo(0.62, 0.11, 0.58, 0.1), fabric, 0, 0.565, 0);
       P(roundedGeo(0.6, 0.5, 0.11, 0.1), fabric, 0, 0.94, 0.28, -0.11);
       P(roundedGeo(0.52, 0.32, 0.1, 0.09), fabric, 0, 1.2, 0.33, -0.13);
       for (const lx of [-0.27, 0.27]) {
@@ -963,8 +990,10 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     staticAdd(cylGeo(0.2, 0.2, 0.03, 10), material(0x6a533c, 0.96), -7.4, 2.31, -2.0);
     for (let k = 0; k < 4; k += 1) staticAdd(icoGeo(0.19 - k * 0.02, 1), material(k % 2 ? 0x63b47a : 0x88bc8d, 0.88), -7.4 + (k - 1.5) * 0.12, 2.5 + k * 0.09, -2.0, 0.3, k * 0.5, 0.2);
 
-    const DESK_ROLE_COLORS = [0x8d7fc0, 0x7f9ec0, 0x7f9ec0, 0x7f9ec0, 0x7f9ec0];
-    const desk = (x: number, z: number, rot: number, topColor: number, role: number) => {
+    const DESK_ROLE_COLORS = [0x8d7fc0, ...DESK_ROLES.slice(1).map(() => 0x7f9ec0)];
+    const desk = (
+      x: number, z: number, rot: number, topColor: number, role: number, director = false
+    ) => {
       const c = Math.cos(rot), s = Math.sin(rot);
       const P = (lx: number, ly: number, lz: number): [number, number, number] =>
         [x + lx * c + lz * s, ly, z - lx * s + lz * c];
@@ -973,8 +1002,21 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       const wood = material(0x936a47, 0.86), metal = material(0x64758a, 0.5), light = material(0xfaf6ec, 0.85);
       const blue = material(0x4668d8, 0.62), teal = material(0x2aa5a0, 0.62);
       const paper = material(0xfdf7e9, 0.9), ink = material(0x40506b, 0.7);
-      S(roundedGeo(2.65, 0.16, 1.25, 0.11), material(topColor, 0.72), 0, 0.76, 0);
-      for (const [lx, lz] of [[-1.15, -0.5], [1.15, -0.5], [-1.15, 0.5], [1.15, 0.5]]) {
+      if (!director) {
+        // R6F benchDesk: 1.08×0.78 top offset to local z -0.18.
+        S(roundedGeo(1.08, 0.13, 0.78, 0.06), material(topColor, 0.72), 0, 0.76, -0.18);
+        for (const lx of [-0.44, 0.44]) for (const lz of [-0.48, 0.12]) {
+          S(roundedGeo(0.09, 0.68, 0.09, 0.03), wood, lx, 0.37, lz);
+        }
+        S(roundedGeo(0.56, 0.025, 0.36, 0.02), metal, 0, 0.85, 0);
+        S(roundedGeo(0.52, 0.34, 0.025, 0.02), material(0x415068, 0.45), 0, 1.02, -0.16, -0.14);
+        S(cylGeo(0.075, 0.08, 0.13, 10), material(0xf2f5f7, 0.6), 0.4, 0.885, 0.22);
+        const chair = P(0, 0, TASK_SEAT_Z);
+        officeChair(staticAdd, chair[0], chair[2], rot, DESK_ROLE_COLORS[role], 'task');
+        return;
+      }
+      S(roundedGeo(3.35, 0.16, 1.45, 0.11), material(topColor, 0.72), 0, 0.76, 0);
+      for (const [lx, lz] of [[-1.55, -0.6], [1.55, -0.6], [-1.55, 0.6], [1.55, 0.6]]) {
         S(roundedGeo(0.12, 0.68, 0.12, 0.04), wood, lx ?? 0, 0.37, lz ?? 0);
       }
       S(roundedGeo(0.92, 0.46, 0.66, 0.08), material(0xe8c79c, 0.8), -0.72, 0.46, -0.1);
@@ -1040,14 +1082,12 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       S(cylGeo(0.014, 0.014, 0.26, 7), ink, -0.5, 0.865, -0.34, 0, 0, Math.PI / 2);
       S(cylGeo(0.014, 0.014, 0.26, 7), blue, -0.44, 0.865, -0.34, 0, 0, Math.PI / 2);
       S(roundedGeo(2.5, 0.006, 1.1, 0.02), material(0xffffff, 0.95, { transparent: true, opacity: 0.08, depthWrite: false }), 0, 0.847, 0);
-      const chairPos = P(0, 0, 1.22);
+      const chairPos = P(0, 0, DIRECTOR_SEAT_Z);
       officeChair(staticAdd, chairPos[0], chairPos[2], rot, DESK_ROLE_COLORS[role], 'task');
     };
-    desk(-4.4, -1.7, 0, 0xd9ac78, 0);
-    desk(-1.2, -3.2, 0, 0xd9ac78, 1);
-    desk(2, -3.2, 0, 0xd9ac78, 2);
-    desk(4.6, -1.4, 0, 0xd9ac78, 3);
-    desk(0.4, 1.7, Math.PI, 0xd2a06c, 4);
+    DESK_SLOTS.forEach(([x, z], index) => {
+      desk(x, z, 0, index === 0 ? 0x8f6448 : 0xd9ac78, index, index === 0);
+    });
     // Meeting corner, printer, files, water, cork board, clock.
     staticAdd(cylGeo(1.05, 1.05, 0.05, 20), material(0xd5e7dc, 0.92), -5.1, 0.045, 4.05);
     staticAdd(cylGeo(0.08, 0.08, 0.52, 10), material(0xa97e56, 0.8), -5.1, 0.31, 4.05);
@@ -1266,6 +1306,49 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     const runtimes = new Map<string, AgentRuntime>();
     let seatMap: SeatMap = {};
     const projectVec = new THREE.Vector3();
+    const bubbleVec = new THREE.Vector3();
+    interface BadgeItem {
+      runtime: AgentRuntime;
+      x: number;
+      desiredTop: number;
+      boxW: number;
+      boxH: number;
+      bubbleX: number;
+      bubbleY: number;
+    }
+    const badgeItems: BadgeItem[] = [];
+    const xOverlap = (a: BadgeItem, b: BadgeItem): boolean =>
+      a.x - a.boxW / 2 - 4 < b.x + b.boxW / 2 && a.x + a.boxW / 2 + 4 > b.x - b.boxW / 2;
+    /** R6F: collective layout — sort by projected top/x/id, then pick the nearest free slot. */
+    const layoutBadges = (h: number) => {
+      const placed: Array<BadgeItem & { top: number }> = [];
+      const items = badgeItems.slice().sort((a, b) =>
+        a.desiredTop - b.desiredTop || a.x - b.x || a.runtime.id.localeCompare(b.runtime.id));
+      for (const item of items) {
+        const lo = 6;
+        const hi = Math.max(lo, h - item.boxH - 6);
+        const desired = Math.max(lo, Math.min(hi, item.desiredTop));
+        const fits = (y: number) => y >= lo - 0.5 && y <= hi + 0.5 && !placed.some((other) =>
+          xOverlap(item, other) && y < other.top + other.boxH + 4 && y + item.boxH + 4 > other.top);
+        const candidates = [desired];
+        for (const other of placed) if (xOverlap(item, other)) {
+          candidates.push(other.top - item.boxH - 7, other.top + item.boxH + 7);
+        }
+        candidates.sort((p, q) => Math.abs(p - desired) - Math.abs(q - desired));
+        let top = candidates.map((c) => Math.max(lo, Math.min(hi, c))).find(fits);
+        if (top === undefined) {
+          top = Math.min(hi, placed.reduce((max, other) =>
+            xOverlap(item, other) ? Math.max(max, other.top + other.boxH + 7) : max, lo));
+          while (!fits(top) && top < hi) top += 1;
+        }
+        const badgeBottom = top + item.boxH;
+        placed.push({ ...item, top });
+        item.runtime.badge.style.transform = `translate(-50%,-100%) translate(${item.x}px,${badgeBottom}px)`;
+        const by = Math.min(Math.max(item.bubbleY, badgeBottom + 38), h - 6);
+        item.runtime.bubble.style.transform = `translate(-50%,-100%) translate(${item.bubbleX}px,${by}px)`;
+      }
+      badgeItems.length = 0;
+    };
 
     const createRuntime = (agent: GameAgentView, index: number): AgentRuntime => {
       const root = new THREE.Group();
@@ -1341,6 +1424,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       overlay.appendChild(fx);
       const runtime: AgentRuntime = {
         id: agent.id, name: agent.name, role: agent.role, color: agent.color, initials: agent.initials,
+        isLead: agent.isLead === true,
         ...(agent.teamId ? { teamId: agent.teamId } : {}),
         root, torso, head, armL, armR, legL, legR, papers, keyboard, mug,
         eyes, brows, mouth, mouthOpen, blinkUntil: 0,
@@ -1393,10 +1477,16 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       const seated = runtime.state === 'sitting' || runtime.state === 'working';
       if (frozen && runtime.state === 'sitting') runtime.sitPhase = 1;
       if (seated) {
-        runtime.root.rotation.y = dampAngle(runtime.root.rotation.y, seatMap[runtime.id]!.facing, k);
+        const seat = seatMap[runtime.id]!;
+        const seatTopY = seat.kind === 'meeting' || runtime.active?.category === 'meeting' ? 0.5375 : 0.62;
+        // CapsuleGeometry(0.3,0.5): half-height .55. Lift only the upper body so the real
+        // Box3(torso) bottom lands exactly on the cushion; legs stay grounded (root.y=0).
+        const lift = seatTopY - (1.02 - TORSO_HALF);
+        runtime.root.position.y = 0;
+        runtime.root.rotation.y = dampAngle(runtime.root.rotation.y, seat.facing, k);
         const s = runtime.state === 'sitting' ? Math.max(0, Math.min(1, runtime.sitPhase)) : 1;
-        torsoY = 1.02 - 0.3 * s;
-        headY = 1.66 - 0.37 * s;
+        torsoY = 1.02 + lift * s;
+        headY = 1.66 + (lift - 0.37) * s;
         legL = -0.42 * s; legR = -0.42 * s;
         legZ = 0.06 * s;
         headX = -0.04 * s + Math.sin(time * 2 + runtime.phase) * 0.015 * s;
@@ -1466,26 +1556,43 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     };
 
     const project = (runtime: AgentRuntime, timeMs: number) => {
-      const w = stage.clientWidth, h = stage.clientHeight;
+      const w = Math.max(stage.clientWidth, 1), h = Math.max(stage.clientHeight, 1);
       projectVec.set(runtime.root.position.x, 2.28, runtime.root.position.z).project(camera);
       const visible = projectVec.z < 1 && projectVec.x > -1.15 && projectVec.x < 1.15 && projectVec.y > -1.15 && projectVec.y < 1.15;
-      const x = (projectVec.x * 0.5 + 0.5) * w, y = (-projectVec.y * 0.5 + 0.5) * h;
-      runtime.badge.style.display = visible ? 'block' : 'none';
-      runtime.badge.style.transform = `translate(-50%,-100%) translate(${x}px,${y}px)`;
+      if (!visible) {
+        runtime.badge.style.display = 'none';
+        runtime.bubble.style.display = 'none';
+        runtime.fx.style.display = 'none';
+        return;
+      }
       const label = runtime.state === 'working' ? currentTool(runtime)
         : runtime.state === 'sitting' ? 'ngồi vào ghế'
           : runtime.state === 'walking' ? 'đi tới bàn'
             : runtime.act === 'stand' ? 'đứng dậy' : runtime.idleLine;
-      const key = `${runtime.state}|${label}|${runtime.active?.assignmentId ?? ''}`;
-      if (key !== runtime.tagKey) { runtime.badgeLabel.textContent = label; runtime.tagKey = key; }
-      projectVec.set(runtime.root.position.x, 3.05, runtime.root.position.z).project(camera);
-      const bx = (projectVec.x * 0.5 + 0.5) * w, by = (-projectVec.y * 0.5 + 0.5) * h;
-      runtime.bubble.style.display = visible ? 'block' : 'none';
-      runtime.bubble.style.transform = `translate(-50%,-100%) translate(${bx}px,${by}px)`;
-      const fxVisible = visible && !reducedMotion && runtime.fxUntil > timeMs;
+      const full = runtime.isLead || hoverRef.current === runtime.id || selectedRef.current === runtime.id
+        || runtime.active?.runStatus === 'needs-input' || broadcastRef.current;
+      const key = `${runtime.state}|${label}|${runtime.active?.assignmentId ?? ''}|${full}`;
+      if (key !== runtime.tagKey) {
+        runtime.badgeLabel.textContent = full ? label : runtime.name;
+        runtime.badge.classList.toggle('compact', !full);
+        runtime.tagKey = key;
+      }
+      // Set display after the class toggle so compact badges never flash as block for a frame.
+      runtime.badge.style.display = runtime.badge.classList.contains('compact') ? 'flex' : 'block';
+      runtime.bubble.style.display = 'block';
+      const x = Math.max(54, Math.min(w - 54, (projectVec.x * 0.5 + 0.5) * w));
+      const bottom = (-projectVec.y * 0.5 + 0.5) * h;
+      bubbleVec.set(runtime.root.position.x, 1.32, runtime.root.position.z).project(camera);
+      const bx = Math.max(54, Math.min(w - 54, (bubbleVec.x * 0.5 + 0.5) * w));
+      const by = (-bubbleVec.y * 0.5 + 0.5) * h;
+      badgeItems.push({
+        runtime, x, desiredTop: bottom - runtime.badge.offsetHeight,
+        boxW: runtime.badge.offsetWidth, boxH: runtime.badge.offsetHeight,
+        bubbleX: bx, bubbleY: by,
+      });
+      const fxVisible = !reducedMotion && runtime.fxUntil > timeMs;
       runtime.fx.style.display = fxVisible ? 'block' : 'none';
       if (fxVisible) runtime.fx.style.transform = `translate(-50%,-100%) translate(${bx}px,${by - 16}px)`;
-      void timeMs;
     };
 
     const seatPosition = (runtime: AgentRuntime): Position => seatMap[runtime.id]!.pos;
@@ -1608,6 +1715,8 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
           syncCameraGoals();
         }
       } else updateCameraKeys(dt);
+      // Projection must read the camera matrix from THIS frame, after camera easing/drag.
+      camera.updateMatrixWorld();
       for (const runtime of runtimes.values()) {
         if (!reducedMotion && runtime.state === 'walking' && runtime.act !== 'wave') {
           const here: Position = [runtime.root.position.x, runtime.root.position.z];
@@ -1696,6 +1805,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         pose(runtime, time, k, reducedMotion || (runtime.state === 'idle' && runtime.act !== 'roam'));
         project(runtime, ms);
       }
+      layoutBadges(stage.clientHeight);
       controls.update();
       if (!reducedMotion) {
         animateTank(time);
@@ -1804,6 +1914,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
           runtime.initials = agent.initials;
           runtime.badgeInitial.textContent = agent.initials;
           runtime.badgeInitial.style.background = agent.color;
+          runtime.isLead = agent.isLead === true;
           if (agent.teamId) runtime.teamId = agent.teamId;
           const local = runs.find((run) => run.agentId === agent.id);
           const derived = effectiveActive(agent, finishedSet);
@@ -1900,7 +2011,10 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
           fwd: [round(Math.sin(runtime.root.rotation.y)), round(Math.cos(runtime.root.rotation.y))],
           toDesk: [round(dx), round(dz)],
           sitPhase: round(runtime.sitPhase),
-          torsoY: round(runtime.torso.position.y), headY: round(runtime.head.position.y),
+          torsoY: round(runtime.torso.position.y),
+          torsoBottomY: round(new THREE.Box3().setFromObject(runtime.torso).min.y),
+          seatTopY: seat.kind === 'meeting' || runtime.active?.category === 'meeting' ? 0.5375 : 0.62,
+          headY: round(runtime.head.position.y),
           armX: [round(runtime.armL.rotation.x), round(runtime.armR.rotation.x)],
           legX: [round(runtime.legL.rotation.x), round(runtime.legR.rotation.x)],
           keyboard: runtime.keyboard.visible, papers: runtime.papers.visible,
@@ -1964,7 +2078,10 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     if (!queued?.length) return agent;
     return { ...agent, followUps: queued.map((row) => row.id) };
   }), [view.agents, followUps]);
-  const seatMap = useMemo<SeatMap>(() => seatMapForAgents(view.agents.map((agent) => agent.id)), [view.agents]);
+  const seatMap = useMemo<SeatMap>(
+    () => assignSeats(view.agents.map((agent) => agent.id), view.agents.find((agent) => agent.isLead)?.id),
+    [view.agents]
+  );
   useEffect(() => { apiRef.current?.syncAgents(sceneAgents, localRuns, finished, seatMap); }, [sceneAgents, localRuns, finished, seatMap]);
   useEffect(() => { apiRef.current?.setDark(mode === 'dark'); }, [mode]);
   // Manual time stays put; only the automatic clock follows the wall clock.
@@ -2098,7 +2215,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       task: task.task,
       tools: extractTools(task.task),
       category,
-      desk: deskForAgent(agent.id, view.agents.map((candidate) => candidate.id)),
+      desk: deskForAgent(agent.id, view.agents.map((candidate) => candidate.id), view.agents.find((candidate) => candidate.isLead)?.id),
       ...(batch?.teamId ?? task.teamId ? { teamId: batch?.teamId ?? task.teamId } : {}),
     }]);
     setStatus({ text: `Giao ${task.id} → ${agent.initials}: local, không ghi DB.`, blocked: false });
@@ -2220,18 +2337,29 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
           }}
         >
           <div className="ai-office-game__chat-head">
-            <b>💬 Hội thoại Văn phòng AI</b>
-            <div className="ai-office-game__chat-head-actions">
-              <button type="button" onClick={() => {
+            <button
+              type="button"
+              className="ai-office-game__chat-clear"
+              onClick={() => {
                 if (!confirmClear) { setConfirmClear(true); return; }
                 setConfirmClear(false);
                 setChatHistory((old) => clearChatHistoryOnly({ history: old, session: null }, chatChannel).history);
                 void clearTranscript();
-              }} title={confirmClear ? 'Xác nhận xoá chatMessages + teamMessages' : 'Xoá lịch sử chat và transcript addressing của nhóm'}>{confirmClear ? 'Xác nhận xoá' : 'Clear'}</button>
-              <button type="button" onClick={closeChatModal} aria-label="Đóng hội thoại">✕</button>
-            </div>
+              }}
+              title={confirmClear ? 'Xác nhận xoá chatMessages + teamMessages' : 'Xoá lịch sử chat và transcript addressing của nhóm'}
+            >{confirmClear ? 'Xác nhận xoá' : 'Clear'}</button>
+            <button type="button" className="ai-office-game__chat-close" onClick={closeChatModal} aria-label="Đóng hội thoại">✕</button>
+            <span className="ai-office-game__chat-avatar" aria-hidden="true">💬</span>
+            <span className="ai-office-game__chat-title"><b>Hội thoại Văn phòng AI</b><small>{chatChannel === 'broadcast' ? 'Văn phòng / Broadcast' : (view.agents.find((agent) => agent.id === chatChannel)?.name ?? chatChannel)}</small></span>
+            <button type="button" className="ai-office-game__chat-switch" onClick={() => {
+              const details = chatModalRef.current?.querySelector<HTMLDetailsElement>('.ai-office-game__chat-switch-details');
+              if (details) details.open = true;
+              chatModalRef.current?.querySelector<HTMLSelectElement>('.ai-office-game__chat-switch-details select')?.focus();
+            }}>SWITCH</button>
+            <span className="ai-office-game__chat-context-head">Context: global · 1 thread</span>
+            <span className="ai-office-game__chat-note">auto-compact</span>
           </div>
-          <details className="ai-office-game__chat-switch">
+          <details className="ai-office-game__chat-switch ai-office-game__chat-switch-details">
             <summary>SWITCH · {chatChannel === 'broadcast' ? 'Văn phòng / Broadcast' : (view.agents.find((agent) => agent.id === chatChannel)?.name ?? chatChannel)}</summary>
             <select
               value={chatChannel}
@@ -2264,6 +2392,22 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
             })}
           </div>
           {chatError && <p className="ai-office-game__status blocked">{chatError}</p>}
+          {chatApproval && (
+            <div className="ai-office-game__chat-approval" role="status" aria-label="Xác nhận thay đổi dữ liệu">
+              <b>{chatApproval.toolName}</b>
+              <span>{chatApproval.summary}</span>
+              <div className="ai-office-game__chat-head-actions">
+                <Button
+                  danger
+                  onClick={() => gameChatRef.current?.resolveApproval(false)}
+                >Từ chối</Button>
+                <Button
+                  type="primary"
+                  onClick={() => gameChatRef.current?.resolveApproval(true)}
+                >Chấp thuận</Button>
+              </div>
+            </div>
+          )}
           <div className="ai-office-game__chat-compose">
             <textarea
               ref={chatComposerRef}
@@ -2395,7 +2539,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
                 <code>{task.id}</code><small>{task.task.slice(0, 90)}</small>
               </button>
             ))}
-            <p className="ai-office-game__section-title" style={{ marginTop: 12 }}>Roster ({view.agents.length}/6)</p>
+            <p className="ai-office-game__section-title" style={{ marginTop: 12 }}>Roster ({view.agents.length}/{1 + MAX_EMPLOYEES})</p>
             {view.agents.map((agent) => {
               const state = stateFor(agent);
               const busy = isBusy(state) || !!agent.active;

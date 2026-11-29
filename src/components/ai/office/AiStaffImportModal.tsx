@@ -218,7 +218,7 @@ export const AiStaffImportModal: React.FC<AiStaffImportModalProps> = ({
             description={
               <div>
                 <div>
-                  Bỏ qua (trùng tên): {result.skipped.skills} kỹ năng, {result.skipped.employees}{' '}
+                  Bỏ qua (trùng tên hoặc vượt cap): {result.skipped.skills} kỹ năng, {result.skipped.employees}{' '}
                   nhân viên, {result.skipped.leads} lead.
                 </div>
                 {result.warnings.length > 0 && (

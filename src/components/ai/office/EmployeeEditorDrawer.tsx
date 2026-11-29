@@ -80,6 +80,7 @@ const AgentEditorShell: React.FC<AgentEditorShellProps> = ({
   const isEmployee = kind === 'employee';
   const [form, setForm] = useState<AgentFormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [sharedTeamCount, setSharedTeamCount] = useState(0);
   const models = useAvailableModels(db);
   const skills = useLiveQuery(() => listSkills(db), [db]) ?? [];
@@ -134,6 +135,7 @@ const AgentEditorShell: React.FC<AgentEditorShellProps> = ({
 
   const handleSave = async () => {
     setSaving(true);
+    setSaveError(null);
     try {
       if (isEmployee) {
         const payload = {
@@ -161,6 +163,8 @@ const AgentEditorShell: React.FC<AgentEditorShellProps> = ({
         else await createLead(payload, db);
       }
       onSaved();
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : String(error));
     } finally {
       setSaving(false);
     }
@@ -198,6 +202,9 @@ const AgentEditorShell: React.FC<AgentEditorShellProps> = ({
       >
         {isEmployee && sharedTeamCount > 0 && (
           <Alert type="info" showIcon message={SHARED_EDIT_COPY} />
+        )}
+        {saveError && (
+          <Alert type="error" showIcon message={saveError} data-testid="employee-editor-save-error" />
         )}
 
         <Space direction="vertical" size={16} style={{ width: '100%' }}>

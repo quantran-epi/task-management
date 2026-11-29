@@ -11,8 +11,8 @@ import {
 
 describe('pathfinding pure — RED cho UX vòng 2', () => {
   it('đường thẳng cắt bàn bị chặn, route đi vòng qua waypoint an toàn', () => {
-    const from: Position = [-4.4, 2.2];
-    const to: Position = [-4.4, -1.2];
+    const from: Position = [-1.5, -2.4];
+    const to: Position = [-1.5, -4.0];
     expect(segmentBlocked(from, to)).toBe(true);
     const route = findRoute(from, to);
     expect(route.length).toBeGreaterThanOrEqual(2);
@@ -64,8 +64,8 @@ describe('pathfinding pure — RED cho UX vòng 2', () => {
   });
 
   it('chuyển queue: route tới ghế mới vẫn clear', () => {
-    const start: Position = [4.6, -0.18];
-    const nextSeat: Position = [-1.2, -1.98];
+    const start: Position = [2.5, -2.0];
+    const nextSeat: Position = [-1.5, -3.2];
     const route = findRoute(start, nextSeat);
     for (let i = 1; i < route.length; i += 1) {
       expect(segmentBlocked(route[i - 1]!, route[i]!)).toBe(false);
@@ -75,7 +75,7 @@ describe('pathfinding pure — RED cho UX vòng 2', () => {
 
 describe('findRoute from-blocked — RED review v3', () => {
   it('from nằm trong clearance bàn vẫn là điểm bắt đầu, không teleport', () => {
-    const from: Position = [-4.4, -1.7];
+    const from: Position = [-1.5, -4.3];
     const to: Position = [0, 3];
     const route = findRoute(from, to);
     expect(route[0]).toEqual(from);
@@ -90,8 +90,8 @@ describe('findRoute from-blocked — RED review v3', () => {
 describe('findRoute endpoint — CRITICAL review', () => {
   const cases: Array<{ name: string; from: Position; to: Position; occupied?: Array<{ pos: Position; radius: number }> }> = [
     { name: 'normal', from: [0, 3], to: [4.6, -0.18] },
-    { name: 'from-blocked', from: [-4.4, -1.7], to: [0, 3] },
-    { name: 'to-blocked-area', from: [-4.4, 2.2], to: [-4.4, -1.2] },
+    { name: 'from-blocked', from: [-1.5, -4.3], to: [0, 3] },
+    { name: 'to-blocked-area', from: [-1.5, -2.4], to: [-1.5, -4.0] },
     { name: 'occupied', from: [0, 3], to: [0, -3], occupied: [{ pos: [0, 0] as Position, radius: 0.55 }] },
   ];
   for (const testCase of cases) {
@@ -135,7 +135,7 @@ describe('blocked destination — review v4', () => {
 describe('không đi tại chỗ + idle zones', () => {
   it('mỗi tick tiến theo path, không infinite loop', async () => {
     const { advanceAlongPath } = await import('../aiOfficeGameModel');
-    for (const [from, to] of [[[0, 3], [4.6, -0.18]], [[4.6, -0.18], [-1.2, -1.98]]] as Array<[Position, Position]>) {
+    for (const [from, to] of [[[0, 3], [2.5, -2.4]], [[2.5, -2.4], [-1.5, -3.2]]] as Array<[Position, Position]>) {
       const route = findRoute(from, to);
       let pos: Position = from, index = 1, ticks = 0;
       while (ticks < 3000) {
@@ -173,7 +173,7 @@ describe('review v5', () => {
 
   it('safeDestination tiến gần đích thay vì đứng tại chỗ', async () => {
     const { safeDestination } = await import('../aiOfficeGameModel');
-    const from: Position = [0, 3], to: Position = [-4.4, -1.2];
+    const from: Position = [0, 3], to: Position = [-1.5, -4.0];
     const goal = safeDestination(from, to);
     expect(Math.hypot(goal[0] - to[0], goal[1] - to[1]))
       .toBeLessThan(Math.hypot(from[0] - to[0], from[1] - to[1]));
@@ -226,7 +226,7 @@ describe('cache invalidation occupied giữa segment — CRITICAL', () => {
   });
 
   it('both-blocked vẫn có điểm thoát không trùng from', () => {
-    const from: Position = [-4.4, -1.7], to: Position = [2, -3.2];
+    const from: Position = [-1.5, -4.3], to: Position = [2, -3.2];
     const goal = safeDestination(from, to);
     expect(goal).not.toEqual(from);
     expect(pointBlocked(goal)).toBe(false);

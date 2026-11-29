@@ -68,9 +68,21 @@ describe('UI V4 — object / zone / pan pure', () => {
     expect(clampPanTarget(0.4, 1.2)).toEqual([0.4, 1.2]);
   });
 
-  it('5 bàn V4 có role riêng, không đổi seat logic', () => {
-    expect(DESK_ROLES).toEqual(['leader', 'ba', 'architect', 'dev', 'qa']);
+  it('R6F: 10 bàn có role riêng, DESK_CENTERS khớp DESK_ROLES', () => {
+    expect(DESK_ROLES).toHaveLength(10);
+    expect(DESK_ROLES[0]).toBe('leader');
+    expect(DESK_CENTERS).toHaveLength(10);
     expect(DESK_CENTERS.length).toBe(DESK_ROLES.length);
+  });
+
+  it('R6F: scene dùng bench 1.08×0.78, director 3.35×1.45 và pose đo Box3(torso)', () => {
+    const src = readFileSync('src/components/ai/AIOfficeGame.tsx', 'utf8');
+    expect(src).toContain('roundedGeo(1.08, 0.13, 0.78');
+    expect(src).toContain('roundedGeo(3.35, 0.16, 1.45');
+    expect(src).toContain('const TORSO_HALF = 0.55');
+    expect(src).toContain('const lift = seatTopY - (1.02 - TORSO_HALF)');
+    expect(src).toContain('new THREE.Box3().setFromObject(runtime.torso).min.y');
+    expect(src).toContain("layoutBadges(stage.clientHeight)");
   });
 
   it('dispose gỡ listener clampPan, không giữ controls/camera cũ qua mount/unmount', () => {

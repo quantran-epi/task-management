@@ -249,6 +249,17 @@ async function replaceTables(
     throw new Error('Backup thiếu bảng AI Office — từ chối nhập để tránh mất dữ liệu.');
   }
 
+  // T6R: validate roster cap BEFORE any clear/write, so an over-cap backup leaves every
+  // existing row and the rollback snapshot untouched. No schema or backup field changes.
+  const employees = tables.aiEmployees;
+  const leads = tables.aiLeads;
+  if (employees !== undefined && employees.length > 9) {
+    throw new Error(`Backup có ${employees.length} nhân viên AI, vượt cap 9 ghế task — từ chối nhập, dữ liệu hiện tại giữ nguyên.`);
+  }
+  if (leads !== undefined && leads.length > 1) {
+    throw new Error(`Backup có ${leads.length} lead AI, vượt cap 1 ghế director — từ chối nhập, dữ liệu hiện tại giữ nguyên.`);
+  }
+
   await targetDb.transaction('rw', RESTORE_TABLES(targetDb), async () => {
     // Captured inside the transaction so a write landing between snapshot and replace cannot
     // be lost without a rollback path.

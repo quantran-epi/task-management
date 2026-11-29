@@ -28,59 +28,92 @@ export const AVATAR_COLORS = [
   '#2f9e63',
 ] as const;
 
-/** Positions shared with the renderer; desk 0-4 plus the round meeting table. */
-export const DESK_SEATS: readonly [number, number][] = [
-  [-4.4, -0.48],
-  [-1.2, -1.98],
-  [2, -1.98],
-  [4.6, -0.18],
-  [0.4, 0.48],
+/** R6F: 10 fixed desks — slot 0 is the director desk, slots 1-9 are task benches. */
+export const DESK_SLOTS: readonly Position[] = [
+  [1.5, -4.3], [-1.5, -4.3], [1.5, -1.1], [-1.5, -1.1], [1.5, 1.6],
+  [-1.5, 1.6], [3.9, 3.6], [3.9, -3.4], [1.5, 4.25], [-1.5, 4.25],
 ];
+export const TASK_SEAT_Z = 0.86;
+export const DIRECTOR_SEAT_Z = 1.45;
+export const MAX_EMPLOYEES = 9;
+export const MAX_LEADS = 1;
+export const DESK_SEATS: readonly Position[] = DESK_SLOTS.map(([x, z], index) => [
+  x, z + (index === 0 ? DIRECTOR_SEAT_Z : TASK_SEAT_Z),
+]);
 export const MEETING_SPOT: readonly [number, number] = [-5.1, 3.9];
 
-/** Stable seat per agent slot: 5 desks + 1 meeting seat. Roster order never changes a slot. */
+/** Stable seat per agent slot: 10 desks + 1 meeting seat. Roster order never changes a slot. */
 export interface Seat {
   pos: Position;
   facing: number;
   deskX: number;
   deskZ: number;
+  /** 'director' | 'task' | 'meeting' — used by the pose/geometry audit. */
+  kind?: 'director' | 'task' | 'meeting' | undefined;
 }
 export const MEETING_SEAT: Position = [-3.78, 2.94];
 export const MEETING_CENTER: Position = [-5.1, 4.05];
-const DESK_FACING = [Math.PI, Math.PI, Math.PI, Math.PI, 0] as const;
-const SEATS: readonly Seat[] = [
-  ...DESK_SEATS.map((pos, index) => {
-    const deskZ = pos[1] + (DESK_FACING[index] === 0 ? 0.92 : -0.92);
-    return { pos, facing: DESK_FACING[index] ?? Math.PI, deskX: pos[0], deskZ };
-  }),
+export const SEATS: readonly Seat[] = [
+  ...DESK_SEATS.map((pos, index) => ({
+    pos,
+    facing: Math.PI,
+    deskX: DESK_SLOTS[index]![0],
+    deskZ: DESK_SLOTS[index]![1],
+    kind: index === 0 ? ('director' as const) : ('task' as const),
+  })),
   {
     pos: MEETING_SEAT,
     facing: Math.atan2(MEETING_CENTER[0] - MEETING_SEAT[0], MEETING_CENTER[1] - MEETING_SEAT[1]),
     deskX: MEETING_CENTER[0],
     deskZ: MEETING_CENTER[1],
+    kind: 'meeting' as const,
   },
 ];
 
-/** Base slot from agent id alone. Collision-resolved form lives in `seatForAgent`. */
-export function deskForAgent(agentId: string, allAgentIds: readonly string[] = [agentId]): number {
-  let hash = 0;
-  for (let i = 0; i < agentId.length; i += 1) hash = (hash * 31 + agentId.charCodeAt(i)) >>> 0;
-  const base = hash % SEATS.length;
-  if (allAgentIds.length < 2) return base;
-  const taken = new Set<number>();
-  for (const id of [...new Set(allAgentIds)].sort()) {
-    let hashForId = 0;
-    for (let i = 0; i < id.length; i += 1) hashForId = (hashForId * 31 + id.charCodeAt(i)) >>> 0;
-    let slot = hashForId % SEATS.length;
-    while (taken.has(slot)) slot = (slot + 1) % SEATS.length;
-    taken.add(slot);
-    if (id === agentId) return slot;
-  }
-  return base;
+/** FNV-1a: small stable hash for id → slot; never Math.random(). */
+function hashId(id: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < id.length; i += 1) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619) >>> 0;
+  return hash;
 }
 
-export function seatForAgent(agentId: string, allAgentIds: readonly string[] = [agentId]): Seat {
-  return SEATS[deskForAgent(agentId, allAgentIds)] ?? SEATS[0]!;
+export function deskIndexForSeat(pos: Position | undefined): number {
+  if (!pos) return 1;
+  const index = DESK_SEATS.findIndex((seat) => seat[0] === pos[0] && seat[1] === pos[1]);
+  return index >= 0 ? index : 1;
+}
+
+/**
+ * Lead → slot 0. Employees → stable hash slot 1-9 with sorted linear-probe collision resolve;
+ * adding a new id never moves an existing one unless it collides. Roster order irrelevant.
+ */
+export function assignSeats(ids: readonly string[], leadId?: string | undefined): Record<string, Seat> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return {};
+  const taken = new Set<number>();
+  if (leadId && unique.includes(leadId)) taken.add(0);
+  const result: Record<string, Seat> = {};
+  if (leadId && unique.includes(leadId)) result[leadId] = SEATS[0]!;
+  for (const id of unique.filter((row) => row !== leadId).sort()) {
+    let slot = 1 + hashId(id) % MAX_EMPLOYEES;
+    while (taken.has(slot)) slot = slot === MAX_EMPLOYEES ? 1 : slot + 1;
+    taken.add(slot);
+    result[id] = SEATS[slot] ?? SEATS[1]!;
+  }
+  return result;
+}
+
+/** Base slot from agent id alone (legacy API); the renderer uses `seatMapForAgents`. */
+export function deskForAgent(
+  agentId: string, allAgentIds: readonly string[] = [agentId], leadId?: string | undefined
+): number {
+  return deskIndexForSeat(seatForAgent(agentId, allAgentIds, leadId).pos);
+}
+
+export function seatForAgent(
+  agentId: string, allAgentIds: readonly string[] = [agentId], leadId?: string | undefined
+): Seat {
+  return seatMapForAgents(allAgentIds, leadId)[agentId] ?? SEATS[0]!;
 }
 
 export type GameCategory = 'meeting' | 'review' | 'doc' | 'code';
@@ -101,7 +134,7 @@ export interface GameAgentActive {
   startedAt?: string | undefined;
   tools: string[];
   category: GameCategory;
-  /** null = meeting table; otherwise desk index 0-4. */
+  /** null = meeting table; otherwise desk slot 0-9. */
   desk: number | null;
 }
 
@@ -231,8 +264,9 @@ export function deriveGameView(input: GameViewInput): GameView {
     }
   }
 
-  const rosterIds = members.slice(0, 6).map((member) => member.id);
-  const agents: GameAgentView[] = members.slice(0, 6).map((member) => {
+  const rosterIds = members.slice(0, 1 + MAX_EMPLOYEES).map((member) => member.id);
+  const seats = assignSeats(rosterIds, soleLeadId);
+  const agents: GameAgentView[] = members.slice(0, 1 + MAX_EMPLOYEES).map((member) => {
     const row = activeByAgent.get(member.id);
     const teamId = row ? teamByBatch.get(row.batchId) : undefined;
     const base: GameAgentView = {
@@ -263,7 +297,7 @@ export function deriveGameView(input: GameViewInput): GameView {
         ...(row.startedAt ? { startedAt: row.startedAt } : {}),
         tools: extractTools(row.task),
         category,
-        desk: deskForAgent(member.id, rosterIds),
+        desk: deskIndexForSeat(seats[member.id]?.pos),
       },
     };
   });
@@ -310,10 +344,13 @@ export function canAssign(_agent: GameAgentView, _state?: AgentState): boolean {
   return true;
 }
 
-/** Single seat map computed from the roster set once; renderer and debug API share it. */
-export function seatMapForAgents(agentIds: readonly string[]): Record<string, Seat> {
-  const ids = [...new Set(agentIds)];
-  return Object.fromEntries(ids.map((id) => [id, seatForAgent(id, ids)]));
+/**
+ * Single seat map computed from the roster set once; renderer and debug API share it.
+ * Lead = slot 0, employees = slots 1-9. Slot assignment depends only on stable ids,
+ * never on roster order; removing one employee never reshuffles the others.
+ */
+export function seatMapForAgents(agentIds: readonly string[], leadId?: string | undefined): Record<string, Seat> {
+  return assignSeats(agentIds, leadId);
 }
 
 /** Finished task is not active on stage, but must also not be claimed by isTaken. */
@@ -474,11 +511,11 @@ export type Obstacle = ObstacleRect | ObstacleCircle;
 export interface OccupiedAgent { pos: Position; radius: number }
 
 const NAV_CLEARANCE = 0.32;
-export const DESK_CENTERS: readonly Position[] = [
-  [-4.4, -1.7], [-1.2, -3.2], [2, -3.2], [4.6, -1.4], [0.4, 1.7],
-];
-/** V4: each desk has a role-specific prop set; index matches DESK_CENTERS. */
-export const DESK_ROLES = ['leader', 'ba', 'architect', 'dev', 'qa'] as const;
+export const DESK_CENTERS: readonly Position[] = DESK_SLOTS;
+/** R6F: 10 seats; index matches DESK_CENTERS. */
+export const DESK_ROLES = [
+  'leader', 'ba', 'architect', 'dev', 'qa', 'data', 'design', 'devops', 'research', 'support',
+] as const;
 export type DeskRole = typeof DESK_ROLES[number];
 /**
  * V5 time-of-day phases. `night` wins outside 05:30–19:00, `dusk` at the edges.
@@ -511,7 +548,9 @@ const rect = (cx: number, cz: number, w: number, d: number): ObstacleRect => ({
 });
 
 export const OFFICE_OBSTACLES: readonly Obstacle[] = [
-  ...DESK_CENTERS.map(([x, z]) => rect(x, z, 2.65, 1.25)),
+  // Slot 0 is the 3.35×1.45 director desk; slots 1-9 are 1.08×0.78 benches.
+  rect(DESK_SLOTS[0]![0], DESK_SLOTS[0]![1], 3.35, 1.45),
+  ...DESK_SLOTS.slice(1).map(([x, z]) => rect(x, z, 1.08, 0.78)),
   { kind: 'circle', center: [-5.1, 4.05], radius: 1.05 },
   rect(6.85, 1.15, 1.65, 0.72),
   rect(7.18, -2.35, 1.5, 0.55),
@@ -606,8 +645,8 @@ const STATIC_NAV_NODES: readonly Position[] = (() => {
   const pushCorners = (x: number, z: number, radius = 0) => {
     const r = radius + NAV_CLEARANCE + 0.06;
     for (const dx of [-r, r]) for (const dz of [-r, r]) nodes.push([x + dx, z + dz]);
-    for (let i = 0; i < 8; i += 1) {
-      const angle = (i / 8) * Math.PI * 2;
+    for (let i = 0; i < 4; i += 1) {
+      const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
       nodes.push([x + Math.cos(angle) * r, z + Math.sin(angle) * r]);
     }
   };
