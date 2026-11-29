@@ -23,6 +23,10 @@ import {
 } from './aiOfficeGameModel';
 import './aiOfficeGame.css';
 
+const TOOL_ICON: Record<string, string> = {
+  ssh_read: '📂', file_read: '📄', file_write: '✍️', generate_file: '✨',
+  review_notes: '🔍', run_tests: '🧪', write_doc: '📝', search_chat_history: '🔎',
+};
 const PHASES = [
   { id: 'assign', label: '01 · Giao việc' },
   { id: 'track', label: '02 · Theo dõi' },
@@ -110,14 +114,19 @@ interface AgentRuntime {
   idleLine: string;
   roamTarget?: Position | undefined;
   tagKey: string;
+  fx: HTMLDivElement;
+  fxUntil: number;
+  lastFxState: AgentState | null;
 }
 
 interface SceneApi {
   syncAgents: (agents: GameAgentView[], runs: LocalRun[], finished: Set<string>) => void;
   setDark: (dark: boolean) => void;
   setCamera: (mode: CameraMode) => void;
-  metrics: () => { fps: number; frames: number; cameraSteps: number; agents: number; states: string[] };
+  metrics: () => { fps: number; frames: number; cameraSteps: number; agents: number; states: string[]; tasks: Array<{ id: string; agent: string; state: AgentState; progress: number }> };
   cameraState: () => number[];
+  positions: () => Array<{ id: string; x: number; z: number; state: AgentState }>;
+  emitFx: (agentId: string, glyph: string, duration?: number) => void;
   dispose: () => void;
 }
 
@@ -161,6 +170,10 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const [results, setResults] = useState<Array<{ id: string; agent: string; tool: string; artifact: string }>>([]);
   const [status, setStatus] = useState<{ text: string; blocked: boolean }>({ text: '', blocked: false });
   const [, setUiTick] = useState(0);
+  const [envHour, setEnvHour] = useState(() => new Date().getHours());
+  const [positions, setPositions] = useState<ReturnType<NonNullable<Window['__aiOfficeGame']>['positions']>>([]);
+  const [dragTaskId, setDragTaskId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
 
   // Async, read-only boundary. useLiveQuery never runs on the render path.
   const data = useLiveQuery<DataSnapshot>(
@@ -200,8 +213,12 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
 
   // 500 ms UI refresh for progress labels; never touches the render loop.
   useEffect(() => {
-    const timer = window.setInterval(() => setUiTick((tick) => tick + 1), 500);
-    return () => window.clearInterval(timer);
+    const timer = window.setInterval(() => {
+      setUiTick((tick) => tick + 1);
+      setPositions(window.__aiOfficeGame?.positions() ?? []);
+    }, 500);
+    const envTimer = window.setInterval(() => setEnvHour(new Date().getHours()), 5000);
+    return () => { window.clearInterval(timer); window.clearInterval(envTimer); };
   }, []);
 
   const stageRef = useRef<HTMLDivElement>(null);
@@ -219,6 +236,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     }, ...old].slice(0, 20));
     setFinished((old) => new Set(old).add(run.assignmentId));
     setLocalRuns((old) => old.filter((item) => item.assignmentId !== run.assignmentId));
+    window.__aiOfficeGame?.emitFx(run.agentId, '🎉', 1200);
     setPhase('result');
   };
 
@@ -242,7 +260,10 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     stage.appendChild(canvas);
     stage.appendChild(overlay);
 
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let reducedMotion = motionQuery.matches;
+    const onMotionChange = (event: MediaQueryListEvent) => { reducedMotion = event.matches; };
+    motionQuery.addEventListener('change', onMotionChange);
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(1);
     renderer.shadowMap.enabled = !reducedMotion;
@@ -512,6 +533,9 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       const bubble = document.createElement('div');
       bubble.className = 'ai-office-game__bubble';
       overlay.appendChild(bubble);
+      const fx = document.createElement('div');
+      fx.className = 'ai-office-game__fx';
+      overlay.appendChild(fx);
       const runtime: AgentRuntime = {
         id: agent.id, name: agent.name, role: agent.role, color: agent.color, initials: agent.initials,
         ...(agent.teamId ? { teamId: agent.teamId } : {}),
@@ -521,6 +545,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         act: 'rest', actUntil: 5 + index, phase: index * 1.13,
         idleLine: IDLE_LINES[index % IDLE_LINES.length] ?? IDLE_LINES[0]!,
         tagKey: '',
+        fx, fxUntil: 0, lastFxState: null,
       };
       badge.addEventListener('click', () => {
         const current = runtimes.get(agent.id) ?? runtime;
@@ -592,7 +617,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       runtime.mug.visible = mug;
     };
 
-    const project = (runtime: AgentRuntime) => {
+    const project = (runtime: AgentRuntime, timeMs: number) => {
       const w = stage.clientWidth, h = stage.clientHeight;
       projectVec.set(runtime.root.position.x, 2.28, runtime.root.position.z).project(camera);
       const visible = projectVec.z < 1 && projectVec.x > -1.15 && projectVec.x < 1.15 && projectVec.y > -1.15 && projectVec.y < 1.15;
@@ -606,6 +631,10 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       const bx = (projectVec.x * 0.5 + 0.5) * w, by = (-projectVec.y * 0.5 + 0.5) * h;
       runtime.bubble.style.display = visible ? 'block' : 'none';
       runtime.bubble.style.transform = `translate(-50%,-100%) translate(${bx}px,${by}px)`;
+      const fxVisible = visible && !reducedMotion && runtime.fxUntil > timeMs;
+      runtime.fx.style.display = fxVisible ? 'block' : 'none';
+      if (fxVisible) runtime.fx.style.transform = `translate(-50%,-100%) translate(${bx}px,${by - 16}px)`;
+      void timeMs;
     };
 
     const arrive = (runtime: AgentRuntime) => {
@@ -624,13 +653,35 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     let frameId = 0;
     // Camera intent is accumulated by key events, then eased inside rAF with
     // a clamped dt. No direct angle writes on keydown — rotation stays smooth.
-    const cameraInput = { azimuth: 0, dolly: 0, lift: 0 };
+    const keyState = new Set<string>();
+    const CAM_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD']);
+    let yawGoal = 0;
+    let yawCurrent = 0;
     const Y_AXIS = new THREE.Vector3(0, 1, 0);
-    const FLAT = new THREE.Vector3();
-    const targetOffset = new THREE.Vector3().subVectors(camera.position, controls.target);
-    const smoothOffset = targetOffset.clone();
-    let cameraEasing = false;
-    const cameraEasePerFrame = 1 - Math.exp(-8 / 60);
+    const camOffset = new THREE.Vector3();
+    const syncCameraGoals = () => {
+      camOffset.subVectors(camera.position, controls.target);
+      yawGoal = yawCurrent = Math.atan2(camOffset.x, camOffset.z);
+    };
+    syncCameraGoals();
+    const updateCameraKeys = (dt: number) => {
+      const left = keyState.has('ArrowLeft') || keyState.has('KeyA');
+      const right = keyState.has('ArrowRight') || keyState.has('KeyD');
+      if (!left && !right) return;
+      yawGoal += (left ? 1 : -1) * 1.0 * dt;
+      const k = reducedMotion ? 1 : 1 - Math.exp(-dt * 8);
+      yawCurrent += (yawGoal - yawCurrent) * k;
+      camOffset.subVectors(camera.position, controls.target);
+      const currentYaw = Math.atan2(camOffset.x, camOffset.z);
+      let delta = yawCurrent - currentYaw;
+      while (delta > Math.PI) delta -= Math.PI * 2;
+      while (delta < -Math.PI) delta += Math.PI * 2;
+      camOffset.applyAxisAngle(Y_AXIS, delta);
+      camera.position.copy(controls.target).add(camOffset);
+      yawCurrent = currentYaw + delta;
+      metrics.cameraSteps += 1;
+    };
+    let cameraGoal: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
     const tick = (ms: number) => {
       frameId = window.requestAnimationFrame(tick);
       if (document.hidden) { lastMs = ms; fpsLast = ms; fpsFrames = 0; return; }
@@ -638,36 +689,17 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       lastMs = ms;
       const time = ms / 1000;
       const k = reducedMotion ? 1 : 1 - Math.exp(-dt * 11);
-      if (cameraInput.azimuth || cameraInput.dolly || cameraInput.lift) {
-        if (cameraInput.azimuth) targetOffset.applyAxisAngle(Y_AXIS, cameraInput.azimuth * dt * 2.6);
-        if (cameraInput.dolly) {
-          const flat = FLAT.set(targetOffset.x, 0, targetOffset.z).normalize();
-          targetOffset.addScaledVector(flat, cameraInput.dolly * dt * 4);
+      if (cameraGoal) {
+        const ease = reducedMotion ? 1 : 1 - Math.exp(-dt * 9);
+        camera.position.lerp(cameraGoal.pos, ease);
+        controls.target.lerp(cameraGoal.target, ease);
+        if (camera.position.distanceToSquared(cameraGoal.pos) < 0.0001) {
+          camera.position.copy(cameraGoal.pos);
+          controls.target.copy(cameraGoal.target);
+          cameraGoal = null;
+          syncCameraGoals();
         }
-        if (cameraInput.lift) targetOffset.y = THREE.MathUtils.clamp(targetOffset.y + cameraInput.lift * dt * 3, 2.5, 18);
-        const length = targetOffset.length();
-        if (length < controls.minDistance || length > controls.maxDistance) {
-          targetOffset.setLength(THREE.MathUtils.clamp(length, controls.minDistance, controls.maxDistance));
-        }
-        cameraInput.azimuth = 0;
-        cameraInput.dolly = 0;
-        cameraInput.lift = 0;
-        cameraEasing = true;
-        metrics.cameraSteps += 1;
-      }
-      if (cameraEasing) {
-        const ease = reducedMotion ? 1 : 1 - Math.pow(1 - cameraEasePerFrame, dt * 60);
-        smoothOffset.lerp(targetOffset, ease);
-        camera.position.copy(controls.target).add(smoothOffset);
-        if (smoothOffset.distanceToSquared(targetOffset) < 0.000001) {
-          smoothOffset.copy(targetOffset);
-          camera.position.copy(controls.target).add(smoothOffset);
-          cameraEasing = false;
-        }
-      } else {
-        smoothOffset.subVectors(camera.position, controls.target);
-        targetOffset.copy(smoothOffset);
-      }
+      } else updateCameraKeys(dt);
       for (const runtime of runtimes.values()) {
         if (!reducedMotion && runtime.state === 'walking' && runtime.act !== 'wave') {
           const p = runtime.path?.[runtime.pathIndex] ?? runtime.target;
@@ -698,7 +730,12 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
           if (runtime.state === 'idle') runtime.idleLine = IDLE_LINES[(Math.random() * IDLE_LINES.length) | 0] ?? IDLE_LINES[0]!;
           setAction(runtime, next, time);
         }
-        if (!reducedMotion && runtime.state === 'working') {
+        if (!reducedMotion && runtime.state !== runtime.lastFxState) {
+          runtime.lastFxState = runtime.state;
+          runtime.fxUntil = ms + 900;
+          runtime.fx.textContent = runtime.state === 'working' ? '✦' : runtime.state === 'walking' ? '·' : '♥';
+        }
+        if (runtime.state === 'working') {
           runtime.progress = Math.min(100, runtime.progress + dt * 2.2);
           if (runtime.progress >= 100) {
             const active = runtime.active;
@@ -712,7 +749,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
           }
         }
         pose(runtime, time, k, reducedMotion || (runtime.state === 'idle' && runtime.act !== 'roam'));
-        project(runtime);
+        project(runtime, ms);
       }
       controls.update();
       renderer.render(scene, camera);
@@ -738,38 +775,31 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     resize();
 
     // Manual OrbitControls drag takes precedence over any in-flight key easing.
-    const onControlStart = () => { cameraEasing = false; cameraInput.azimuth = 0; cameraInput.dolly = 0; cameraInput.lift = 0; };
+    const onControlStart = () => { cameraGoal = null; keyState.clear(); syncCameraGoals(); };
     controls.addEventListener('start', onControlStart);
 
     const setCamera = (mode: CameraMode) => {
       const preset = CAMERA_PRESETS[mode];
       controls.target.set(preset.target[0], preset.target[1], preset.target[2]);
-      targetOffset.set(preset.pos[0], preset.pos[1], preset.pos[2]).sub(controls.target);
-      // Presets ease through the same rAF target as keys; no instant jump.
-      cameraEasing = true;
+      cameraGoal = {
+        pos: new THREE.Vector3(preset.pos[0], preset.pos[1], preset.pos[2]),
+        target: new THREE.Vector3(preset.target[0], preset.target[1], preset.target[2]),
+      };
     };
-    const keyState = new Set<string>();
-    const CAM_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'ShiftLeft', 'ShiftRight']);
+    const releaseCameraKeys = () => { keyState.clear(); };
     const onKeyDown = (event: KeyboardEvent) => {
       if (!CAM_KEYS.has(event.code) || typingInForm(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
       if (document.activeElement && typingInForm(document.activeElement)) return;
       event.preventDefault();
+      if (!keyState.size) syncCameraGoals();
       keyState.add(event.code);
-      if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') return;
-      const shift = keyState.has('ShiftLeft') || keyState.has('ShiftRight');
-      const left = event.code === 'ArrowLeft' || event.code === 'KeyA';
-      const right = event.code === 'ArrowRight' || event.code === 'KeyD';
-      const forward = event.code === 'ArrowUp' || event.code === 'KeyW';
-      const back = event.code === 'ArrowDown' || event.code === 'KeyS';
-      if (left) cameraInput.azimuth += 1;
-      if (right) cameraInput.azimuth -= 1;
-      if (forward || back) {
-        if (shift) cameraInput.lift += forward ? 1 : -1;
-        else cameraInput.dolly += forward ? -1 : 1;
-      }
     };
-    const onKeyUp = (event: KeyboardEvent) => keyState.delete(event.code);
-    const onBlur = () => keyState.clear();
+    const onKeyUp = (event: KeyboardEvent) => {
+      keyState.delete(event.code);
+      if (!keyState.size) yawGoal = yawCurrent;
+    };
+    const onBlur = releaseCameraKeys;
+    document.addEventListener('focusin', releaseCameraKeys);
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
@@ -784,6 +814,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
           scene.remove(runtime.root);
           runtime.badge.remove();
           runtime.bubble.remove();
+          runtime.fx.remove();
           runtimes.delete(id);
         }
         agents.forEach((agent, index) => {
@@ -835,20 +866,34 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         cameraSteps: metrics.cameraSteps,
         agents: runtimes.size,
         states: [...runtimes.values()].map((runtime) => `${runtime.initials}:${runtime.state}:${Math.round(runtime.progress)}`),
+        tasks: [...runtimes.values()].filter((runtime) => runtime.active).map((runtime) => ({
+          id: runtime.active?.assignmentId ?? '', agent: runtime.id, state: runtime.state, progress: Math.round(runtime.progress),
+        })),
       }),
       cameraState: () => [...camera.position.toArray(), ...controls.target.toArray()],
+      positions: () => [...runtimes.values()].map((runtime) => ({
+        id: runtime.id, x: runtime.root.position.x, z: runtime.root.position.z, state: runtime.state,
+      })),
+      emitFx: (agentId, glyph, duration = 700) => {
+        const runtime = runtimes.get(agentId);
+        if (!runtime || reducedMotion) return;
+        runtime.fx.textContent = glyph;
+        runtime.fxUntil = performance.now() + duration;
+      },
       dispose() {
         window.cancelAnimationFrame(frameId);
         observer.disconnect();
         controls.removeEventListener('start', onControlStart);
         document.removeEventListener('keydown', onKeyDown);
         document.removeEventListener('keyup', onKeyUp);
+        document.removeEventListener('focusin', releaseCameraKeys);
         window.removeEventListener('blur', onBlur);
         controls.dispose();
         for (const runtime of runtimes.values()) {
           scene.remove(runtime.root);
           runtime.badge.remove();
           runtime.bubble.remove();
+          runtime.fx.remove();
         }
         runtimes.clear();
         for (const item of disposables) item.dispose();
@@ -863,6 +908,8 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         ready: true,
         metrics: api.metrics,
         cameraState: api.cameraState,
+        positions: api.positions,
+        emitFx: api.emitFx,
         setCamera,
       },
     });
@@ -883,7 +930,9 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   }, []);
 
   const queuedTasks = useMemo<TaskOption[]>(() => {
-    const claimed = new Set(view.agents.map((agent) => agent.active?.assignmentId ?? ''));
+    const claimed = new Set(view.agents
+      .filter((agent) => !finished.has(agent.active?.assignmentId ?? ''))
+      .map((agent) => agent.active?.assignmentId ?? ''));
     return data.assignments
       .filter((row) => row.runStatus === 'queued' && !claimed.has(row.id))
       .map((row) => {
@@ -918,6 +967,31 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     setPhase('track');
   };
 
+  const assignTaskToAgent = (taskId: string, agent: GameAgentView) => {
+    const task = data.assignments.find((row) => row.id === taskId);
+    if (!task) return;
+    const state = states.get(agent.initials) ?? (agent.active ? 'walking' : 'idle');
+    if (agent.active || state !== 'idle') {
+      setStatus({ text: `Chặn: ${agent.initials} đang ${state} (singleton)`, blocked: true });
+      return;
+    }
+    const category = inferCategory(task.task);
+    const batch = data.batches.find((item) => item.id === task.batchId);
+    setLocalRuns((old) => [...old, {
+      agentId: agent.id,
+      assignmentId: task.id,
+      task: task.task,
+      tools: extractTools(task.task),
+      category,
+      desk: category === 'meeting' ? null : view.agents.indexOf(agent) % 5,
+      ...(batch?.teamId ? { teamId: batch.teamId } : {}),
+    }]);
+    setStatus({ text: `Giao ${task.id} → ${agent.initials}: local, không ghi DB.`, blocked: false });
+    setSelectedTaskId(null);
+    setSelectedAgentId(null);
+    setPhase('track');
+  };
+
   const bannerTitle = phase === 'assign' ? 'Chọn nhiệm vụ, agent rảnh, xác nhận.'
     : phase === 'track' ? `${view.taskCount + localRuns.length} nhiệm vụ đang chạy · theo dõi tool và tiến độ.`
       : `${results.length} nhiệm vụ có kết quả · artifact sẵn sàng.`;
@@ -928,8 +1002,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     return [initials ?? '', state ?? 'idle'];
   }));
   const progressOf = (assignmentId: string): number => {
-    const entry = metricsSnapshot?.states.find((item) => item.includes(assignmentId));
-    return entry ? Number(entry.split(':')[2] ?? 0) : 0;
+    return metricsSnapshot?.tasks.find((task) => task.id === assignmentId)?.progress ?? 0;
   };
 
   return (
@@ -945,7 +1018,48 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('left')} title="Xoay trái">↶</button>
         <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('right')} title="Xoay phải">↷</button>
         <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('zoom')} title="Zoom">+</button>
-        <span className="ai-office-game__hint">WASD / ↑↓←→ · Shift+W/S</span>
+        <span className="ai-office-game__hint">A/D · ←/→ xoay mượt · kéo task → agent</span>
+      </div>
+      {(() => {
+        const selected = view.agents.find((agent) => agent.id === selectedAgentId);
+        if (!selected) return null;
+        const state = states.get(selected.initials) ?? (selected.active ? 'walking' : 'idle');
+        const local = localRuns.find((run) => run.agentId === selected.id);
+        const tool = state === 'working'
+          ? (local?.tools[Math.floor(progressOf(local.assignmentId) / 34) % local.tools.length]
+            ?? selected.active?.tools[0] ?? 'file_read')
+          : null;
+        return (
+          <button
+            type="button"
+            className="ai-office-game__npc-card"
+            onClick={() => openAgentChat(selected, selected.active?.task)}
+            aria-label={`Mở hội thoại team của ${selected.name}`}
+          >
+            <span className="top">
+              <span className="avatar ai-office-game__avatar" style={{ background: selected.color }}>{selected.initials}</span>
+              <span><b>{selected.name}</b><span className="role">{selected.role}</span></span>
+            </span>
+            <span className="doing">{state === 'working' ? 'đang làm việc' : state === 'walking' ? 'đang đi tới bàn' : 'đang rảnh'}</span>
+            {tool && <span className="tool">{tool}</span>}
+            <span className="cta">💬 Mở hội thoại · kéo task vào đây</span>
+          </button>
+        );
+      })()}
+      <div className="ai-office-game__minimap" title={`Giờ máy: ${String(envHour).padStart(2, '0')}:xx · ánh sáng cửa sổ theo giờ`}>
+        <span className="title">MAP · {String(envHour).padStart(2, '0')}:00</span>
+        <svg viewBox="0 0 100 52" aria-hidden="true">
+          {positions.map((pos) => (
+            <circle
+              key={pos.id}
+              r="3.4"
+              cx={(50 + pos.x * 5.7).toFixed(1)}
+              cy={(26 + pos.z * 4.1).toFixed(1)}
+              fill={view.agents.find((agent) => agent.id === pos.id)?.color ?? '#4668d8'}
+              opacity={pos.state === 'idle' ? 0.7 : 1}
+            />
+          ))}
+        </svg>
       </div>
       <aside className="ai-office-game__side">
         <div className="ai-office-game__phases">
@@ -958,7 +1072,15 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
             <p className="ai-office-game__section-title">Task queued từ ledger thật</p>
             {queuedTasks.length === 0 && <p className="ai-office-game__empty">Không có assignment queued. Roster/state vẫn đọc từ AI Office thật.</p>}
             {queuedTasks.map((task) => (
-              <button type="button" key={task.id} className={`ai-office-game__task${selectedTaskId === task.id ? ' selected' : ''}`} onClick={() => setSelectedTaskId(task.id)}>
+              <button
+                type="button"
+                key={task.id}
+                draggable
+                onDragStart={(event) => { event.dataTransfer.setData('text/task-id', task.id); event.dataTransfer.setData('text/plain', task.id); event.dataTransfer.effectAllowed = 'move'; setDragTaskId(task.id); }}
+                onDragEnd={() => { setDragTaskId(null); setDragOverId(null); }}
+                className={`ai-office-game__task${selectedTaskId === task.id ? ' selected' : ''}${dragTaskId === task.id ? ' dragging' : ''}`}
+                onClick={() => setSelectedTaskId(task.id)}
+              >
                 <code>{task.id}</code><small>{task.task.slice(0, 90)}</small>
               </button>
             ))}
@@ -967,7 +1089,18 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
               const state = states.get(agent.initials) ?? (agent.active ? 'walking' : 'idle');
               const free = !agent.active && state === 'idle';
               return (
-                <div key={agent.id} className={`ai-office-game__row${selectedAgentId === agent.id ? ' selected' : ''}${free ? '' : ' taken'}`}>
+                <div
+                  key={agent.id}
+                  className={`ai-office-game__row${selectedAgentId === agent.id ? ' selected' : ''}${free ? '' : ' taken'}${dragOverId === agent.id ? ' drag-over' : ''}`}
+                  onDragOver={(event) => { if (!free) return; event.preventDefault(); setDragOverId(agent.id); }}
+                  onDragLeave={() => setDragOverId(null)}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    setDragOverId(null);
+                    const taskId = event.dataTransfer.getData('text/task-id') || event.dataTransfer.getData('text/plain');
+                    if (taskId) assignTaskToAgent(taskId, agent);
+                  }}
+                >
                   <span className="ai-office-game__avatar" style={{ background: agent.color }}>{agent.initials}</span>
                   <span className="ai-office-game__meta"><b>{agent.name}</b><small>{agent.role}</small></span>
                   <span className={`ai-office-game__state ${state}`}>{state}</span>
@@ -985,6 +1118,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
               );
             })}
             <button type="button" className="ai-office-game__confirm" onClick={confirmAssign} disabled={!selectedTask || !selectedAgentId}>Giao việc (local)</button>
+
             <p className={`ai-office-game__status${status.blocked ? ' blocked' : ''}`}>{status.text}</p>
             <p className="ai-office-game__footnote">Giao việc chỉ là overlay local; mọi ghi đè ledger do teamRunCoordinator đảm nhiệm.</p>
           </div>
@@ -1010,7 +1144,15 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
                   <b>{active.id} · {agent.initials}</b>
                   <span className="ai-office-game__meta"><small>{states.get(agent.initials) ?? 'walking'} · {tool}</small></span>
                   <div className="ai-office-game__toolchain">
-                    {active.tools.map((entry) => <span key={entry} className={`ai-office-game__tool${entry === tool ? ' current' : ''}`}>{entry}</span>)}
+                    {active.tools.map((entry, index) => {
+                      const activeIndex = active.tools.indexOf(tool);
+                      return (
+                        <span
+                          key={entry}
+                          className={`ai-office-game__tool${entry === tool ? ' current' : ''}${activeIndex > index ? ' done' : ''}`}
+                        >{TOOL_ICON[entry] ?? '•'} {entry}</span>
+                      );
+                    })}
                   </div>
                   <div className="ai-office-game__progress"><i style={{ width: `${Math.round(progress)}%` }} /></div>
                 </div>
@@ -1023,7 +1165,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
             <p className="ai-office-game__section-title">Artifact + log ngắn</p>
             {results.length === 0 && <p className="ai-office-game__empty">Chưa có kết quả trong phiên này.</p>}
             {results.map((result) => (
-              <div className="ai-office-game__result-card" key={`${result.id}-${result.agent}`}>
+              <div className={`ai-office-game__result-card' pop'`} key={`${result.id}-${result.agent}`}>
                 <b>✅ {result.id} · {result.agent}</b>
                 <span className="ai-office-game__meta"><small>{result.tool} · hoàn tất</small></span>
                 <code>{result.artifact}</code>
@@ -1041,9 +1183,11 @@ declare global {
   interface Window {
     __aiOfficeGame?: {
       ready: boolean;
-      metrics: () => { fps: number; frames: number; cameraSteps: number; agents: number; states: string[] };
+      metrics: () => { fps: number; frames: number; cameraSteps: number; agents: number; states: string[]; tasks: Array<{ id: string; agent: string; state: AgentState; progress: number }> };
       cameraState: () => number[];
       setCamera: (mode: CameraMode) => void;
+      positions: () => Array<{ id: string; x: number; z: number; state: AgentState }>;
+      emitFx: (agentId: string, glyph: string, duration?: number) => void;
     };
   }
 }
