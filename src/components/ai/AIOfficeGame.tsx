@@ -13,6 +13,7 @@ import { streamChatCompletion, stripThinkingBlocks } from '../../services/ai/nin
 import {
   ONBOARD_KEY,
   appendTimelineEvent,
+  attributeBroadcastReply,
   canAssign,
   decodeGameSession,
   deriveGameView,
@@ -141,6 +142,7 @@ interface AgentRuntime {
   sitFrom?: Position | undefined;
   standFrom?: Position | undefined;
   standTo?: Position | undefined;
+  standPath?: Position[] | undefined;
   standUntil: number;
   act: string;
   actUntil: number;
@@ -313,7 +315,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       setFinished(new Set(session.finished));
       setResults(session.results);
       hydratedRef.current = true;
-    }).catch(() => undefined);
+    }).catch(() => { if (!cancelled) hydratedRef.current = true; });
     return () => { cancelled = true; };
   }, [db]);
 
@@ -427,12 +429,12 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         payload: { model: config.defaultModel, messages: [{ role: 'system', content: system }, { role: 'user', content: text }] },
       })) reply += chunk;
       const clean = stripThinkingBlocks(reply).trim() || 'Không có phản hồi từ engine AI.';
-      const attributed = channel === 'broadcast'
-        ? `${recipients.map((agent) => `${agent.initials} · ${agent.name}`).join(' / ')}: ${clean}`
-        : `${recipients[0]?.name ?? channel}: ${clean}`;
+      const replies = channel === 'broadcast'
+        ? attributeBroadcastReply(clean, recipients)
+        : [{ role: 'agent' as const, text: `${recipients[0]?.name ?? channel}: ${clean}`, agentId: channel }];
       setChatHistory((old) => ({
         ...old,
-        [channel]: [...(old[channel] ?? []), { role: 'agent', text: attributed, agentId: channel === 'broadcast' ? undefined : channel }],
+        [channel]: [...(old[channel] ?? []), ...replies],
       }));
     } catch (error) {
       setChatError(String(error));
@@ -884,6 +886,12 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
 
     const finishSit = (runtime: AgentRuntime, time: number) => {
       const seat = seatPosition(runtime);
+      // Never snap across the room when a route/seat map changed mid-transition.
+      if (Math.hypot(seat[0] - runtime.root.position.x, seat[1] - runtime.root.position.z) > 0.12) {
+        runtime.sitFrom = [runtime.root.position.x, runtime.root.position.z];
+        runtime.sitUntil = time + SIT_DURATION;
+        return;
+      }
       runtime.root.position.x = seat[0];
       runtime.root.position.z = seat[1];
       runtime.sitPhase = 1;
@@ -901,6 +909,9 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         runtime.root.position.x - Math.sin(runtime.root.rotation.y) * 0.55,
         runtime.root.position.z - Math.cos(runtime.root.rotation.y) * 0.55,
       ];
+      runtime.standPath = pointBlocked(runtime.standTo)
+        ? findRoute(runtime.standFrom, runtime.standTo)
+        : undefined;
       runtime.standUntil = time + STAND_DURATION;
       runtime.state = 'idle';
       runtime.sitPhase = 0;
@@ -1001,8 +1012,19 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         }
         if (!reducedMotion && runtime.state === 'idle' && runtime.act === 'stand' && runtime.standFrom && runtime.standTo && time < runtime.standUntil) {
           const p = Math.max(0, Math.min(1, 1 - (runtime.standUntil - time) / STAND_DURATION));
-          if (!pointBlocked(runtime.standTo)) {
-            const e = easeInOut(p);
+          const e = easeInOut(p);
+          const path = runtime.standPath;
+          if (path && path.length > 2) {
+            const leg = Math.min(path.length - 2, Math.floor(e * (path.length - 1)));
+            const a = path[leg]!, b = path[leg + 1]!;
+            const local = Math.max(0, Math.min(1, e * (path.length - 1) - leg));
+            const [nx, nz] = walkStep(
+              [runtime.root.position.x, runtime.root.position.z],
+              [a[0] + (b[0] - a[0]) * local, a[1] + (b[1] - a[1]) * local]
+            );
+            runtime.root.position.x = nx;
+            runtime.root.position.z = nz;
+          } else if (!pointBlocked(runtime.standTo)) {
             runtime.root.position.x = runtime.standFrom[0] + (runtime.standTo[0] - runtime.standFrom[0]) * e;
             runtime.root.position.z = runtime.standFrom[1] + (runtime.standTo[1] - runtime.standFrom[1]) * e;
           }

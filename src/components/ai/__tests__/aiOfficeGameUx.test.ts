@@ -77,3 +77,22 @@ describe('persistent game session — RED', () => {
     expect(decodeGameSession(null)).toBeNull();
   });
 });
+
+describe('broadcast attribution + hydrate fallback — RED review v3', () => {
+  it('mỗi recipient có response riêng với agentId thật', async () => {
+    const { attributeBroadcastReply } = await import('../aiOfficeGameModel');
+    const result = attributeBroadcastReply(
+      'Cả hai cùng làm việc nhé.',
+      [{ id: 'emp-alpha', name: 'Alpha Dev' }, { id: 'emp-beta', name: 'Beta QA' }]
+    );
+    expect(result).toHaveLength(2);
+    expect(result.map((m) => m.agentId)).toEqual(['emp-alpha', 'emp-beta']);
+    expect(result.map((m) => m.text)).toEqual(['Cả hai cùng làm việc nhé. Alpha Dev.', 'Cả hai cùng làm việc nhé. Beta QA.']);
+  });
+
+  it('hydrate failure vẫn mark hydrated để save không bị bỏ qua', () => {
+    const fs = require('node:fs') as typeof import('node:fs');
+    const src = fs.readFileSync('src/components/ai/AIOfficeGame.tsx', 'utf8');
+    expect(src).toMatch(/\.catch\(\(\) => \{[^}]*hydratedRef\.current = true[^}]*\}\)/);
+  });
+});

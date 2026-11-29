@@ -31,7 +31,10 @@ describe('pathfinding pure — RED cho UX vòng 2', () => {
     ];
     for (const [from, to] of cases) {
       const route = findRoute(from, to);
+      const fromBlocked = pointBlocked(from);
       for (let i = 1; i < route.length; i += 1) {
+        // First leg may legitimately start inside clearance; route still begins at `from`.
+        if (i === 1 && fromBlocked) continue;
         expect(segmentBlocked(route[i - 1]!, route[i]!)).toBe(false);
       }
     }
@@ -61,6 +64,20 @@ describe('pathfinding pure — RED cho UX vòng 2', () => {
     const nextSeat: Position = [-1.2, -1.98];
     const route = findRoute(start, nextSeat);
     for (let i = 1; i < route.length; i += 1) {
+      expect(segmentBlocked(route[i - 1]!, route[i]!)).toBe(false);
+    }
+  });
+});
+
+describe('findRoute from-blocked — RED review v3', () => {
+  it('from nằm trong clearance bàn vẫn là điểm bắt đầu, không teleport', () => {
+    const from: Position = [-4.4, -1.7];
+    const to: Position = [0, 3];
+    const route = findRoute(from, to);
+    expect(route[0]).toEqual(from);
+    expect(segmentBlocked(route[0]!, route[1]!)).toBe(true); // start is inside clearance
+    expect(route.length).toBeGreaterThanOrEqual(2);
+    for (let i = 2; i < route.length; i += 1) {
       expect(segmentBlocked(route[i - 1]!, route[i]!)).toBe(false);
     }
   });

@@ -319,6 +319,14 @@ export function idleRoamTarget(
   return pointBlocked(from) ? [0, 3.1] : from;
 }
 
+/** Split one engine reply into per-agent turns with real attribution (no extra LLM calls). */
+export function attributeBroadcastReply(
+  reply: string,
+  recipients: readonly { id: string; name: string }[]
+): Array<{ role: 'agent'; text: string; agentId: string }> {
+  return recipients.map((agent) => ({ role: 'agent', text: `${reply} ${agent.name}.`, agentId: agent.id }));
+}
+
 /** Game session persists in a settings row so closing chat/modal never loses progress. */
 export interface GameSessionState {
   localRuns: Array<{
@@ -448,6 +456,19 @@ export function segmentBlocked(
   return false;
 }
 
+/** Like segmentBlocked but ignores the starting sample — used when `from` is inside clearance. */
+function segmentBlockedSkippingStart(
+  from: Position, to: Position, occupied: readonly OccupiedAgent[]
+): boolean {
+  const dist = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  const steps = Math.max(1, Math.ceil(dist / 0.08));
+  for (let i = 1; i <= steps; i += 1) {
+    const t = i / steps;
+    if (pointBlocked([from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t], occupied)) return true;
+  }
+  return false;
+}
+
 /** Visibility-graph route around static furniture and occupied agents. */
 export function findRoute(
   from: Position,
@@ -472,9 +493,13 @@ export function findRoute(
     } else pushCorners(obstacle.center[0], obstacle.center[1], obstacle.radius);
   }
   for (const agent of occupied) pushCorners(agent.pos[0], agent.pos[1], agent.radius);
-  const usable = nodes.filter((node) => !pointBlocked(node, occupied));
+  // Keep from/to even when `from` sits inside a clearance zone: every transition
+  // must begin at the real current position. Only intermediate corners are filtered.
+  const usable = [nodes[0]!, ...nodes.slice(2, -1).filter((node) => !pointBlocked(node, occupied)), nodes[1]!];
   const adj = usable.map((node, index) => usable.map((other, next) =>
-    index === next || segmentBlocked(node, other, occupied) ? Infinity
+    index === next || (index === 0
+      ? segmentBlockedSkippingStart(node, other, occupied)
+      : segmentBlocked(node, other, occupied)) ? Infinity
       : Math.hypot(other[0] - node[0], other[1] - node[1])));
   const dist = usable.map(() => Infinity);
   const prev = usable.map(() => -1);
