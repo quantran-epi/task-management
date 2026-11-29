@@ -276,6 +276,21 @@ Test: RED trước GREEN cho `aiOfficeGameNav.test.ts` (5) và `aiOfficeGameUx.t
 
 Scoped tests 37/37; `tsc --noEmit` có lỗi từ file DOCX worker khác (`src/utils/fileExport.ts`, `src/utils/pptxExport.ts`) — không đụng; lint 1 lỗi pre-existing; build exit 0. Chrome UAT: overlap 0, maxStep 0.064, broadcast modal 1 thread, 375 overflow 0 / bannerClipped=false / overlap=false, FPS 60, `errors=[]`. Không có API key nên reply engine báo lỗi cấu hình trong modal — attribution test bằng hàm pure.
 
+## Thiết kế chat modal v2 (sếp chốt)
+
+| Ý | Trạng thái | Ghi chú |
+|----|------------|---------|
+| Badge đầu agent | DONE | giữ nguyên |
+| Click agent → modal 1 thread | DONE | badge/roster/NPC mở đúng agent; SWITCH trong `<details>` (không tabs), Broadcast là 1 lựa chọn |
+| Clear đầu modal | DONE | `clearChatHistoryOnly` chỉ xoá history channel hiện tại, không đụng task/result |
+| Lịch sử task/result theo agent | DONE | tracking/result panel hiện per-agent; session lưu `db.settings` key riêng |
+| Task/chat/process bền | DONE | session + history tách UI; đóng/mở modal không reset |
+| Path vòng vật cản | DONE | giữ `findRoute` + fix CRITICAL from-blocked |
+| Bỏ mobile/375 | DONE | chỉ đo desktop 1400/768 |
+| Draft bền | DONE | `switchChatChannel` giữ nguyên draft khi đổi channel/đóng-mở |
+
+Scoped tests 39/39, `tsc --noEmit` sạch (lỗi DOCX worker đã tự được worker fix), lint 1 lỗi pre-existing, build exit 0. Chrome desktop: Clear đầu modal, SWITCH · Alpha Dev, draft giữ qua switch + reopen, taskVisible=1, sessionHasTask=true, overflow 1400/768 = 0, FPS 58, `errors=[]`.
+
 ## Isolation Check
 
 - `git diff --name-only | grep -E 'AIPopoutView|AIChatContext|teamRunCoordinator|TeamWorkspace|aiOfficeRepo|telegram|standalone'` → trống.
