@@ -51,6 +51,7 @@ import {
   clampPanTarget,
   DESK_ROLES,
   DESK_SLOTS,
+  deskIndexForSeat,
   DIRECTOR_SEAT_Z,
   MAX_EMPLOYEES,
   phaseFromKey,
@@ -112,6 +113,8 @@ const CATEGORY_ACTION = {
   meeting: ['talk', 'read', 'wave'],
 } as const;
 const GAME_SESSION_KEY = 'ai-office-game-session-v1';
+/** View preference only: persisted ID→slot map, never a domain/assignment field. */
+const GAME_SEAT_SLOTS_KEY = 'ai-office-game-seat-slots-v1';
 const DEFAULT_AGENT_NOTICE_SETTINGS: AgentNoticeSettings = {
   enabled: false,
   agentEventsEnabled: DEFAULT_NOTIFICATION_SETTINGS.enabledCategories.agentEvents ?? true,
@@ -259,9 +262,12 @@ interface DataSnapshot {
   assignments: AiTeamAssignment[];
   batches: AiTeamBatch[];
   memberships: AiTeamMember[];
+  stickySlots: Readonly<Record<string, number>>;
 }
 
-const EMPTY_DATA: DataSnapshot = { employees: [], leads: [], assignments: [], batches: [], memberships: [] };
+const EMPTY_DATA: DataSnapshot = {
+  employees: [], leads: [], assignments: [], batches: [], memberships: [], stickySlots: {},
+};
 const EMPTY_VIEW: GameView = { agents: [], taskCount: 0, doneCount: 0 };
 
 type IdleWindow = Window & {
@@ -342,14 +348,24 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   // Async, read-only boundary. useLiveQuery never runs on the render path.
   const data = useLiveQuery<DataSnapshot>(
     async () => {
-      const [employees, leads, assignments, batches, memberships] = await Promise.all([
+      const [employees, leads, assignments, batches, memberships, seatSlotRow] = await Promise.all([
         listEmployees(db),
         listLeads(db),
         db.aiTeamAssignments.toArray(),
         db.aiTeamBatches.toArray(),
         db.aiTeamMembers.toArray(),
+        db.settings.get(GAME_SEAT_SLOTS_KEY),
       ]);
-      return { employees, leads, assignments, batches, memberships };
+      const rawSlots = seatSlotRow?.value;
+      const stickySlots: Record<string, number> = {};
+      if (rawSlots && typeof rawSlots === 'object' && !Array.isArray(rawSlots)) {
+        for (const [id, slot] of Object.entries(rawSlots as Record<string, unknown>)) {
+          if (typeof slot === 'number' && Number.isInteger(slot) && slot >= 0 && slot <= MAX_EMPLOYEES) {
+            stickySlots[id] = slot;
+          }
+        }
+      }
+      return { employees, leads, assignments, batches, memberships, stickySlots };
     },
     [db]
   ) ?? EMPTY_DATA;
@@ -365,6 +381,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         assignments: data.assignments,
         batches: data.batches,
         now: Date.now(),
+        stickySlots: data.stickySlots,
       }));
     };
     const idleWindow = window as IdleWindow;
@@ -1569,12 +1586,15 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         : runtime.state === 'sitting' ? 'ngồi vào ghế'
           : runtime.state === 'walking' ? 'đi tới bàn'
             : runtime.act === 'stand' ? 'đứng dậy' : runtime.idleLine;
-      const full = runtime.isLead || hoverRef.current === runtime.id || selectedRef.current === runtime.id
+      // Hover chỉ highlight (CSS outline); không đổi compact/full — tránh flicker layout/label.
+      const full = runtime.isLead || selectedRef.current === runtime.id
         || runtime.active?.runStatus === 'needs-input' || broadcastRef.current;
-      const key = `${runtime.state}|${label}|${runtime.active?.assignmentId ?? ''}|${full}`;
+      const hovered = hoverRef.current === runtime.id;
+      const key = `${runtime.state}|${label}|${runtime.active?.assignmentId ?? ''}|${full}|${hovered}`;
       if (key !== runtime.tagKey) {
         runtime.badgeLabel.textContent = full ? label : runtime.name;
         runtime.badge.classList.toggle('compact', !full);
+        runtime.badge.classList.toggle('hovered', hovered);
         runtime.tagKey = key;
       }
       // Set display after the class toggle so compact badges never flash as block for a frame.
@@ -1598,9 +1618,17 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     const seatPosition = (runtime: AgentRuntime): Position => seatMap[runtime.id]!.pos;
 
     const arriveAtApproach = (runtime: AgentRuntime, time: number) => {
-      const next = runtime.path?.[runtime.pathIndex] ?? runtime.target;
-      if (Math.hypot(next[0] - runtime.root.position.x, next[1] - runtime.root.position.z) >= 0.2) return;
-      if (runtime.path && runtime.pathIndex < runtime.path.length - 1) { runtime.pathIndex += 1; return; }
+      // Route may end at an approach point offset from the seat; walk that last leg before
+      // sitting. `advanceAlongPath` reports done inside 0.12m, so 0.2m here strands the agent.
+      const distToSeat = Math.hypot(
+        runtime.target[0] - runtime.root.position.x,
+        runtime.target[1] - runtime.root.position.z
+      );
+      if (distToSeat >= 0.12) {
+        runtime.path = [[runtime.root.position.x, runtime.root.position.z], runtime.target];
+        runtime.pathIndex = 0;
+        return;
+      }
       runtime.state = 'sitting';
       runtime.sitPhase = 0;
       runtime.sitFrom = [runtime.root.position.x, runtime.root.position.z];
@@ -2006,7 +2034,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         return {
           id, state: runtime.state, act: runtime.act,
           pos: [round(runtime.root.position.x), round(runtime.root.position.z)],
-          seat: seat.pos.map(round), deskIndex: deskForAgent(runtime.id, Object.keys(seatMap)),
+          seat: seat.pos.map(round), deskIndex: deskForAgent(runtime.id, Object.keys(seatMap), runtime.isLead ? runtime.id : undefined),
           facing: round(runtime.root.rotation.y),
           fwd: [round(Math.sin(runtime.root.rotation.y)), round(Math.cos(runtime.root.rotation.y))],
           toDesk: [round(dx), round(dz)],
@@ -2079,9 +2107,22 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     return { ...agent, followUps: queued.map((row) => row.id) };
   }), [view.agents, followUps]);
   const seatMap = useMemo<SeatMap>(
-    () => assignSeats(view.agents.map((agent) => agent.id), view.agents.find((agent) => agent.isLead)?.id),
-    [view.agents]
+    () => assignSeats(view.agents.map((agent) => agent.id), view.agents.find((agent) => agent.isLead)?.id, data.stickySlots),
+    [view.agents, data.stickySlots]
   );
+  // Persist the assigned slots so removing an agent never reshuffles the survivors.
+  useEffect(() => {
+    if (view.agents.length === 0) return;
+    const value: Record<string, number> = {};
+    for (const agent of view.agents) {
+      const pos = seatMap[agent.id]?.pos;
+      if (pos) value[agent.id] = deskIndexForSeat(pos);
+    }
+    const timer = window.setTimeout(() => {
+      void db.settings.put({ key: GAME_SEAT_SLOTS_KEY, value }).catch(() => undefined);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [db, view.agents, seatMap]);
   useEffect(() => { apiRef.current?.syncAgents(sceneAgents, localRuns, finished, seatMap); }, [sceneAgents, localRuns, finished, seatMap]);
   useEffect(() => { apiRef.current?.setDark(mode === 'dark'); }, [mode]);
   // Manual time stays put; only the automatic clock follows the wall clock.

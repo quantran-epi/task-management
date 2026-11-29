@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { AiEmployee, AiLead, AiTeamAssignment, AiTeamBatch } from '../../../types/aiOffice';
 import {
@@ -10,6 +11,7 @@ import {
   canAssign,
   deriveGameView,
   deskForAgent,
+  deskIndexForSeat,
   enqueueFollowUp,
   extractTools,
   inferCategory,
@@ -297,5 +299,17 @@ describe('R6F/T6R — 10 fixed seats, deterministic map, cap', () => {
     expect(view.agents.filter((a) => a.isLead)).toHaveLength(1);
     const slots = view.agents.map((a) => assignSeats(view.agents.map((x) => x.id), 'lead-uuid')[a.id]!.pos.join(','));
     expect(new Set(slots).size).toBe(10);
+  });
+
+  it('debug pose truyền leadId cho一样 seat map, không drift', () => {
+    const ids = ['lead-uuid', 'emp-a', 'emp-b'];
+    const withLead = assignSeats(ids, 'lead-uuid');
+    expect(withLead['lead-uuid']!.pos).toEqual(DESK_SEATS[0]);
+    expect(deskForAgent('lead-uuid', ids, 'lead-uuid')).toBe(0);
+    expect(deskForAgent('emp-a', ids, 'lead-uuid')).toBe(
+      deskIndexForSeat(withLead['emp-a']!.pos)
+    );
+    const source = readFileSync('src/components/ai/AIOfficeGame.tsx', 'utf8');
+    expect(source).toContain('deskForAgent(runtime.id, Object.keys(seatMap), runtime.isLead ? runtime.id : undefined)');
   });
 });

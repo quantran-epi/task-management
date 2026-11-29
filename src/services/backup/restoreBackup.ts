@@ -7,6 +7,7 @@ import type {
 import type { ChatTab, ChatThread, NoteAttachment } from '../../types/models';
 import { db as defaultDb, type TaskPlannerDatabase } from '../../db';
 import { generateId } from '../../utils/uuid';
+import { MAX_EMPLOYEES, MAX_LEADS } from '../../db/repositories/aiOfficeRepo';
 import { isSafeBackupSetting, blobToBase64, triggerDownload, APP_MARKER, CURRENT_SCHEMA_VERSION } from './exportBackup';
 import { validateBackupPayload } from './validateBackup';
 
@@ -253,11 +254,11 @@ async function replaceTables(
   // existing row and the rollback snapshot untouched. No schema or backup field changes.
   const employees = tables.aiEmployees;
   const leads = tables.aiLeads;
-  if (employees !== undefined && employees.length > 9) {
-    throw new Error(`Backup có ${employees.length} nhân viên AI, vượt cap 9 ghế task — từ chối nhập, dữ liệu hiện tại giữ nguyên.`);
+  if (employees !== undefined && employees.length > MAX_EMPLOYEES) {
+    throw new Error(`Backup có ${employees.length} nhân viên AI, vượt cap ${MAX_EMPLOYEES} ghế task — từ chối nhập, dữ liệu hiện tại giữ nguyên.`);
   }
-  if (leads !== undefined && leads.length > 1) {
-    throw new Error(`Backup có ${leads.length} lead AI, vượt cap 1 ghế director — từ chối nhập, dữ liệu hiện tại giữ nguyên.`);
+  if (leads !== undefined && leads.length > MAX_LEADS) {
+    throw new Error(`Backup có ${leads.length} lead AI, vượt cap ${MAX_LEADS} ghế director — từ chối nhập, dữ liệu hiện tại giữ nguyên.`);
   }
 
   await targetDb.transaction('rw', RESTORE_TABLES(targetDb), async () => {

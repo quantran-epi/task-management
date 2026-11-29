@@ -72,7 +72,7 @@ export const SEATS: readonly Seat[] = [
 
 /** FNV-1a: small stable hash for id → slot; never Math.random(). */
 function hashId(id: string): number {
-  let hash = 2166136261;
+  let hash = 17;
   for (let i = 0; i < id.length; i += 1) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619) >>> 0;
   return hash;
 }
@@ -84,18 +84,29 @@ export function deskIndexForSeat(pos: Position | undefined): number {
 }
 
 /**
- * Lead → slot 0. Employees → stable hash slot 1-9 with sorted linear-probe collision resolve;
- * adding a new id never moves an existing one unless it collides. Roster order irrelevant.
+ * Lead → slot 0; employees → unique slots 1–9. Slot choice is derived from the stable id
+ * (FNV-1a) with sorted linear probing for collisions, so every roster gets 10 distinct seats.
+ * `stickySlots` keeps already-assigned ids on their original slot when another id is removed
+ * or added; pass the persisted ID→slot map from `db.settings` (view preference only, never a
+ * domain field). Roster order never matters.
  */
-export function assignSeats(ids: readonly string[], leadId?: string | undefined): Record<string, Seat> {
+export function assignSeats(
+  ids: readonly string[],
+  leadId?: string | undefined,
+  stickySlots: Readonly<Record<string, number>> = {}
+): Record<string, Seat> {
   const unique = [...new Set(ids)];
-  if (unique.length === 0) return {};
-  const taken = new Set<number>();
-  if (leadId && unique.includes(leadId)) taken.add(0);
   const result: Record<string, Seat> = {};
-  if (leadId && unique.includes(leadId)) result[leadId] = SEATS[0]!;
+  const taken = new Set<number>();
+  if (leadId && unique.includes(leadId)) {
+    result[leadId] = SEATS[0]!;
+    taken.add(0);
+  }
   for (const id of unique.filter((row) => row !== leadId).sort()) {
-    let slot = 1 + hashId(id) % MAX_EMPLOYEES;
+    const sticky = stickySlots[id];
+    let slot = sticky !== undefined && sticky >= 1 && sticky <= MAX_EMPLOYEES && !taken.has(sticky)
+      ? sticky
+      : 1 + hashId(id) % MAX_EMPLOYEES;
     while (taken.has(slot)) slot = slot === MAX_EMPLOYEES ? 1 : slot + 1;
     taken.add(slot);
     result[id] = SEATS[slot] ?? SEATS[1]!;
@@ -167,6 +178,8 @@ export interface GameViewInput {
   batches: readonly AiTeamBatch[];
   now: number;
   skills?: readonly Pick<AiSkill, 'id' | 'name'>[] | undefined;
+  /** Persisted ID→slot view preference; never a domain or assignment field. */
+  stickySlots?: Readonly<Record<string, number>> | undefined;
 }
 
 export interface GameView {
@@ -265,7 +278,7 @@ export function deriveGameView(input: GameViewInput): GameView {
   }
 
   const rosterIds = members.slice(0, 1 + MAX_EMPLOYEES).map((member) => member.id);
-  const seats = assignSeats(rosterIds, soleLeadId);
+  const seats = assignSeats(rosterIds, soleLeadId, input.stickySlots);
   const agents: GameAgentView[] = members.slice(0, 1 + MAX_EMPLOYEES).map((member) => {
     const row = activeByAgent.get(member.id);
     const teamId = row ? teamByBatch.get(row.batchId) : undefined;

@@ -129,6 +129,7 @@
   align-items: center;
   padding: 2px 5px 2px 2px;
 }
+.ai-office-game__tag.hovered { outline: 2px solid var(--accent, #4668d8); outline-offset: 1px; }
 .ai-office-game__tag.compact span {
   overflow: hidden;
   text-overflow: ellipsis;

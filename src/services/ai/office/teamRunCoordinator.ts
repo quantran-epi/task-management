@@ -844,6 +844,8 @@ export function createTeamRunCoordinator(
   let lastPlanDecision: 'approved' | 'rejected' | null = null;
   let planResolver: ((approved: boolean) => void) | null = null;
   let pendingApproval: ChatTurnApprovalInfo | null = null;
+  /** T6S review: the parked turn owns the resolver; a lead-only fallback would hang employees. */
+  let pendingApprovalAgentId: string | null = null;
   let batchIndex = 0;
   let lastUserRequest = '';
   // D-03 / AIO-TEAM-03: a later batch's employees see the previous batch's settled
@@ -1999,6 +2001,7 @@ export function createTeamRunCoordinator(
       onUsage: (usage) => handleUsage(agentId, usage, usageBaselineKey.get(agentId) ?? agentId),
       onAwaitingApproval: (info) => {
         pendingApproval = info;
+        pendingApprovalAgentId = agentId;
         // The card is rendered from the snapshot, and no status transition follows this
         // callback — without the notify the approval card never appears and the turn parks
         // forever behind a prompt nobody can see.
@@ -2561,7 +2564,9 @@ export function createTeamRunCoordinator(
           : {}),
         autoApprove: false,
         tools: await employeeTools(employee.id),
-        mutationPolicy: 'read-only',
+        // T6S review M1: full advertised payload must reach the same approval path as the lead.
+        // Lead-only tool handlers still refuse employees; MCP tools stay read-only by payload.
+        mutationPolicy: 'approve',
         persistUserMessage: false,
         agentKind: 'employee',
         messageKind: 'report',
@@ -4426,9 +4431,12 @@ export function createTeamRunCoordinator(
   }
 
   function resolveApproval(approved: boolean): void {
-    // WR-05: `get` would instantiate a runtime when the lead turn already settled.
-    if (roster.lead) registry.peek(roster.lead.id)?.resolveApproval(approved);
+    // WR-05: `get` would instantiate a runtime when the turn already settled.
+    // T6S review M2: resolve the agent that actually parked, including employees.
+    const parkedAgentId = pendingApprovalAgentId ?? roster.lead?.id;
+    if (parkedAgentId !== undefined) registry.peek(parkedAgentId)?.resolveApproval(approved);
     pendingApproval = null;
+    pendingApprovalAgentId = null;
     notify();
   }
 

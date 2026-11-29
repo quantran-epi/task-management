@@ -92,7 +92,9 @@ describe('full tool parity cho employee khi flag bật', () => {
     const source = readFileSync('src/services/ai/office/teamRunCoordinator.ts', 'utf8');
     expect(source).toContain('...AI_DATABASE_TOOLS,');
     expect(source).toContain('!LEAD_ONLY_TEAM_TOOLS.has(normalizeToolName(tool.function.name))');
-    expect(source).toContain("mutationPolicy: 'read-only'");
+    expect(source).toContain("mutationPolicy: 'approve'");
+    expect(source).toContain('pendingApprovalAgentId = agentId;');
+    expect(source).toContain('registry.peek(parkedAgentId)?.resolveApproval(approved)');
     const db = new TaskPlannerDatabase(`ParityTools_${Math.random()}`);
     try {
       const { createTeamRunCoordinator } = await import('../teamRunCoordinator');
