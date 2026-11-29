@@ -140,10 +140,11 @@ const CAMERA_PRESETS = {
   left: { pos: [-11, 7, 12] as const, target: [0, 1, 0] as const },
   right: { pos: [11, 7, 7] as const, target: [0, 1, 0] as const },
   zoom: { pos: [6, 5.3, 8.5] as const, target: [0.8, 1, 0] as const },
-  // V5: wall board target sits outside PAN_BOUNDS; use absolute preset like the tank view.
-  kpi: { pos: [-1.8, 3.8, 3.5] as const, target: [-1.8, 3.35, -4.7] as const },
+  // R6F: board-focused KPI view and top-down overview, both absolute (outside pan bounds).
+  kpi: { pos: [-5.6, 3.8, 0.1] as const, target: [-5.6, 2.7, -4.42] as const },
+  top: { pos: [0, 15.5, 0.01] as const, target: [0, 0, 0] as const },
 } as const;
-const ABSOLUTE_CAMERA_MODES = new Set<CameraMode>(['kpi']);
+const ABSOLUTE_CAMERA_MODES = new Set<CameraMode>(['kpi', 'top']);
 type CameraMode = keyof typeof CAMERA_PRESETS;
 
 interface LocalRun {
@@ -783,7 +784,9 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.minDistance = 7;
+    // R6F presets KPI 4.65m / Top 15.5m must survive controls.update(); the authored camera
+    // coordinates are the source of truth. Ordinary zoom still has a sane floor.
+    controls.minDistance = 0;
     controls.maxDistance = 28;
     controls.maxPolarAngle = Math.PI / 2.05;
     controls.target.set(0, 1, 0);
@@ -1583,17 +1586,14 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         runtime.fx.style.display = 'none';
         return;
       }
-      const label = runtime.state === 'working' ? currentTool(runtime)
-        : runtime.state === 'sitting' ? 'ngồi vào ghế'
-          : runtime.state === 'walking' ? 'đi tới bàn'
-            : runtime.act === 'stand' ? 'đứng dậy' : runtime.idleLine;
+      // Badge luôn giữ identity (tên thật); action chỉ sống trong bubble/phụ, không thay tên.
       // Hover chỉ highlight (CSS outline); không đổi compact/full — tránh flicker layout/label.
       const full = runtime.isLead || selectedRef.current === runtime.id
         || runtime.active?.runStatus === 'needs-input' || broadcastRef.current;
       const hovered = hoverRef.current === runtime.id;
-      const key = `${runtime.state}|${label}|${runtime.active?.assignmentId ?? ''}|${full}|${hovered}`;
+      const key = `${runtime.name}|${full}|${hovered}`;
       if (key !== runtime.tagKey) {
-        runtime.badgeLabel.textContent = full ? label : runtime.name;
+        runtime.badgeLabel.textContent = runtime.name;
         runtime.badge.classList.toggle('compact', !full);
         runtime.badge.classList.toggle('hovered', hovered);
         runtime.tagKey = key;
@@ -1870,12 +1870,23 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       const preset = CAMERA_PRESETS[mode];
       setKpiCameraActive(mode === 'kpi');
       if (ABSOLUTE_CAMERA_MODES.has(mode)) {
-        const kpi = CAMERA_PRESETS.kpi;
-        controls.target.set(kpi.target[0], kpi.target[1], kpi.target[2]);
-        camera.position.set(kpi.pos[0], kpi.pos[1], kpi.pos[2]);
+        // Presets are authored coordinates; OrbitControls' distance/polar clamps would mutate
+        // them on the next update. Temporarily lift the clamps for the apply, then restore
+        // them so ordinary user zoom/rotate stays bounded.
+        const savedMin = controls.minDistance;
+        const savedMax = controls.maxDistance;
+        const savedMaxPolar = controls.maxPolarAngle;
+        controls.minDistance = 0;
+        controls.maxDistance = Infinity;
+        controls.maxPolarAngle = Math.PI;
+        controls.target.set(preset.target[0], preset.target[1], preset.target[2]);
+        camera.position.set(preset.pos[0], preset.pos[1], preset.pos[2]);
         cameraGoal = null;
         keyState.clear();
         controls.update();
+        controls.minDistance = savedMin;
+        controls.maxDistance = savedMax;
+        controls.maxPolarAngle = savedMaxPolar;
         return;
       }
       const [tx, tz] = clampPanTarget(preset.target[0], preset.target[2]);
@@ -2329,6 +2340,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('right')} title="Xoay phải">↷</button>
         <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('zoom')} title="Zoom">+</button>
         <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('kpi')} title="Bảng KPI">KPI</button>
+        <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('top')} title="Nhìn từ trên">Top</button>
         <button type="button" onClick={() => { const id = hoverAgentId ?? selectedAgentId; if (id) window.__aiOfficeGame?.focusAgent(id); }} title="Focus agent (F)">F</button>
         <button type="button" onClick={() => setShowOnboard((open) => !open)} title="Hướng dẫn nhanh" aria-label="Hướng dẫn nhanh">?</button>
         <button type="button" onClick={() => setCeoPaletteOpen((open) => !open)} title="⌘K · Lệnh CEO" aria-label="Mở lệnh CEO">⌘K</button>

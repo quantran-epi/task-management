@@ -55,7 +55,8 @@ describe('UI V5 — time / obstacle / preset pure', () => {
 
   it('preset KPI dùng target tuyệt đối, giữ clamp tay/pan khác', () => {
     const src = readFileSync('src/components/ai/AIOfficeGame.tsx', 'utf8');
-    expect(src).toContain("kpi: { pos: [-1.8, 3.8, 3.5] as const, target: [-1.8, 3.35, -4.7] as const }");
+    expect(src).toContain("kpi: { pos: [-5.6, 3.8, 0.1] as const, target: [-5.6, 2.7, -4.42] as const }");
+    expect(src).toContain("top: { pos: [0, 15.5, 0.01] as const, target: [0, 0, 0] as const }");
     expect(src).toContain('controls.screenSpacePanning = false');
     expect(src).toContain('controls.zoomSpeed = 0.85');
     expect(src).toContain('controls.rotateSpeed = 0.7');
