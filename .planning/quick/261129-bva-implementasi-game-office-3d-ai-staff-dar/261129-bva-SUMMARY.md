@@ -174,6 +174,7 @@ metrics:
   - Minimap 2 dot real roster, tool icon/done, NPC card, drag-drop + result pop có mặt trong DOM.
   - Chat 💬 mở drawer, text `team` scope hiện; `chatOpened=true`.
   - Responsive under load: click phase tab trong khi scene chạy `43–64 ms`, FPS trước/sau đều 60.
+  - Ghost text recheck sau `973f3ece`: Chrome 375 light/dark, đợi splash ẩn hẳn rồi DOM text scan + screenshot `bva-recheck2-375-light.png` / `bva-recheck2-375-dark.png`; không có `T01`, `STAY LOCAL`, `NO ASSIGNMENT`, `DONE / FAIL`; `pageerror=[]`, overflow 0. Kết luận: artifact của screenshot cũ, không phải lỗi UI.
 
 ## Isolation Check
 
