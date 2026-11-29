@@ -178,6 +178,40 @@ export function createDefaultChatTurnDeps(
 export const SANITIZED_TURN_ERROR =
   "Không thể xử lý yêu cầu: lỗi kết nối nhà cung cấp AI. Bấm 'Thử lại' để gửi lại lượt này mà không mất ngữ cảnh.";
 
+/**
+ * 261129-docx-media: keep the friendly first line, but replace the catch-all copy with a
+ * narrow cause hint. Thrown provider errors already carry vetted planner copy from
+ * nineRouterClient (endpoint/model hints, never API keys); local tool errors are already
+ * returned as `tool_result` JSON and must never masquerade as a provider outage.
+ */
+export function classifyTurnError(err: unknown): ChatTurnErrorInfo {
+  const message = err instanceof Error ? err.message : String(err);
+  // The orchestrator stream path throws plain Errors carrying the provider's redacted copy;
+  // typed NineRouterClientError is what the JSON helpers throw. Classify both, and only
+  // show copy we control — never a raw string from an arbitrary tool exception.
+  const code = (err as { code?: unknown } | null)?.code;
+  const providerMessage =
+    err instanceof Error && (err.name === 'NineRouterClientError' || code !== undefined)
+      ? message
+      : '';
+  if (code === 'NETWORK_ERROR' || code === 'TIMEOUT') {
+    return {
+      code: 'provider_unreachable',
+      message: `${providerMessage || 'Máy chủ AI không phản hồi.'} Kiểm tra endpoint/API Key trong Cài đặt AI rồi bấm 'Thử lại'.`,
+    };
+  }
+  if (code === 'REMOTE_ERROR' || code === 'INVALID_RESPONSE') {
+    return {
+      code: 'provider_rejected',
+      message: `${providerMessage || 'Nhà cung cấp AI từ chối yêu cầu.'} Bấm 'Thử lại' sau khi sửa cấu hình.`,
+    };
+  }
+  return {
+    code: 'request_failed',
+    message: SANITIZED_TURN_ERROR,
+  };
+}
+
 export const formatToolLimitMessage = (rounds: number): string =>
   `Đã dừng thu thập bằng chứng sau ${rounds} vòng. Câu trả lời có thể chưa đầy đủ — xem danh sách công cụ bên trên hoặc thử lại với câu hỏi hẹp hơn.`;
 
@@ -629,10 +663,7 @@ export function createChatTurnRuntime(deps: ChatTurnRuntimeDeps): ChatTurnRuntim
         publish('aborted');
         return { phase: 'aborted', requestId: turnId, userMessageId };
       }
-      const error: ChatTurnErrorInfo = {
-        code: 'request_failed',
-        message: SANITIZED_TURN_ERROR,
-      };
+      const error = classifyTurnError(err);
       publish('error');
       deps.onError?.(error);
       return { phase: 'error', requestId: turnId, userMessageId, error };

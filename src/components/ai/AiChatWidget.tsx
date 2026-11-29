@@ -403,8 +403,8 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
         isStreaming={isTurnActive}
         streamingStatus={turn.streamingStatusLabel}
         error={error?.message ?? null}
+        onOpenSettings={onOpenSettings}
         onRetry={onRetry}
-        {...(onOpenSettings ? { onOpenSettings } : {})}
         // MutationApprovalCard below is the sole approval renderer (T-25.3-27):
         // pendingConfirmation/onConfirmAction are deliberately not passed here.
         emptyState={emptyState}

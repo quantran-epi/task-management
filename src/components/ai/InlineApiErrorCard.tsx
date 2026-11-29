@@ -52,7 +52,7 @@ export const InlineApiErrorCard: React.FC<InlineApiErrorCardProps> = ({
             lineHeight: 1.5,
           }}
         >
-          Không thể kết nối đến dịch vụ AI (9router) hoặc cấu hình chưa hợp lệ. Mọi tác vụ cơ sở dữ liệu và truy xuất tri thức đã được dừng an toàn để tránh sai lệch dữ liệu.
+          Kiểm tra endpoint/API Key 9router trong Cài đặt AI, hoặc khởi chạy daemon local (npx 9router, mặc định http://localhost:20128) nếu dùng máy chủ cục bộ. Dữ liệu local vẫn giữ nguyên, không có tác vụ nào bị ghi trong lượt này.
         </Paragraph>
 
         {errorMessage && errorMessage !== 'Trợ lý AI tạm thời không khả dụng' && (
