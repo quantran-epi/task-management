@@ -447,6 +447,14 @@ Ranh giới V6 ưu tiên cao: GAME và AI CHAT TEAM là 2 tính năng tách bi�
 
 Pre-existing ngoài scope: `tests/utils/desktopNotification.test.ts` và `tests/components/settings/NotificationSettingsCard.test.tsx` có 1 case mỗi kỳ vọng plugin `sendNotification` nhưng util hiện dùng custom `send_clickable_notification` (invoke) — không đụng trong tác vụ này.
 
+### Brief V6 bổ sung — scale roster + tư thế ngồi (chờ mockup duyệt)
+
+- Phát hiện gap hiện tại: `aiOfficeGameModel.ts:205` dùng `members.slice(0, 6)` → agent thứ 7 không bao giờ vào scene. Khi implement V6: `deriveGameView` không cắt cứng 6; target ~10 agent, phù hợp với hướng cozy compact; graceful fallback khi vượt capacity — hiện rõ thông báo/queue trong UI, không drop im lặng.
+- `seatMapForAgents`/`seatForAgent`/`deskForAgent`/`OBSTACLES`/`ROAM_ZONES` phải scale theo roster thực tế: thêm 1 agent → thêm workstation, ghế, màn hình, appearance deterministic theo agentId; không chồng đồ, không vượt phòng. Test case 7 và 10 agent: `view.agents.length` đúng, seat/desk riêng, path/appearance ổn định; Chrome UAT nếu fixture sẵn.
+- Lỗi trực quan mockup: agent KHÔNG ngồi TRÊN ghế mà dính/xuyên ghế. Khi implement sitting/working: pelvis/đùi nằm trên mặt đệm, thân không chìm vào tựa lưng, tay/chân khớp bàn; thêm test pose (agent-chair clearance) + Chrome góc nghiêng.
+- Rule mới (sếp chốt): GIỮ NGUYÊN ĐÚNG 1 LEADER cho cả game lẫn AI staff. `deriveGameView`/roster clamp/validate leader về đúng 1: input 0/1/3 leader → view luôn đúng 1; fallback deterministic, rõ ràng, không crash; game KHÔNG tạo leader mới khi thêm agent. Leader có bàn director riêng; agent thường thêm seat/workstation/appearance/queue deterministic. Test: thêm 7→10 agent không tăng số leader; path/appearance/zone không chồng; Chrome UAT. Giữ tách dữ liệu game/team, task riêng, chat parity/gate đã chốt.
+- Giữ nguyên: chưa code layout V12 khi chưa có mockup "original cozy corner improved" được duyệt; không hỏi interactive; commit riêng KHÔNG push; báo DONE để 2 reviewer review khi code xong.
+
 ## Self-Check: PASSED
 
 - 11 file created/updated tồn tại trên disk.
