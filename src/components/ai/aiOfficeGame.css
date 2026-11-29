@@ -1,0 +1,281 @@
+/* AI Office 3D — overlay + panels. Scene colors follow app tokens; no external assets. */
+.ai-office-game {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 360px;
+  overflow: hidden;
+  background: var(--bg-island, #fff);
+  color: var(--fg-strong, #1d2430);
+  font-size: var(--font-size-ui, 13px);
+}
+.ai-office-game[data-theme='dark'] {
+  color: var(--fg-strong, #eef0f5);
+}
+.ai-office-game__stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  background: #e8f0f5;
+}
+.ai-office-game[data-theme='dark'] .ai-office-game__stage { background: #11151c; }
+.ai-office-game__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+}
+.ai-office-game__overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.ai-office-game__banner {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  z-index: 3;
+  max-width: min(70%, 420px);
+  padding: 8px 11px;
+  border: 1px solid var(--border, #dde3ec);
+  border-radius: 8px;
+  background: var(--bg-elev, rgba(255, 255, 255, 0.92));
+  box-shadow: 0 5px 16px rgba(31, 44, 66, 0.1);
+}
+.ai-office-game__phase {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.09em;
+  color: var(--accent, #4668d8);
+  font-weight: 700;
+}
+.ai-office-game__mission { display: block; margin-top: 2px; font-weight: 600; }
+.ai-office-game__count { display: block; margin-top: 3px; font-size: 11px; color: var(--fg-muted, #6b7483); }
+.ai-office-game__camera {
+  position: absolute;
+  top: 10px;
+  /* Sidebar is 300px; keep toolbar inside the stage so it never blocks phase tabs. */
+  right: 312px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border: 1px solid var(--border, #dde3ec);
+  border-radius: 8px;
+  background: var(--bg-elev, rgba(255, 255, 255, 0.92));
+}
+.ai-office-game__camera button {
+  border: 1px solid var(--border, #dde3ec);
+  border-radius: 5px;
+  background: var(--bg-island, #fff);
+  color: var(--fg-strong, #1d2430);
+  cursor: pointer;
+  font-size: 11px;
+  padding: 3px 7px;
+}
+.ai-office-game__camera button:hover { border-color: var(--accent, #4668d8); }
+.ai-office-game__hint {
+  font-size: 10px;
+  color: var(--fg-muted, #6b7483);
+  margin-left: 3px;
+  white-space: nowrap;
+}
+.ai-office-game__tag,
+.ai-office-game__bubble {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: none;
+  white-space: nowrap;
+  transform-origin: 0 0;
+}
+.ai-office-game__tag {
+  pointer-events: auto;
+  cursor: pointer;
+  border: 1px solid var(--border, #dde3ec);
+  border-radius: 999px;
+  background: var(--bg-elev, rgba(255, 255, 255, 0.94));
+  color: var(--fg-strong, #1d2430);
+  font-size: 10px;
+  padding: 2px 6px 2px 2px;
+  box-shadow: 0 3px 8px rgba(31, 44, 66, 0.12);
+}
+.ai-office-game__tag b {
+  display: inline-block;
+  color: #fff;
+  border-radius: 999px;
+  padding: 2px 4px;
+  margin-right: 4px;
+  font-size: 9px;
+}
+.ai-office-game__bubble {
+  padding: 3px 7px;
+  border: 1px solid var(--border, #dde3ec);
+  border-radius: 8px;
+  background: var(--bg-elev, rgba(255, 255, 255, 0.94));
+  color: var(--fg-strong, #1d2430);
+  font-size: 10px;
+  box-shadow: 0 3px 8px rgba(31, 44, 66, 0.1);
+}
+.ai-office-game__side {
+  flex: 0 0 300px;
+  width: 300px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border, #dde3ec);
+  background: var(--bg-island, #fff);
+  overflow: hidden;
+}
+.ai-office-game__phases {
+  display: flex;
+  border-bottom: 1px solid var(--border, #dde3ec);
+}
+.ai-office-game__phases button {
+  flex: 1;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--fg-muted, #6b7483);
+  cursor: pointer;
+  font-size: 11px;
+  padding: 9px 2px;
+}
+.ai-office-game__phases button.active {
+  border-bottom-color: var(--accent, #4668d8);
+  color: var(--accent, #4668d8);
+  font-weight: 700;
+}
+.ai-office-game__panel { flex: 1; min-height: 0; overflow-y: auto; padding: 10px; }
+.ai-office-game__section-title { margin: 0 0 8px; font-size: 11px; color: var(--fg-muted, #6b7483); }
+.ai-office-game__empty { color: var(--fg-muted, #6b7483); font-size: 11px; padding: 10px 2px; }
+.ai-office-game__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 4px;
+  border-bottom: 1px solid var(--border, #dde3ec);
+}
+.ai-office-game__row.selected { background: color-mix(in srgb, var(--accent, #4668d8) 12%, transparent); }
+.ai-office-game__row.taken { opacity: 0.82; }
+.ai-office-game__avatar {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+}
+.ai-office-game__meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ai-office-game__meta b, .ai-office-game__meta small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-office-game__meta small { font-size: 10px; color: var(--fg-muted, #6b7483); }
+.ai-office-game__state {
+  font-size: 9px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--bg-elev, #f6f8fb);
+  color: var(--fg-muted, #6b7483);
+}
+.ai-office-game__state.working { color: #16806d; }
+.ai-office-game__state.walking { color: #d28724; }
+.ai-office-game__chat {
+  border: 1px solid var(--border, #dde3ec);
+  border-radius: 5px;
+  background: var(--bg-elev, #fff);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 2px 5px;
+}
+.ai-office-game__task {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  border: 1px solid var(--border, #dde3ec);
+  border-radius: 6px;
+  background: var(--bg-island, #fff);
+  color: inherit;
+  cursor: pointer;
+  font-size: 11px;
+  padding: 6px 8px;
+  text-align: left;
+}
+.ai-office-game__task.selected { border-color: var(--accent, #4668d8); }
+.ai-office-game__task code { font-size: 10px; color: var(--accent, #4668d8); }
+.ai-office-game__task small { color: var(--fg-muted, #6b7483); }
+.ai-office-game__confirm,
+.ai-office-game__action {
+  width: 100%;
+  margin-top: 9px;
+  border: none;
+  border-radius: 6px;
+  background: var(--accent, #4668d8);
+  color: #fff;
+  cursor: pointer;
+  font-size: 11px;
+  padding: 7px;
+}
+.ai-office-game__confirm:disabled { opacity: 0.45; cursor: not-allowed; }
+.ai-office-game__status { min-height: 14px; margin-top: 6px; font-size: 10px; color: var(--fg-muted, #6b7483); }
+.ai-office-game__status.blocked { color: #c0443f; }
+.ai-office-game__track-card,
+.ai-office-game__result-card {
+  border: 1px solid var(--border, #dde3ec);
+  border-radius: 7px;
+  padding: 8px;
+  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+}
+.ai-office-game__toolchain { display: flex; flex-wrap: wrap; gap: 4px; }
+.ai-office-game__tool {
+  border-radius: 4px;
+  background: var(--bg-elev, #f6f8fb);
+  color: var(--fg-muted, #6b7483);
+  font-size: 9px;
+  padding: 2px 5px;
+}
+.ai-office-game__tool.current { background: var(--accent, #4668d8); color: #fff; }
+.ai-office-game__progress { height: 5px; border-radius: 3px; background: var(--bg-elev, #eef0f5); overflow: hidden; }
+.ai-office-game__progress i { display: block; height: 100%; background: var(--accent, #4668d8); }
+.ai-office-game__result-card code { font-size: 10px; color: var(--accent, #4668d8); }
+.ai-office-game__footnote { font-size: 10px; color: var(--fg-muted, #6b7483); padding: 0 10px 8px; }
+
+@media (max-width: 900px) {
+  .ai-office-game { flex-direction: column; }
+  .ai-office-game__stage { flex: 1 1 55%; min-height: 260px; }
+  .ai-office-game__side {
+    flex: 1 1 45%;
+    width: 100%;
+    min-height: 0;
+    border-left: none;
+    border-top: 1px solid var(--border, #dde3ec);
+  }
+  .ai-office-game__hint { display: none; }
+}
+@media (max-width: 480px) {
+  .ai-office-game__stage { min-height: 220px; }
+  .ai-office-game__camera { top: auto; bottom: 8px; right: 8px; }
+  .ai-office-game__banner { max-width: calc(100% - 100px); top: 8px; left: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-office-game *, .ai-office-game *::before, .ai-office-game *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

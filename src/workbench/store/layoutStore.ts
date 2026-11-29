@@ -20,6 +20,8 @@ export type EditorViewType =
   | 'system_detail'
   | 'remote_file'
   | 'staff_detail'
+  // AI Office 3D game tab (261129-bva), opened from the AI Staff explorer header.
+  | 'ai_office_game'
   | 'team_workspace'
   // D-07: a document set opens as its own app tab; unknown/persisted doc_set tabs
   // survive merge/partialize without a LAYOUT_STORAGE_KEY bump.

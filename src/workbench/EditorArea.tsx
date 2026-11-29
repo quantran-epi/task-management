@@ -48,6 +48,7 @@ import { SystemDetailView } from '../views/SystemDetailView';
 import { MermaidAssistantView } from '../views/MermaidAssistantView';
 import { StaffDetailView } from '../views/StaffDetailView';
 import { TeamWorkspaceView } from '../views/TeamWorkspaceView';
+import { AIOfficeGame } from '../components/ai/AIOfficeGame';
 import { RemoteFileViewer } from './editor/RemoteFileViewer';
 import { OracleObjectViewer } from './editor/OracleObjectViewer';
 import { OracleSqlComposer } from './editor/OracleSqlComposer';
@@ -97,6 +98,7 @@ export function getEditorTabIcon(viewType: EditorViewType, size = 13): React.Rea
       return <FundProjectionScreenOutlined style={{ fontSize: size - 1, color: '#10b981' }} />;
     case 'staff_detail':
       return <UserOutlined style={{ fontSize: size - 1, color: 'var(--accent, #3871e1)' }} />;
+    case 'ai_office_game':
     case 'team_workspace':
       return <TeamOutlined style={{ fontSize: size - 1, color: 'var(--accent, #3871e1)' }} />;
     case 'settings':
@@ -750,6 +752,8 @@ export function EditorArea({ db }: EditorAreaProps) {
             {...dbProp}
           />
         );
+      case 'ai_office_game':
+        return <AIOfficeGame {...dbProp} />;
       case 'team_workspace':
         return (
           <TeamWorkspaceView

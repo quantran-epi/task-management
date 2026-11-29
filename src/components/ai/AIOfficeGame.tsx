@@ -1,0 +1,1049 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { db as defaultDb, type TaskPlannerDatabase } from '../../db';
+import { listEmployees, listLeads } from '../../db/repositories/aiOfficeRepo';
+import { useAIChat } from '../../context/AIChatContext';
+import { useThemeMode } from '../../hooks/useThemeMode';
+import type { AiTeamAssignment, AiTeamBatch } from '../../types/aiOffice';
+import {
+  deriveGameView,
+  destinationFor,
+  extractTools,
+  inferCategory,
+  resolveState,
+  type AgentState,
+  type GameAgentActive,
+  type GameAgentView,
+  type GameView,
+  type Position,
+} from './aiOfficeGameModel';
+import './aiOfficeGame.css';
+
+const PHASES = [
+  { id: 'assign', label: '01 · Giao việc' },
+  { id: 'track', label: '02 · Theo dõi' },
+  { id: 'result', label: '03 · Kết quả' },
+] as const;
+type Phase = (typeof PHASES)[number]['id'];
+const PHASE_COPY: Record<Phase, [string, string]> = {
+  assign: ['PHẦN 01 · GIAO VIỆC', 'Chọn task queued → agent rảnh → xác nhận (local).'],
+  track: ['PHẦN 02 · THEO DÕI', 'Agent đi tới bàn, dùng tool và tăng tiến độ.'],
+  result: ['PHẦN 03 · KẾT QUẢ', 'Nhiệm vụ hoàn tất: artifact + log ngắn.'],
+};
+
+const IDLE_LINES = [
+  'uống cà phê ☕', 'giãn cơ', 'đi loanh quanh', 'đọc tài liệu',
+  'tán gẫu decor', 'nghe nhạc 🎧', 'xếp sticky note', 'tưới cây 🌱',
+];
+const CATEGORY_ACTION = {
+  code: ['typing', 'write', 'typing'],
+  review: ['review', 'read', 'review'],
+  doc: ['write', 'typing', 'read'],
+  meeting: ['talk', 'read', 'wave'],
+} as const;
+const ACTION_LINE: Record<string, string> = {
+  typing: 'gõ máy tính', review: 'đọc tài liệu review', write: 'viết tài liệu',
+  walk: 'đi tới bàn task', carry: 'mang tài liệu tới bàn', wave: 'vẫy tay chào',
+  talk: 'đang họp', read: 'đọc tài liệu', rest: 'uống cà phê ☕',
+  stretch: 'đứng dậy giãn cơ', roam: 'đi loanh quanh', chat: 'tán gẫu decor',
+};
+const IDLE_SPOTS: readonly Position[] = [
+  [-4.6, 2.6], [-3.1, 3.2], [5.4, 2.6], [3.1, 3.3], [0.4, 3.1], [-1.8, 2.8],
+];
+const CAMERA_PRESETS = {
+  reset: { pos: [10, 8, 13] as const, target: [0, 1, 0] as const },
+  left: { pos: [-11, 7, 12] as const, target: [0, 1, 0] as const },
+  right: { pos: [11, 7, 7] as const, target: [0, 1, 0] as const },
+  zoom: { pos: [6, 5.3, 8.5] as const, target: [0.8, 1, 0] as const },
+} as const;
+type CameraMode = keyof typeof CAMERA_PRESETS;
+
+interface LocalRun {
+  agentId: string;
+  assignmentId: string;
+  task: string;
+  tools: string[];
+  category: GameAgentActive['category'];
+  desk: number | null;
+  teamId?: string | undefined;
+}
+
+interface TaskOption {
+  id: string;
+  task: string;
+  teamId?: string | undefined;
+}
+
+interface AgentRuntime {
+  id: string;
+  name: string;
+  role: string;
+  color: string;
+  initials: string;
+  teamId?: string | undefined;
+  root: THREE.Group;
+  torso: THREE.Mesh;
+  head: THREE.Mesh;
+  armL: THREE.Group;
+  armR: THREE.Group;
+  legL: THREE.Group;
+  legR: THREE.Group;
+  papers: THREE.Group;
+  mug: THREE.Mesh;
+  badge: HTMLDivElement;
+  badgeInitial: HTMLElement;
+  badgeLabel: HTMLElement;
+  bubble: HTMLDivElement;
+  active?: GameAgentActive | undefined;
+  state: AgentState;
+  progress: number;
+  target: Position;
+  path?: Position[] | undefined;
+  pathIndex: number;
+  act: string;
+  actUntil: number;
+  phase: number;
+  idleLine: string;
+  roamTarget?: Position | undefined;
+  tagKey: string;
+}
+
+interface SceneApi {
+  syncAgents: (agents: GameAgentView[], runs: LocalRun[], finished: Set<string>) => void;
+  setDark: (dark: boolean) => void;
+  setCamera: (mode: CameraMode) => void;
+  metrics: () => { fps: number; frames: number; cameraSteps: number; agents: number; states: string[] };
+  cameraState: () => number[];
+  dispose: () => void;
+}
+
+interface DataSnapshot {
+  employees: Awaited<ReturnType<typeof listEmployees>>;
+  leads: Awaited<ReturnType<typeof listLeads>>;
+  assignments: AiTeamAssignment[];
+  batches: AiTeamBatch[];
+}
+
+const EMPTY_DATA: DataSnapshot = { employees: [], leads: [], assignments: [], batches: [] };
+const EMPTY_VIEW: GameView = { agents: [], taskCount: 0, doneCount: 0 };
+
+type IdleWindow = Window & {
+  requestIdleCallback?: (callback: () => void) => number;
+  cancelIdleCallback?: (handle: number) => void;
+};
+
+function typingInForm(el: EventTarget | null): boolean {
+  const node = el as HTMLElement | null;
+  return !!node && (node.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName ?? ''));
+}
+
+function damp(current: number, target: number, k: number): number {
+  return current + (target - current) * k;
+}
+
+export interface AIOfficeGameProps {
+  db?: TaskPlannerDatabase | undefined;
+}
+
+export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
+  const { openChatWithDraft } = useAIChat();
+  const { mode } = useThemeMode();
+  const [phase, setPhase] = useState<Phase>('assign');
+  const [view, setView] = useState<GameView>(EMPTY_VIEW);
+  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [localRuns, setLocalRuns] = useState<LocalRun[]>([]);
+  const [finished, setFinished] = useState<Set<string>>(() => new Set());
+  const [results, setResults] = useState<Array<{ id: string; agent: string; tool: string; artifact: string }>>([]);
+  const [status, setStatus] = useState<{ text: string; blocked: boolean }>({ text: '', blocked: false });
+  const [, setUiTick] = useState(0);
+
+  // Async, read-only boundary. useLiveQuery never runs on the render path.
+  const data = useLiveQuery<DataSnapshot>(
+    async () => {
+      const [employees, leads, assignments, batches] = await Promise.all([
+        listEmployees(db),
+        listLeads(db),
+        db.aiTeamAssignments.toArray(),
+        db.aiTeamBatches.toArray(),
+      ]);
+      return { employees, leads, assignments, batches };
+    },
+    [db]
+  ) ?? EMPTY_DATA;
+
+  // Tool regex + roster sort + ledger scan happen off the frame loop, in an
+  // idle callback (async fallback). The WebGL tick stays animation-only.
+  useEffect(() => {
+    let cancelled = false;
+    const compute = () => {
+      if (cancelled) return;
+      setView(deriveGameView({
+        roster: { employees: data.employees, leads: data.leads },
+        assignments: data.assignments,
+        batches: data.batches,
+        now: Date.now(),
+      }));
+    };
+    const idleWindow = window as IdleWindow;
+    if (idleWindow.requestIdleCallback) {
+      const handle = idleWindow.requestIdleCallback(compute);
+      return () => { cancelled = true; idleWindow.cancelIdleCallback?.(handle); };
+    }
+    const timer = window.setTimeout(compute, 0);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [data]);
+
+  // 500 ms UI refresh for progress labels; never touches the render loop.
+  useEffect(() => {
+    const timer = window.setInterval(() => setUiTick((tick) => tick + 1), 500);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const stageRef = useRef<HTMLDivElement>(null);
+  const apiRef = useRef<SceneApi | null>(null);
+  const openChatRef = useRef(openChatWithDraft);
+  openChatRef.current = openChatWithDraft;
+  const openAgentChatRef = useRef<(agent: GameAgentView, task?: string) => void>(() => undefined);
+  const finishRef = useRef<(run: LocalRun, tool: string) => void>(() => undefined);
+  finishRef.current = (run, tool) => {
+    setResults((old) => [{
+      id: run.assignmentId,
+      agent: run.agentId,
+      tool,
+      artifact: `${run.assignmentId.toLowerCase().replace(/[^a-z0-9-]/g, '-')}-result.md`,
+    }, ...old].slice(0, 20));
+    setFinished((old) => new Set(old).add(run.assignmentId));
+    setLocalRuns((old) => old.filter((item) => item.assignmentId !== run.assignmentId));
+    setPhase('result');
+  };
+
+  const openAgentChat = useCallback((agent: GameAgentView, task?: string) => {
+    const scope = { type: 'team' as const, id: agent.teamId ?? agent.id, title: agent.name };
+    const draft = task ? `Tiếp tục ${task}: ` : undefined;
+    if (draft) openChatRef.current(scope, draft);
+    else openChatRef.current(scope);
+  }, []);
+  openAgentChatRef.current = openAgentChat;
+
+  // --- three.js scene, mounted once. Static furniture merged by material. ---
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const canvas = document.createElement('canvas');
+    canvas.className = 'ai-office-game__canvas';
+    canvas.tabIndex = 0;
+    const overlay = document.createElement('div');
+    overlay.className = 'ai-office-game__overlay';
+    stage.appendChild(canvas);
+    stage.appendChild(overlay);
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(1);
+    renderer.shadowMap.enabled = !reducedMotion;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    const scene = new THREE.Scene();
+    const bgColor = 0xe8f0f5;
+    scene.background = new THREE.Color(bgColor);
+    scene.fog = new THREE.Fog(bgColor, 22, 40);
+    const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 100);
+    camera.position.set(10, 8, 13);
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.minDistance = 7;
+    controls.maxDistance = 28;
+    controls.maxPolarAngle = Math.PI / 2.05;
+    controls.target.set(0, 1, 0);
+    controls.update();
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xbda989, 1.5));
+    const sun = new THREE.DirectionalLight(0xfff3dc, 1.9);
+    sun.position.set(7, 12, 8);
+    sun.castShadow = !reducedMotion;
+    sun.shadow.mapSize.set(768, 768);
+    sun.shadow.camera.left = -10;
+    sun.shadow.camera.right = 10;
+    sun.shadow.camera.top = 10;
+    sun.shadow.camera.bottom = -10;
+    sun.shadow.camera.near = 1;
+    sun.shadow.camera.far = 30;
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.025;
+    scene.add(sun);
+
+    const disposables = new Set<THREE.BufferGeometry | THREE.Material>();
+    const geoCache = new Map<string, THREE.BufferGeometry>();
+    const matCache = new Map<string, THREE.MeshStandardMaterial>();
+    const staticBuckets = new Map<string, { geo: THREE.BufferGeometry[]; mat: THREE.MeshStandardMaterial }>();
+    const UNIT = new THREE.Vector3(1, 1, 1);
+    const remember = <T extends THREE.BufferGeometry | THREE.Material>(item: T): T => {
+      disposables.add(item);
+      return item;
+    };
+    const material = (hex: number, rough = 0.78, opts: THREE.MeshStandardMaterialParameters = {}) => {
+      const key = JSON.stringify([hex, rough, opts]);
+      let mat = matCache.get(key);
+      if (!mat) {
+        mat = remember(new THREE.MeshStandardMaterial({ color: hex, roughness: rough, metalness: 0.02, ...opts }));
+        matCache.set(key, mat);
+      }
+      return mat;
+    };
+    const cached = (key: string, build: () => THREE.BufferGeometry) => {
+      let geo = geoCache.get(key);
+      if (!geo) { geo = remember(build()); geoCache.set(key, geo); }
+      return geo;
+    };
+    const roundedGeo = (w: number, h: number, d: number, r = 0.06) =>
+      cached(`r|${w}|${h}|${d}|${r}`, () => new RoundedBoxGeometry(w, h, d, 2, r));
+    const cylGeo = (rt: number, rb: number, h: number, seg = 12) =>
+      cached(`c|${rt}|${rb}|${h}|${seg}`, () => new THREE.CylinderGeometry(rt, rb, h, seg));
+    const sphereGeo = (r: number, w = 14, h = 10, phi = Math.PI * 2, theta = Math.PI) =>
+      cached(`s|${r}|${w}|${h}|${phi}|${theta}`, () => new THREE.SphereGeometry(r, w, h, 0, phi, 0, theta));
+    const icoGeo = (r: number, detail = 1) =>
+      cached(`i|${r}|${detail}`, () => new THREE.IcosahedronGeometry(r, detail));
+    const torusGeo = (r: number, tube: number) =>
+      cached(`t|${r}|${tube}`, () => new THREE.TorusGeometry(r, tube, 6, 12));
+    const staticAdd = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => {
+      let g = geo.clone();
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz));
+      g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, UNIT));
+      if (g.index) { const flat = g.toNonIndexed(); g.dispose(); g = flat; }
+      remember(g);
+      let bucket = staticBuckets.get(mat.uuid);
+      if (!bucket) { bucket = { geo: [], mat: mat as THREE.MeshStandardMaterial }; staticBuckets.set(mat.uuid, bucket); }
+      bucket.geo.push(g);
+    };
+    const sBox = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number, r = 0.06, ry = 0, rough = 0.78) =>
+      staticAdd(roundedGeo(w, h, d, r), material(hex, rough), x, y, z, 0, ry, 0);
+
+    // Office shell + window.
+    sBox(16, 0.24, 11, 0, -0.14, 0, 0xe9d9bd);
+    sBox(8.4, 0.025, 5.4, 0, 0.012, 0.35, 0xcfe2da, 0.16);
+    sBox(16, 5, 0.2, 0, 2.5, -5.5, 0xfff7e9);
+    sBox(0.2, 5, 11, -8, 2.5, 0, 0xf5e8d4);
+    sBox(16, 0.18, 0.26, 0, 5, -5.5, 0xd6ab77, 0.05);
+    sBox(0.26, 0.18, 11, -8, 5, 0, 0xd6ab77, 0.05);
+    sBox(16, 0.16, 0.18, 0, 0.12, -5.38, 0xd9b68c, 0.04);
+    sBox(0.18, 0.16, 11, -7.88, 0.12, 0, 0xd9b68c, 0.04);
+    sBox(3.7, 2.5, 0.1, -4.6, 3.05, -5.35, 0xffffff, 0.1);
+    sBox(3.42, 2.22, 0.06, -4.6, 3.05, -5.29, 0xbfe5f2, 0.06, 0, 0.78);
+    sBox(0.09, 2.22, 0.1, -4.6, 3.05, -5.24, 0xffffff, 0.03);
+    sBox(3.42, 0.09, 0.1, -4.6, 3.05, -5.24, 0xffffff, 0.03);
+    staticAdd(sphereGeo(0.2, 10, 8), material(0xffffff, 0.9), -5.35, 3.65, -5.19);
+    staticAdd(sphereGeo(0.15, 10, 8), material(0xffffff, 0.9), -5.13, 3.7, -5.19);
+    staticAdd(icoGeo(0.18, 0), material(0xffd980, 0.6, { emissive: 0xffcb64, emissiveIntensity: 0.35 }), -3.9, 3.68, -5.18);
+    // Sprint board, poster, bookshelf, plant.
+    sBox(4.25, 2.6, 0.12, 2.7, 3.02, -5.34, 0xb98a55, 0.11);
+    sBox(3.94, 2.3, 0.07, 2.7, 3.02, -5.25, 0xfdf7e9, 0.07);
+    const noteColors = [0xbfe3f5, 0xffd9c9, 0xd8efc9, 0xffe9a8, 0xdcd2f7];
+    for (let i = 0; i < 5; i += 1) {
+      const nx = 1.45 + (i % 3) * 1.18;
+      const ny = 3.72 - Math.floor(i / 3) * 0.72;
+      staticAdd(roundedGeo(0.86, 0.55, 0.035, 0.05), material(noteColors[i] ?? 0xffffff, 0.9), nx, ny, -5.18, 0, 0, (i - 2) * 0.035);
+      staticAdd(roundedGeo(0.64, 0.045, 0.02, 0.01), material(0xfbf7ef, 0.86), nx, ny + 0.16, -5.15);
+      staticAdd(roundedGeo(0.48, 0.045, 0.02, 0.01), material(0xfbf7ef, 0.86), nx, ny + 0.02, -5.15);
+    }
+    sBox(1.5, 2, 0.1, 6.3, 3.05, -5.34, 0xf7b57f, 0.12);
+    staticAdd(sphereGeo(0.19, 10, 8), material(0xfff7e9, 0.9), 6.05, 3.45, -5.25);
+    staticAdd(sphereGeo(0.13, 10, 8), material(0xfff7e9, 0.9), 6.52, 3.62, -5.25);
+    for (const y of [1.5, 2.35]) {
+      sBox(2.1, 0.09, 0.48, -6.85, y, -3.9, 0xb88455, 0.04);
+      for (let i = 0; i < 5; i += 1) {
+        const h = 0.38 + (i % 3) * 0.09;
+        sBox(0.17, h, 0.34, -7.55 + i * 0.34, y + h / 2 + 0.05, -3.9, noteColors[(i + 1) % 5] ?? 0xffffff, 0.03);
+      }
+    }
+    staticAdd(cylGeo(0.36, 0.4, 0.56, 14), material(0xc47a54, 0.85), 7.15, 0.3, -4.2);
+    for (const [x, y, z, s] of [[7.15, 1.05, -4.2, 1], [6.82, 0.92, -4.02, 0.78], [7.5, 0.96, -4.32, 0.82]]) {
+      staticAdd(icoGeo((s ?? 1) * 0.5, 1), material(0x63b47a, 0.88), x ?? 0, y ?? 0, z ?? 0, 0.2, 0, 0.18);
+    }
+    const desk = (x: number, z: number, rot = 0, topColor = 0xd9ac78) => {
+      const c = Math.cos(rot), s = Math.sin(rot);
+      const P = (lx: number, ly: number, lz: number): [number, number, number] =>
+        [x + lx * c + lz * s, ly, z - lx * s + lz * c];
+      const S = (geo: THREE.BufferGeometry, mat: THREE.Material, lx: number, ly: number, lz: number, rx = 0, ry = 0, rz = 0) =>
+        staticAdd(geo, mat, ...P(lx, ly, lz), rx, rot + ry, rz);
+      const wood = material(0x936a47, 0.86);
+      const metal = material(0x64758a, 0.5);
+      S(roundedGeo(2.65, 0.16, 1.25, 0.11), material(topColor, 0.72), 0, 0.76, 0);
+      for (const [lx, lz] of [[-1.15, -0.5], [1.15, -0.5], [-1.15, 0.5], [1.15, 0.5]]) {
+        S(roundedGeo(0.12, 0.68, 0.12, 0.04), wood, lx ?? 0, 0.37, lz ?? 0);
+      }
+      S(roundedGeo(0.92, 0.46, 0.66, 0.08), material(0xe8c79c, 0.8), -0.72, 0.46, -0.1);
+      for (let i = 0; i < 2; i += 1) S(roundedGeo(0.72, 0.025, 0.025, 0.01), metal, -0.72, 0.55 - i * 0.18, 0.24);
+      S(roundedGeo(0.86, 0.52, 0.07, 0.06), material(0x415068, 0.45), 0.05, 1.1, -0.3);
+      S(roundedGeo(0.79, 0.45, 0.02, 0.04), material(0x9ed7d2, 0.35, { emissive: 0x2c6663, emissiveIntensity: 0.22 }), 0.05, 1.1, -0.25);
+      S(cylGeo(0.045, 0.045, 0.24, 10), metal, 0.05, 0.93, -0.3);
+      S(cylGeo(0.18, 0.2, 0.05, 12), metal, 0.05, 0.84, -0.3);
+      S(roundedGeo(0.72, 0.045, 0.25, 0.03), material(0xfaf6ec, 0.85), 0.05, 0.86, 0.28);
+      S(cylGeo(0.09, 0.09, 0.2, 12), material(0xf2f5f7, 0.6), 0.92, 0.94, 0.22);
+      S(torusGeo(0.09, 0.022), material(0xf2f5f7, 0.6), 1.03, 0.94, 0.22, 0, Math.PI / 2);
+      S(roundedGeo(0.82, 0.13, 0.72, 0.12), material(0x7f9ec0, 0.85), 0, 0.56, 1.22);
+      S(roundedGeo(0.8, 0.72, 0.14, 0.12), material(0x7f9ec0, 0.85), 0, 1.02, 1.56, -0.12);
+      S(cylGeo(0.06, 0.06, 0.5, 10), metal, 0, 0.3, 1.22);
+      for (const [lx, lz] of [[-0.32, 0.92], [0.32, 0.92], [-0.32, 1.52], [0.32, 1.52]]) {
+        S(sphereGeo(0.07, 8, 6), material(0x445266, 0.7), lx ?? 0, 0.08, lz ?? 0);
+      }
+    };
+    desk(-4.4, -1.7);
+    desk(-1.2, -3.2);
+    desk(2, -3.2);
+    desk(4.6, -1.4);
+    desk(0.4, 1.7, Math.PI, 0xd2a06c);
+    // Meeting corner, printer, files, water, cork board, clock.
+    staticAdd(cylGeo(1.05, 1.05, 0.05, 20), material(0xd5e7dc, 0.92), -5.1, 0.045, 4.05);
+    staticAdd(cylGeo(0.08, 0.08, 0.52, 10), material(0xa97e56, 0.8), -5.1, 0.31, 4.05);
+    staticAdd(cylGeo(0.7, 0.76, 0.1, 18), material(0xe7c07f, 0.76), -5.1, 0.64, 4.05);
+    for (const ang of [-0.7, 1.4, 3.5]) {
+      const cx = -5.1 + Math.cos(ang) * 1.45, cz = 4.05 + Math.sin(ang) * 1.45;
+      staticAdd(cylGeo(0.3, 0.34, 0.07, 12), material(0x7f9ec0, 0.85), cx, 0.5, cz);
+      staticAdd(roundedGeo(0.56, 0.56, 0.12, 0.1), material(0x7f9ec0, 0.85), cx + Math.cos(ang) * 0.22, 0.82, cz + Math.sin(ang) * 0.22, 0, -ang);
+      staticAdd(cylGeo(0.05, 0.05, 0.4, 8), material(0x64758a, 0.5), cx, 0.25, cz);
+    }
+    sBox(1.65, 0.82, 0.72, 6.85, 0.42, 1.15, 0xa8b9c8, 0.08);
+    sBox(1.45, 0.1, 0.62, 6.85, 0.93, 1.15, 0xf2f5f7, 0.04);
+    sBox(1.05, 0.48, 0.52, 6.85, 1.22, 1.14, 0xe8edf2, 0.07);
+    sBox(1.5, 2.15, 0.55, 7.18, 1.08, -2.35, 0xc69b6d, 0.07);
+    for (const y of [0.4, 0.95, 1.5]) {
+      sBox(1.24, 0.06, 0.5, 7.18, y, -2.02, 0xe0bd8e, 0.02);
+      for (let i = 0; i < 4; i += 1) sBox(0.16, 0.32, 0.32, 6.72 + i * 0.3, y + 0.2, -2.02, noteColors[i] ?? 0xffffff, 0.02);
+    }
+    sBox(0.62, 0.96, 0.62, -7.15, 0.49, 4.35, 0xf1f4f7, 0.08);
+    staticAdd(cylGeo(0.28, 0.32, 0.56, 14), material(0x9ed7d2, 0.38, { transparent: true, opacity: 0.82 }), -7.15, 1.27, 4.35);
+    sBox(2.3, 1.5, 0.08, -7.86, 3.15, -1.1, 0xd9a974, 0.06, Math.PI / 2);
+    staticAdd(cylGeo(0.4, 0.4, 0.07, 20), material(0xfffaf0, 0.7), -0.45, 3.85, -5.24, Math.PI / 2);
+    for (const bucket of staticBuckets.values()) {
+      const merged = mergeGeometries(bucket.geo, false);
+      if (!merged) continue;
+      remember(merged);
+      const mesh = new THREE.Mesh(merged, bucket.mat);
+      mesh.receiveShadow = !reducedMotion;
+      scene.add(mesh);
+      bucket.geo.forEach((g) => g.dispose());
+    }
+    staticBuckets.clear();
+
+    const skinMat = material(0xf4c9a6, 0.82);
+    const hairMat = material(0x3d3546, 0.88);
+    const darkMat = material(0x40506b, 0.82);
+    const whiteMat = material(0xfbf7ef, 0.86);
+    const cheekMat = material(0xef9b96, 0.9);
+    const shoeMat = material(0x303a4c, 0.82);
+    const torsoGeo = cached('capsule-torso', () => new THREE.CapsuleGeometry(0.3, 0.5, 4, 8));
+    const headGeo = sphereGeo(0.32, 14, 10);
+    const hairGeo = sphereGeo(0.335, 14, 8, Math.PI * 2, Math.PI / 2);
+    const eyeGeo = sphereGeo(0.035, 8, 6);
+    const cheekGeo = sphereGeo(0.042, 8, 6);
+    const limbGeo = cached('capsule-limb', () => new THREE.CapsuleGeometry(0.085, 0.4, 3, 6));
+    const legGeo = cached('capsule-leg', () => new THREE.CapsuleGeometry(0.1, 0.44, 3, 6));
+    const paperGeo = roundedGeo(0.34, 0.025, 0.26, 0.02);
+    const mugGeo = cylGeo(0.075, 0.075, 0.16, 10);
+    const shadowGeo = cached('contact-shadow', () => new THREE.CircleGeometry(0.42, 16));
+    const shadowMat = remember(new THREE.MeshBasicMaterial({ color: 0x4c3a28, transparent: true, opacity: 0.14, depthWrite: false }));
+    const runtimes = new Map<string, AgentRuntime>();
+    const projectVec = new THREE.Vector3();
+
+    const createRuntime = (agent: GameAgentView, index: number): AgentRuntime => {
+      const root = new THREE.Group();
+      const spot = IDLE_SPOTS[index % IDLE_SPOTS.length] ?? IDLE_SPOTS[0]!;
+      root.position.set(spot[0], 0, spot[1]);
+      scene.add(root);
+      const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = root) => {
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(x, y, z);
+        mesh.castShadow = !reducedMotion;
+        parent.add(mesh);
+        return mesh;
+      };
+      const shirtMat = material(new THREE.Color(agent.color).getHex(), 0.76);
+      const torso = add(torsoGeo, shirtMat, 0, 1.02, 0);
+      const head = add(headGeo, skinMat, 0, 1.66, 0);
+      add(hairGeo, hairMat, 0, 1.7, -0.015);
+      add(eyeGeo, darkMat, -0.115, 1.68, 0.29);
+      add(eyeGeo, darkMat, 0.115, 1.68, 0.29);
+      add(cheekGeo, cheekMat, -0.2, 1.58, 0.25);
+      add(cheekGeo, cheekMat, 0.2, 1.58, 0.25);
+      const mouth = add(sphereGeo(0.055, 8, 6), material(0xb86660, 0.85), 0, 1.55, 0.3);
+      mouth.scale.set(1, 0.45, 0.35);
+      const armL = new THREE.Group();
+      const armR = new THREE.Group();
+      armL.position.set(-0.35, 1.3, 0);
+      armR.position.set(0.35, 1.3, 0);
+      root.add(armL, armR);
+      add(limbGeo, skinMat, 0, -0.22, 0, armL);
+      add(limbGeo, skinMat, 0, -0.22, 0, armR);
+      const legL = new THREE.Group();
+      const legR = new THREE.Group();
+      legL.position.set(-0.15, 0.66, 0);
+      legR.position.set(0.15, 0.66, 0);
+      root.add(legL, legR);
+      add(legGeo, darkMat, 0, -0.28, 0, legL);
+      add(legGeo, darkMat, 0, -0.28, 0, legR);
+      add(roundedGeo(0.2, 0.1, 0.26, 0.04), shoeMat, 0, -0.55, 0.06, legL);
+      add(roundedGeo(0.2, 0.1, 0.26, 0.04), shoeMat, 0, -0.55, 0.06, legR);
+      const papers = new THREE.Group();
+      papers.position.set(0, 1.06, 0.34);
+      add(paperGeo, whiteMat, 0, 0, 0, papers);
+      add(paperGeo, material(0xffe3a8, 0.9), 0.02, 0.03, -0.01, papers);
+      papers.visible = false;
+      root.add(papers);
+      const mug = add(mugGeo, material(0xf6f1e7, 0.6), 0.3, 1.06, 0.33);
+      mug.visible = false;
+      const contact = new THREE.Mesh(shadowGeo, shadowMat);
+      contact.rotation.x = -Math.PI / 2;
+      contact.position.y = 0.018;
+      root.add(contact);
+      const badge = document.createElement('div');
+      badge.className = 'ai-office-game__tag';
+      badge.title = `Mở hội thoại team của ${agent.name}`;
+      const badgeInitial = document.createElement('b');
+      badgeInitial.style.background = agent.color;
+      badgeInitial.textContent = agent.initials;
+      const badgeLabel = document.createElement('span');
+      badge.append(badgeInitial, badgeLabel);
+      overlay.appendChild(badge);
+      const bubble = document.createElement('div');
+      bubble.className = 'ai-office-game__bubble';
+      overlay.appendChild(bubble);
+      const runtime: AgentRuntime = {
+        id: agent.id, name: agent.name, role: agent.role, color: agent.color, initials: agent.initials,
+        ...(agent.teamId ? { teamId: agent.teamId } : {}),
+        root, torso, head, armL, armR, legL, legR, papers, mug,
+        badge, badgeInitial, badgeLabel, bubble,
+        state: 'idle', progress: 0, target: spot, pathIndex: 1,
+        act: 'rest', actUntil: 5 + index, phase: index * 1.13,
+        idleLine: IDLE_LINES[index % IDLE_LINES.length] ?? IDLE_LINES[0]!,
+        tagKey: '',
+      };
+      badge.addEventListener('click', () => {
+        const current = runtimes.get(agent.id) ?? runtime;
+        openAgentChatRef.current(current, current.active?.task);
+      });
+      return runtime;
+    };
+
+    const currentTool = (runtime: AgentRuntime): string => {
+      const tools = runtime.active?.tools.length ? runtime.active.tools : ['file_read', 'file_write', 'generate_file'];
+      return tools[Math.floor(runtime.progress / 34) % tools.length] ?? tools[0]!;
+    };
+    const actionsFor = (runtime: AgentRuntime): readonly string[] => {
+      if (runtime.state === 'working') return CATEGORY_ACTION[runtime.active?.category ?? 'code'];
+      if (runtime.state === 'walking') return ['walk', 'carry', 'wave'];
+      return ['rest', 'stretch', 'roam', 'read', 'chat'];
+    };
+    const bubbleText = (runtime: AgentRuntime): string => {
+      if (runtime.state === 'working') return `🛠 ${currentTool(runtime)}`;
+      if (runtime.state === 'walking') return `🚶 ${ACTION_LINE[runtime.act] ?? 'đi tới bàn'}`;
+      return `💬 ${runtime.idleLine}`;
+    };
+    const setAction = (runtime: AgentRuntime, act: string, now: number) => {
+      runtime.act = act;
+      runtime.actUntil = now + 5 + (runtime.phase % 3) * 0.7;
+      runtime.bubble.textContent = bubbleText(runtime);
+    };
+
+    const pose = (runtime: AgentRuntime, time: number, k: number, frozen: boolean) => {
+      const t = frozen ? 1.2 : time;
+      const phase = t * 7 + runtime.phase;
+      let armL = 0, armR = 0, armZ = 0, legL = 0, legR = 0, torsoY = 1.02, headX = 0;
+      let papers = false, mug = false;
+      if (runtime.state === 'walking' || (runtime.state === 'idle' && runtime.act === 'roam')) {
+        const swing = Math.sin(phase) * 0.62;
+        armL = swing; armR = -swing;
+        legL = -swing * 0.72; legR = swing * 0.72;
+        torsoY = 1.02 + Math.abs(Math.sin(phase)) * 0.035;
+        if (runtime.act === 'carry') { armL = -0.72 + swing * 0.2; armR = -0.72 - swing * 0.2; papers = true; }
+        if (runtime.act === 'wave') { armR = -0.4; armZ = -2.25 + Math.sin(phase * 0.8) * 0.28; }
+        const p = runtime.state === 'walking'
+          ? runtime.path?.[runtime.pathIndex] ?? runtime.target
+          : runtime.roamTarget ?? [runtime.root.position.x, runtime.root.position.z];
+        runtime.root.rotation.y = damp(runtime.root.rotation.y, Math.atan2(p[0] - runtime.root.position.x, p[1] - runtime.root.position.z), k);
+      } else if (runtime.state === 'working' || (runtime.state === 'idle' && runtime.act === 'read')) {
+        armL = -1.12 + Math.sin(phase * 1.4) * 0.12;
+        armR = -1.12 - Math.sin(phase * 1.4) * 0.12;
+        torsoY = 1.02 + Math.sin(t * 2 + runtime.phase) * 0.012;
+        runtime.root.rotation.y = damp(runtime.root.rotation.y, -0.22, k);
+        if (runtime.act === 'review' || runtime.act === 'read') { armL = -0.9; armR = -0.9; papers = true; headX = Math.sin(t * 1.8) * 0.08; }
+        if (runtime.act === 'write') { armL = -0.68; armR = -1.18 + Math.sin(phase * 2) * 0.1; papers = true; }
+        if (runtime.act === 'talk') { armL = -0.55 + Math.sin(phase) * 0.14; armR = -0.55 - Math.sin(phase) * 0.14; }
+      } else {
+        runtime.root.rotation.y = damp(runtime.root.rotation.y, 0.18, k);
+        torsoY = 1.02 + Math.sin(t * 1.5 + runtime.phase) * 0.018;
+        if (runtime.act === 'rest') { mug = true; armR = -0.95 + Math.sin(t * 1.2) * 0.06; headX = -0.06; }
+        if (runtime.act === 'stretch') { armL = -2.35; armR = -2.35; torsoY += Math.sin(phase * 0.5) * 0.03; }
+        if (runtime.act === 'chat') { armL = -0.25; armR = -1.05 + Math.sin(phase) * 0.2; headX = Math.sin(phase * 0.8) * 0.06; }
+        if (runtime.act === 'wave') { armR = -0.3; armZ = -2.3 + Math.sin(phase * 0.75) * 0.3; }
+      }
+      runtime.armL.rotation.x = damp(runtime.armL.rotation.x, armL, k);
+      runtime.armR.rotation.x = damp(runtime.armR.rotation.x, armR, k);
+      runtime.armR.rotation.z = damp(runtime.armR.rotation.z, armZ, k);
+      runtime.legL.rotation.x = damp(runtime.legL.rotation.x, legL, k);
+      runtime.legR.rotation.x = damp(runtime.legR.rotation.x, legR, k);
+      runtime.torso.position.y = damp(runtime.torso.position.y, torsoY, k);
+      runtime.head.rotation.x = damp(runtime.head.rotation.x, headX, k);
+      runtime.papers.visible = papers;
+      runtime.mug.visible = mug;
+    };
+
+    const project = (runtime: AgentRuntime) => {
+      const w = stage.clientWidth, h = stage.clientHeight;
+      projectVec.set(runtime.root.position.x, 2.28, runtime.root.position.z).project(camera);
+      const visible = projectVec.z < 1 && projectVec.x > -1.15 && projectVec.x < 1.15 && projectVec.y > -1.15 && projectVec.y < 1.15;
+      const x = (projectVec.x * 0.5 + 0.5) * w, y = (-projectVec.y * 0.5 + 0.5) * h;
+      runtime.badge.style.display = visible ? 'block' : 'none';
+      runtime.badge.style.transform = `translate(-50%,-100%) translate(${x}px,${y}px)`;
+      const label = runtime.state === 'working' ? currentTool(runtime) : runtime.state === 'walking' ? 'đi tới bàn' : 'rảnh';
+      const key = `${runtime.state}|${label}|${runtime.active?.assignmentId ?? ''}`;
+      if (key !== runtime.tagKey) { runtime.badgeLabel.textContent = label; runtime.tagKey = key; }
+      projectVec.set(runtime.root.position.x, 3.05, runtime.root.position.z).project(camera);
+      const bx = (projectVec.x * 0.5 + 0.5) * w, by = (-projectVec.y * 0.5 + 0.5) * h;
+      runtime.bubble.style.display = visible ? 'block' : 'none';
+      runtime.bubble.style.transform = `translate(-50%,-100%) translate(${bx}px,${by}px)`;
+    };
+
+    const arrive = (runtime: AgentRuntime) => {
+      const next = runtime.path?.[runtime.pathIndex] ?? runtime.target;
+      if (Math.hypot(next[0] - runtime.root.position.x, next[1] - runtime.root.position.z) >= 0.2) return;
+      if (runtime.path && runtime.pathIndex < runtime.path.length - 1) { runtime.pathIndex += 1; return; }
+      runtime.state = resolveState(runtime.active, [runtime.root.position.x, runtime.root.position.z], runtime.target, Date.now());
+      runtime.progress = runtime.state === 'working' ? Math.max(runtime.progress, 1) : 0;
+      setAction(runtime, actionsFor(runtime)[0] ?? 'rest', performance.now() / 1000);
+    };
+
+    const metrics = { fps: 0, frames: 0, cameraSteps: 0 };
+    let fpsFrames = 0;
+    let fpsLast = performance.now();
+    let lastMs = fpsLast;
+    let frameId = 0;
+    // Camera intent is accumulated by key events, then eased inside rAF with
+    // a clamped dt. No direct angle writes on keydown — rotation stays smooth.
+    const cameraInput = { azimuth: 0, dolly: 0, lift: 0 };
+    const Y_AXIS = new THREE.Vector3(0, 1, 0);
+    const FLAT = new THREE.Vector3();
+    const targetOffset = new THREE.Vector3().subVectors(camera.position, controls.target);
+    const smoothOffset = targetOffset.clone();
+    let cameraEasing = false;
+    const cameraEasePerFrame = 1 - Math.exp(-8 / 60);
+    const tick = (ms: number) => {
+      frameId = window.requestAnimationFrame(tick);
+      if (document.hidden) { lastMs = ms; fpsLast = ms; fpsFrames = 0; return; }
+      const dt = Math.min((ms - lastMs) / 1000, 0.05);
+      lastMs = ms;
+      const time = ms / 1000;
+      const k = reducedMotion ? 1 : 1 - Math.exp(-dt * 11);
+      if (cameraInput.azimuth || cameraInput.dolly || cameraInput.lift) {
+        if (cameraInput.azimuth) targetOffset.applyAxisAngle(Y_AXIS, cameraInput.azimuth * dt * 2.6);
+        if (cameraInput.dolly) {
+          const flat = FLAT.set(targetOffset.x, 0, targetOffset.z).normalize();
+          targetOffset.addScaledVector(flat, cameraInput.dolly * dt * 4);
+        }
+        if (cameraInput.lift) targetOffset.y = THREE.MathUtils.clamp(targetOffset.y + cameraInput.lift * dt * 3, 2.5, 18);
+        const length = targetOffset.length();
+        if (length < controls.minDistance || length > controls.maxDistance) {
+          targetOffset.setLength(THREE.MathUtils.clamp(length, controls.minDistance, controls.maxDistance));
+        }
+        cameraInput.azimuth = 0;
+        cameraInput.dolly = 0;
+        cameraInput.lift = 0;
+        cameraEasing = true;
+        metrics.cameraSteps += 1;
+      }
+      if (cameraEasing) {
+        const ease = reducedMotion ? 1 : 1 - Math.pow(1 - cameraEasePerFrame, dt * 60);
+        smoothOffset.lerp(targetOffset, ease);
+        camera.position.copy(controls.target).add(smoothOffset);
+        if (smoothOffset.distanceToSquared(targetOffset) < 0.000001) {
+          smoothOffset.copy(targetOffset);
+          camera.position.copy(controls.target).add(smoothOffset);
+          cameraEasing = false;
+        }
+      } else {
+        smoothOffset.subVectors(camera.position, controls.target);
+        targetOffset.copy(smoothOffset);
+      }
+      for (const runtime of runtimes.values()) {
+        if (!reducedMotion && runtime.state === 'walking' && runtime.act !== 'wave') {
+          const p = runtime.path?.[runtime.pathIndex] ?? runtime.target;
+          const dx = p[0] - runtime.root.position.x, dz = p[1] - runtime.root.position.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 0.12) arrive(runtime);
+          else {
+            const step = Math.min(dist, 0.016);
+            runtime.root.position.x += dx / dist * step;
+            runtime.root.position.z += dz / dist * step;
+          }
+        }
+        if (!reducedMotion && runtime.state === 'idle' && runtime.act === 'roam') {
+          if (!runtime.roamTarget || Math.hypot(runtime.roamTarget[0] - runtime.root.position.x, runtime.roamTarget[1] - runtime.root.position.z) < 0.2) {
+            const da = (runtime.phase % 1) * Math.PI * 2;
+            runtime.roamTarget = [runtime.root.position.x + Math.cos(da) * 0.9, runtime.root.position.z + Math.sin(da) * 0.9];
+          }
+          const p = runtime.roamTarget;
+          const dx = p[0] - runtime.root.position.x, dz = p[1] - runtime.root.position.z;
+          const dist = Math.hypot(dx, dz) || 1;
+          const step = Math.min(dist, 0.008);
+          runtime.root.position.x += dx / dist * step;
+          runtime.root.position.z += dz / dist * step;
+        }
+        if (!reducedMotion && time >= runtime.actUntil) {
+          const list = actionsFor(runtime);
+          const next = list[(list.indexOf(runtime.act) + 1) % list.length] ?? list[0]!;
+          if (runtime.state === 'idle') runtime.idleLine = IDLE_LINES[(Math.random() * IDLE_LINES.length) | 0] ?? IDLE_LINES[0]!;
+          setAction(runtime, next, time);
+        }
+        if (!reducedMotion && runtime.state === 'working') {
+          runtime.progress = Math.min(100, runtime.progress + dt * 2.2);
+          if (runtime.progress >= 100) {
+            const active = runtime.active;
+            const run = active && localRunByAssignment.get(active.assignmentId);
+            if (run) finishRef.current(run, currentTool(runtime));
+            localRunByAssignment.delete(active?.assignmentId ?? '');
+            runtime.active = undefined;
+            runtime.progress = 0;
+            runtime.state = 'idle';
+            setAction(runtime, 'rest', time);
+          }
+        }
+        pose(runtime, time, k, reducedMotion || (runtime.state === 'idle' && runtime.act !== 'roam'));
+        project(runtime);
+      }
+      controls.update();
+      renderer.render(scene, camera);
+      fpsFrames += 1;
+      metrics.frames += 1;
+      if (ms - fpsLast >= 1000) {
+        metrics.fps = +(fpsFrames * 1000 / (ms - fpsLast)).toFixed(1);
+        fpsFrames = 0;
+        fpsLast = ms;
+      }
+    };
+    frameId = window.requestAnimationFrame(tick);
+
+    const localRunByAssignment = new Map<string, LocalRun>();
+    const resize = () => {
+      const w = Math.max(stage.clientWidth, 1), h = Math.max(stage.clientHeight, 1);
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    };
+    const observer = new ResizeObserver(resize);
+    observer.observe(stage);
+    resize();
+
+    // Manual OrbitControls drag takes precedence over any in-flight key easing.
+    const onControlStart = () => { cameraEasing = false; cameraInput.azimuth = 0; cameraInput.dolly = 0; cameraInput.lift = 0; };
+    controls.addEventListener('start', onControlStart);
+
+    const setCamera = (mode: CameraMode) => {
+      const preset = CAMERA_PRESETS[mode];
+      controls.target.set(preset.target[0], preset.target[1], preset.target[2]);
+      targetOffset.set(preset.pos[0], preset.pos[1], preset.pos[2]).sub(controls.target);
+      // Presets ease through the same rAF target as keys; no instant jump.
+      cameraEasing = true;
+    };
+    const keyState = new Set<string>();
+    const CAM_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'ShiftLeft', 'ShiftRight']);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!CAM_KEYS.has(event.code) || typingInForm(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (document.activeElement && typingInForm(document.activeElement)) return;
+      event.preventDefault();
+      keyState.add(event.code);
+      if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') return;
+      const shift = keyState.has('ShiftLeft') || keyState.has('ShiftRight');
+      const left = event.code === 'ArrowLeft' || event.code === 'KeyA';
+      const right = event.code === 'ArrowRight' || event.code === 'KeyD';
+      const forward = event.code === 'ArrowUp' || event.code === 'KeyW';
+      const back = event.code === 'ArrowDown' || event.code === 'KeyS';
+      if (left) cameraInput.azimuth += 1;
+      if (right) cameraInput.azimuth -= 1;
+      if (forward || back) {
+        if (shift) cameraInput.lift += forward ? 1 : -1;
+        else cameraInput.dolly += forward ? -1 : 1;
+      }
+    };
+    const onKeyUp = (event: KeyboardEvent) => keyState.delete(event.code);
+    const onBlur = () => keyState.clear();
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+
+    const api: SceneApi = {
+      syncAgents(agents, runs, finishedSet) {
+        localRunByAssignment.clear();
+        runs.forEach((run) => localRunByAssignment.set(run.assignmentId, run));
+        const ids = new Set(agents.map((agent) => agent.id));
+        for (const [id, runtime] of runtimes) {
+          if (ids.has(id)) continue;
+          scene.remove(runtime.root);
+          runtime.badge.remove();
+          runtime.bubble.remove();
+          runtimes.delete(id);
+        }
+        agents.forEach((agent, index) => {
+          let runtime = runtimes.get(agent.id);
+          if (!runtime) { runtime = createRuntime(agent, index); runtimes.set(agent.id, runtime); }
+          runtime.name = agent.name;
+          runtime.role = agent.role;
+          runtime.color = agent.color;
+          runtime.initials = agent.initials;
+          runtime.badgeInitial.textContent = agent.initials;
+          runtime.badgeInitial.style.background = agent.color;
+          if (agent.teamId) runtime.teamId = agent.teamId;
+          const local = runs.find((run) => run.agentId === agent.id);
+          const derived = finishedSet.has(agent.active?.assignmentId ?? '') ? undefined : agent.active;
+          const active: GameAgentActive | undefined = local
+            ? {
+                assignmentId: local.assignmentId,
+                batchId: '',
+                task: local.task,
+                runStatus: 'queued',
+                tools: local.tools,
+                category: local.category,
+                desk: local.desk,
+              }
+            : derived;
+          if ((active?.assignmentId ?? '') === (runtime.active?.assignmentId ?? '')) return;
+          runtime.active = active;
+          runtime.progress = 0;
+          runtime.target = destinationFor(active?.category ?? null, active?.desk ?? null);
+          const start: Position = [runtime.root.position.x, runtime.root.position.z];
+          runtime.path = active
+            ? Math.hypot(start[0] - runtime.target[0], start[1] - runtime.target[1]) < 0.5
+              ? [start, [start[0] + 0.85, start[1] + 0.65], runtime.target]
+              : [start, runtime.target]
+            : undefined;
+          runtime.pathIndex = 1;
+          runtime.state = resolveState(active, start, runtime.target, Date.now());
+          setAction(runtime, runtime.state === 'walking' ? 'carry' : actionsFor(runtime)[0] ?? 'rest', performance.now() / 1000);
+        });
+      },
+      setDark(dark) {
+        const color = dark ? 0x11151c : bgColor;
+        if (scene.background instanceof THREE.Color) scene.background.setHex(color);
+        if (scene.fog) scene.fog.color.setHex(color);
+      },
+      setCamera,
+      metrics: () => ({
+        ...metrics,
+        cameraSteps: metrics.cameraSteps,
+        agents: runtimes.size,
+        states: [...runtimes.values()].map((runtime) => `${runtime.initials}:${runtime.state}:${Math.round(runtime.progress)}`),
+      }),
+      cameraState: () => [...camera.position.toArray(), ...controls.target.toArray()],
+      dispose() {
+        window.cancelAnimationFrame(frameId);
+        observer.disconnect();
+        controls.removeEventListener('start', onControlStart);
+        document.removeEventListener('keydown', onKeyDown);
+        document.removeEventListener('keyup', onKeyUp);
+        window.removeEventListener('blur', onBlur);
+        controls.dispose();
+        for (const runtime of runtimes.values()) {
+          scene.remove(runtime.root);
+          runtime.badge.remove();
+          runtime.bubble.remove();
+        }
+        runtimes.clear();
+        for (const item of disposables) item.dispose();
+        renderer.dispose();
+        canvas.remove();
+        overlay.remove();
+      },
+    };
+    apiRef.current = api;
+    Object.assign(window, {
+      __aiOfficeGame: {
+        ready: true,
+        metrics: api.metrics,
+        cameraState: api.cameraState,
+        setCamera,
+      },
+    });
+
+    return () => {
+      apiRef.current = null;
+      api.dispose();
+      delete (window as unknown as Record<string, unknown>).__aiOfficeGame;
+    };
+  }, []);
+
+  useEffect(() => { apiRef.current?.syncAgents(view.agents, localRuns, finished); }, [view, localRuns, finished]);
+  useEffect(() => { apiRef.current?.setDark(mode === 'dark'); }, [mode]);
+
+  const stateFor = useCallback((agent: GameAgentView): AgentState => {
+    return apiRef.current?.metrics().states.find((entry) => entry.startsWith(`${agent.initials}:`))?.split(':')[1] as AgentState | undefined
+      ?? (agent.active ? 'walking' : 'idle');
+  }, []);
+
+  const queuedTasks = useMemo<TaskOption[]>(() => {
+    const claimed = new Set(view.agents.map((agent) => agent.active?.assignmentId ?? ''));
+    return data.assignments
+      .filter((row) => row.runStatus === 'queued' && !claimed.has(row.id))
+      .map((row) => {
+        const teamId = data.batches.find((batch) => batch.id === row.batchId)?.teamId;
+        return { id: row.id, task: row.task, ...(teamId ? { teamId } : {}) };
+      });
+  }, [data.assignments, data.batches, view.agents]);
+
+  const selectedTask = queuedTasks.find((task) => task.id === selectedTaskId);
+  const confirmAssign = () => {
+    if (!selectedTask) { setStatus({ text: 'Chọn task queued trước.', blocked: true }); return; }
+    const agent = view.agents.find((candidate) => candidate.id === selectedAgentId);
+    if (!agent) { setStatus({ text: 'Chọn agent rảnh trước.', blocked: true }); return; }
+    const state = stateFor(agent);
+    if (agent.active || state !== 'idle') {
+      setStatus({ text: `Chặn: ${agent.initials} đang ${state} (singleton)`, blocked: true });
+      return;
+    }
+    const category = inferCategory(selectedTask.task);
+    setLocalRuns((old) => [...old, {
+      agentId: agent.id,
+      assignmentId: selectedTask.id,
+      task: selectedTask.task,
+      tools: extractTools(selectedTask.task),
+      category,
+      desk: category === 'meeting' ? null : view.agents.indexOf(agent) % 5,
+      ...(selectedTask.teamId ? { teamId: selectedTask.teamId } : {}),
+    }]);
+    setStatus({ text: `Giao ${selectedTask.id} → ${agent.initials}: local, không ghi DB.`, blocked: false });
+    setSelectedTaskId(null);
+    setSelectedAgentId(null);
+    setPhase('track');
+  };
+
+  const bannerTitle = phase === 'assign' ? 'Chọn nhiệm vụ, agent rảnh, xác nhận.'
+    : phase === 'track' ? `${view.taskCount + localRuns.length} nhiệm vụ đang chạy · theo dõi tool và tiến độ.`
+      : `${results.length} nhiệm vụ có kết quả · artifact sẵn sàng.`;
+  const [bannerPhase, bannerHint] = PHASE_COPY[phase];
+  const metricsSnapshot = apiRef.current?.metrics();
+  const states = new Map((metricsSnapshot?.states ?? []).map((entry) => {
+    const [initials, state] = entry.split(':');
+    return [initials ?? '', state ?? 'idle'];
+  }));
+  const progressOf = (assignmentId: string): number => {
+    const entry = metricsSnapshot?.states.find((item) => item.includes(assignmentId));
+    return entry ? Number(entry.split(':')[2] ?? 0) : 0;
+  };
+
+  return (
+    <div className="ai-office-game" data-theme={mode}>
+      <div className="ai-office-game__stage" ref={stageRef} aria-label="Phòng AI Office 3D" />
+      <div className="ai-office-game__banner">
+        <span className="ai-office-game__phase">{bannerPhase}</span>
+        <span className="ai-office-game__mission">{bannerTitle}</span>
+        <span className="ai-office-game__count">{bannerHint} · {view.taskCount + localRuns.length} đang chạy · {results.length + view.doneCount} xong</span>
+      </div>
+      <div className="ai-office-game__camera" role="group" aria-label="Điều khiển camera">
+        <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('reset')} title="Overview">OV</button>
+        <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('left')} title="Xoay trái">↶</button>
+        <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('right')} title="Xoay phải">↷</button>
+        <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('zoom')} title="Zoom">+</button>
+        <span className="ai-office-game__hint">WASD / ↑↓←→ · Shift+W/S</span>
+      </div>
+      <aside className="ai-office-game__side">
+        <div className="ai-office-game__phases">
+          {PHASES.map((item) => (
+            <button type="button" key={item.id} className={phase === item.id ? 'active' : ''} onClick={() => setPhase(item.id)}>{item.label}</button>
+          ))}
+        </div>
+        {phase === 'assign' && (
+          <div className="ai-office-game__panel">
+            <p className="ai-office-game__section-title">Task queued từ ledger thật</p>
+            {queuedTasks.length === 0 && <p className="ai-office-game__empty">Không có assignment queued. Roster/state vẫn đọc từ AI Office thật.</p>}
+            {queuedTasks.map((task) => (
+              <button type="button" key={task.id} className={`ai-office-game__task${selectedTaskId === task.id ? ' selected' : ''}`} onClick={() => setSelectedTaskId(task.id)}>
+                <code>{task.id}</code><small>{task.task.slice(0, 90)}</small>
+              </button>
+            ))}
+            <p className="ai-office-game__section-title" style={{ marginTop: 12 }}>Roster ({view.agents.length}/6)</p>
+            {view.agents.map((agent) => {
+              const state = states.get(agent.initials) ?? (agent.active ? 'walking' : 'idle');
+              const free = !agent.active && state === 'idle';
+              return (
+                <div key={agent.id} className={`ai-office-game__row${selectedAgentId === agent.id ? ' selected' : ''}${free ? '' : ' taken'}`}>
+                  <span className="ai-office-game__avatar" style={{ background: agent.color }}>{agent.initials}</span>
+                  <span className="ai-office-game__meta"><b>{agent.name}</b><small>{agent.role}</small></span>
+                  <span className={`ai-office-game__state ${state}`}>{state}</span>
+                  <button type="button" className="ai-office-game__chat" title={`Mở chat team của ${agent.name}`} onClick={() => openAgentChat(agent, agent.active?.task)}>💬</button>
+                  <input
+                    type="radio"
+                    name="ai-office-agent"
+                    aria-label={`Chọn ${agent.name}`}
+                    checked={selectedAgentId === agent.id}
+                    onChange={() => { if (free) setSelectedAgentId(agent.id); else setStatus({ text: `Chặn: ${agent.initials} đang ${state} (singleton)`, blocked: true }); }}
+                    disabled={!free}
+                    style={{ accentColor: agent.color }}
+                  />
+                </div>
+              );
+            })}
+            <button type="button" className="ai-office-game__confirm" onClick={confirmAssign} disabled={!selectedTask || !selectedAgentId}>Giao việc (local)</button>
+            <p className={`ai-office-game__status${status.blocked ? ' blocked' : ''}`}>{status.text}</p>
+            <p className="ai-office-game__footnote">Giao việc chỉ là overlay local; mọi ghi đè ledger do teamRunCoordinator đảm nhiệm.</p>
+          </div>
+        )}
+        {phase === 'track' && (
+          <div className="ai-office-game__panel">
+            <p className="ai-office-game__section-title">Đang chạy</p>
+            {view.agents.every((agent) => !agent.active && !localRuns.some((run) => run.agentId === agent.id)) && (
+              <p className="ai-office-game__empty">Chưa có nhiệm vụ đang chạy.</p>
+            )}
+            {view.agents.map((agent) => {
+              const local = localRuns.find((run) => run.agentId === agent.id);
+              const active = local
+                ? { id: local.assignmentId, tools: local.tools }
+                : agent.active
+                  ? { id: agent.active.assignmentId, tools: agent.active.tools }
+                  : undefined;
+              if (!active) return null;
+              const progress = progressOf(agent.initials);
+              const tool = active.tools[Math.floor(progress / 34) % active.tools.length] ?? 'file_read';
+              return (
+                <div className="ai-office-game__track-card" key={agent.id}>
+                  <b>{active.id} · {agent.initials}</b>
+                  <span className="ai-office-game__meta"><small>{states.get(agent.initials) ?? 'walking'} · {tool}</small></span>
+                  <div className="ai-office-game__toolchain">
+                    {active.tools.map((entry) => <span key={entry} className={`ai-office-game__tool${entry === tool ? ' current' : ''}`}>{entry}</span>)}
+                  </div>
+                  <div className="ai-office-game__progress"><i style={{ width: `${Math.round(progress)}%` }} /></div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {phase === 'result' && (
+          <div className="ai-office-game__panel">
+            <p className="ai-office-game__section-title">Artifact + log ngắn</p>
+            {results.length === 0 && <p className="ai-office-game__empty">Chưa có kết quả trong phiên này.</p>}
+            {results.map((result) => (
+              <div className="ai-office-game__result-card" key={`${result.id}-${result.agent}`}>
+                <b>✅ {result.id} · {result.agent}</b>
+                <span className="ai-office-game__meta"><small>{result.tool} · hoàn tất</small></span>
+                <code>{result.artifact}</code>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="ai-office-game__footnote">Chat 💬 mở đúng team scope của batch. Bubble là decor, không gọi LLM.</div>
+      </aside>
+    </div>
+  );
+}
+
+declare global {
+  interface Window {
+    __aiOfficeGame?: {
+      ready: boolean;
+      metrics: () => { fps: number; frames: number; cameraSteps: number; agents: number; states: string[] };
+      cameraState: () => number[];
+      setCamera: (mode: CameraMode) => void;
+    };
+  }
+}

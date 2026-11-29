@@ -1,5 +1,5 @@
 import { Tooltip } from '../../components/ui';
-import { MinusOutlined, DatabaseOutlined } from '../../components/ui/icon';
+import { MinusOutlined, DatabaseOutlined, AppstoreOutlined } from '../../components/ui/icon';
 import { db as defaultDb, type TaskPlannerDatabase } from '../../db';
 import { useLayoutStore } from '../store/layoutStore';
 import {
@@ -29,6 +29,7 @@ export function LeftToolWindow({
 }: LeftToolWindowProps) {
   const leftActiveId = useLayoutStore((s) => s.leftActiveId);
   const toggleToolWindow = useLayoutStore((s) => s.toggleToolWindow);
+  const openTab = useLayoutStore((s) => s.openTab);
 
   const isSystems = leftActiveId === 'systems';
   const isDocs = leftActiveId === 'docs';
@@ -107,6 +108,18 @@ export function LeftToolWindow({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap-4)' }}>
+          {isAiStaff && (
+            <Tooltip title="Mở AI Office 3D">
+              <button
+                type="button"
+                onClick={() => openTab({ id: 'ai_office_game', title: 'AI Office 3D', viewType: 'ai_office_game' })}
+                aria-label="Mở AI Office 3D"
+                style={{ background: 'transparent', border: 'none', padding: 3, borderRadius: 3, cursor: 'pointer', color: 'var(--fg-muted, #6c707e)' }}
+              >
+                <AppstoreOutlined style={{ fontSize: 'var(--font-size-small)' }} />
+              </button>
+            </Tooltip>
+          )}
           <Tooltip title={`Collapse ${title}`}>
             <button
               type="button"
