@@ -16,6 +16,7 @@ export function makeTeamRunSnapshot(overrides: Partial<TeamRunSnapshot> = {}): T
     agents: [],
     pendingPlan: null,
     pendingApproval: null,
+  pendingApprovals: [],
     pausedAgentId: null,
     pausedAgentName: null,
     lastPlan: null,

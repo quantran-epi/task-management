@@ -207,6 +207,8 @@ export interface TeamRunSnapshot {
   agents: AgentRunState[];
   pendingPlan: AssignmentPlan | null;
   pendingApproval: ChatTurnApprovalInfo | null;
+  /** T6U F1: every parked agent keeps its own card; game rail renders this full list. */
+  pendingApprovals: ReadonlyArray<{ agentId: string; info: ChatTurnApprovalInfo }>;
   /**
    * D-21 legacy shape: nothing parks for budget any more (D-01), so both fields are always
    * null. They survive because the legacy parked phase value stays legal for old backups.
@@ -843,9 +845,8 @@ export function createTeamRunCoordinator(
   let lastPlan: AssignmentPlan | null = null;
   let lastPlanDecision: 'approved' | 'rejected' | null = null;
   let planResolver: ((approved: boolean) => void) | null = null;
-  let pendingApproval: ChatTurnApprovalInfo | null = null;
-  /** T6S review: the parked turn owns the resolver; a lead-only fallback would hang employees. */
-  let pendingApprovalAgentId: string | null = null;
+  /** T6U F1: one slot PER agent. A second parked turn must never overwrite the first. */
+  const pendingApprovals = new Map<string, ChatTurnApprovalInfo>();
   let batchIndex = 0;
   let lastUserRequest = '';
   // D-03 / AIO-TEAM-03: a later batch's employees see the previous batch's settled
@@ -1019,7 +1020,7 @@ export function createTeamRunCoordinator(
    * the legacy parked phase value survives only as a legal value for old backups.
    */
   const derivePhase = (): TeamRunPhase => {
-    if (pendingApproval !== null) return 'awaiting-mutation-approval';
+    if (pendingApprovals.size > 0) return 'awaiting-mutation-approval';
     if (pendingPlan !== null) return 'awaiting-plan';
     // A lead parked inside `send_message` is waiting on its delegatee, not analyzing. The
     // delegated work is what is running, so report that; `lead-thinking` resumes only once
@@ -1048,7 +1049,7 @@ export function createTeamRunCoordinator(
    * a label that was ever wrong made the answer wrong.
    */
   const isBusy = (): boolean => {
-    if (pendingApproval !== null || pendingPlan !== null) return true;
+    if (pendingApprovals.size > 0 || pendingPlan !== null) return true;
     if (leadTurnKind !== null || synthesisPending) return true;
     if (retryingAssignments.size > 0 || openBatchId !== null) return true;
     for (const row of agents.values()) {
@@ -2000,8 +2001,7 @@ export function createTeamRunCoordinator(
       },
       onUsage: (usage) => handleUsage(agentId, usage, usageBaselineKey.get(agentId) ?? agentId),
       onAwaitingApproval: (info) => {
-        pendingApproval = info;
-        pendingApprovalAgentId = agentId;
+        pendingApprovals.set(agentId, info);
         // The card is rendered from the snapshot, and no status transition follows this
         // callback — without the notify the approval card never appears and the turn parks
         // forever behind a prompt nobody can see.
@@ -4430,13 +4430,13 @@ export function createTeamRunCoordinator(
     notify();
   }
 
-  function resolveApproval(approved: boolean): void {
+  function resolveApproval(approved: boolean, agentId?: string): void {
     // WR-05: `get` would instantiate a runtime when the turn already settled.
-    // T6S review M2: resolve the agent that actually parked, including employees.
-    const parkedAgentId = pendingApprovalAgentId ?? roster.lead?.id;
+    const parkedAgentId = agentId
+      ?? [...pendingApprovals.keys()].find((id) => pendingApprovals.has(id))
+      ?? roster.lead?.id;
+    pendingApprovals.delete(parkedAgentId ?? '');
     if (parkedAgentId !== undefined) registry.peek(parkedAgentId)?.resolveApproval(approved);
-    pendingApproval = null;
-    pendingApprovalAgentId = null;
     notify();
   }
 
@@ -4493,6 +4493,9 @@ export function createTeamRunCoordinator(
     // tool call stays pending forever and send() never resolves.
     planResolver?.(false);
     planResolver = null;
+    // T6U F3: abort settles parked turns; stale cards must not survive the stop.
+    for (const id of pendingApprovals.keys()) registry.peek(id)?.resolveApproval(false);
+    pendingApprovals.clear();
     // team-chat-leader-stall: a Stop ends the run — queued (or already shifted) follow-up
     // replies must not spawn fresh turns. Rows stay in the log (never data loss).
     invalidateQueuedLeadReplies();
@@ -4562,6 +4565,8 @@ export function createTeamRunCoordinator(
     // Release every park: the plan card. Budget no longer parks anything (D-01).
     planResolver?.(false);
     planResolver = null;
+    for (const id of pendingApprovals.keys()) registry.peek(id)?.resolveApproval(false);
+    pendingApprovals.clear();
     // D-06/T-38-33: the team-scoped reset — disposing team A must never clear team B.
     resetBudgetWarnings(teamId);
 
@@ -4663,7 +4668,8 @@ export function createTeamRunCoordinator(
       phase: derivePhase(),
       agents: [...agents.values()],
       pendingPlan,
-      pendingApproval,
+      pendingApproval: [...pendingApprovals.values()][0] ?? null,
+      pendingApprovals: [...pendingApprovals.entries()].map(([agentId, info]) => ({ agentId, info })),
       // D-01: nothing parks for budget any more, so these stay null. The fields survive
       // because the legacy parked phase value is still legal for old backups.
       pausedAgentId: null,

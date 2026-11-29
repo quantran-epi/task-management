@@ -93,7 +93,7 @@ describe('full tool parity cho employee khi flag bật', () => {
     expect(source).toContain('...AI_DATABASE_TOOLS,');
     expect(source).toContain('!LEAD_ONLY_TEAM_TOOLS.has(normalizeToolName(tool.function.name))');
     expect(source).toContain("mutationPolicy: 'approve'");
-    expect(source).toContain('pendingApprovalAgentId = agentId;');
+    expect(source).toContain('pendingApprovals.set(agentId, info);');
     expect(source).toContain('registry.peek(parkedAgentId)?.resolveApproval(approved)');
     const db = new TaskPlannerDatabase(`ParityTools_${Math.random()}`);
     try {

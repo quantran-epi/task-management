@@ -93,6 +93,7 @@ const EMPTY_SNAPSHOT: TeamRunSnapshot = {
   agents: [],
   pendingPlan: null,
   pendingApproval: null,
+  pendingApprovals: [],
   pausedAgentId: null,
   pausedAgentName: null,
   lastPlan: null,
