@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useRef, type ReactNode } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef, useMemo, type ReactNode } from 'react';
 import type { ChatScopeType } from '../types/models';
 
 export interface ActiveScope {
@@ -53,7 +53,7 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
 
   // Stack of registered items from open drawers / modals (most recently opened on top)
   const registeredItemsRef = useRef<ActiveScope[]>([]);
-  const [, setRegistrationTick] = useState(0);
+  const [registrationTick, setRegistrationTick] = useState(0);
 
   // User manually selected scope (overrides registered items if set)
   const [customScope, setCustomScopeState] = useState<ActiveScope | null>(() => {
@@ -167,18 +167,38 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
   // If customScope exists, use it.
   // Else if registered items exist, use the most recent registered item.
   // Else fallback to global.
-  const registeredTop = registeredItemsRef.current[registeredItemsRef.current.length - 1];
-  const activeScope: ActiveScope = customScope ?? (registeredTop ? { ...registeredTop } : { type: 'global' });
-
-  const value: AIChatContextValue = {
+  // registrationTick only affects activeScope when a custom scope is absent;
+  // depending on it unconditionally would defeat the memo for callback-only consumers.
+  const value: AIChatContextValue = useMemo(() => {
+    const registeredTop = registeredItemsRef.current[registeredItemsRef.current.length - 1];
+    const activeScope: ActiveScope = customScope ?? (registeredTop ? { ...registeredTop } : { type: 'global' });
+    return {
+      isOpen,
+      openChat,
+      openChatWithDraft,
+      openChatAtTab,
+      closeChat,
+      toggleChat,
+      activeScope,
+      setCustomScope,
+      registerActiveItem,
+      focusRequest,
+      clearFocusRequest,
+      pendingPrompt,
+      clearPendingPrompt,
+      pendingDraft,
+      setPendingDraft,
+      clearPendingDraft,
+    };
+  }, [
     isOpen,
     openChat,
     openChatWithDraft,
     openChatAtTab,
     closeChat,
     toggleChat,
-    activeScope,
-    setCustomScope,
+    customScope,
+    customScope ? registrationTick : 0,
     registerActiveItem,
     focusRequest,
     clearFocusRequest,
@@ -187,7 +207,7 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
     pendingDraft,
     setPendingDraft,
     clearPendingDraft,
-  };
+  ]);
 
   return <AIChatContext.Provider value={value}>{children}</AIChatContext.Provider>;
 };
