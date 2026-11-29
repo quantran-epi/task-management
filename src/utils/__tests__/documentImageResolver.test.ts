@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   DOCUMENT_IMAGE_LIMITS,
+  captionUnresolvedDiagramBlocks,
   deserializeDocumentImages,
   extensionForMime,
   prepareDocumentImages,
@@ -90,7 +91,27 @@ describe('documentImageResolver', () => {
     fetchSpy.mockRestore();
   });
 
-  it('accepts BMP data URL but rejects webp/SVG (docx.ImageRun supports only jpg/png/gif/bmp)', async () => {
+  it('renders untagged Mermaid fence into PNG and strips raw code', async () => {
+    const fakeSvg = '<svg viewBox="0 0 800 600"><rect width="800" height="600"/></svg>';
+    const deps = {
+      render: vi.fn().mockResolvedValue({ svg: fakeSvg }),
+      rasterize: vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3, 4])),
+    };
+    const code = 'flowchart TD\n  A-->B';
+    const prepared = await prepareDocumentImages('# Doc\n```\n' + code + '\n```', undefined, deps);
+    expect(prepared.images.size).toBe(1);
+    expect(prepared.markdown).toContain('![Sơ đồ](data:image/png;base64,');
+    expect(prepared.markdown).not.toContain('```');
+    expect(deps.render).toHaveBeenCalledWith(expect.any(String), code);
+  });
+
+  it('captions untagged Mermaid fence instead of leaking raw diagram code', () => {
+    const captioned = captionUnresolvedDiagramBlocks('# Doc\n```\nflowchart TD\n  A-->B\n```');
+    expect(captioned).toContain('[Sơ đồ Mermaid: không thể hiển thị]');
+    expect(captioned).not.toContain('flowchart');
+  });
+
+  it('accepts BMP but rejects webp/SVG: webp is not rasterized because docx.ImageRun supports only jpg/png/gif/bmp', async () => {
     const bmp = await resolveDocumentImage('data:image/bmp;base64,Qk02AAAAAAAAAAAA', 'bmp');
     expect(bmp?.extension).toBe('bmp');
     expect(extensionForMime('image/bmp')).toBe('bmp');

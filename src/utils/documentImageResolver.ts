@@ -147,8 +147,8 @@ export async function renderSvgToPng(
 }
 const SERIALIZED_EXTENSIONS = new Set(['png', 'jpeg', 'gif', 'bmp']);
 const IMAGE_MARKDOWN_RE = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
-// Same contract as diagramSaveBridge.extractMermaidBlocks: bare and ```mermaid fences.
-const MERMAID_FENCE_RE = /```mermaid[ \t]*\r?\n([\s\S]*?)```/gi;
+// Same contract as diagramSaveBridge.extractMermaidBlocks — tagged and bare fences.
+const MERMAID_FENCE_RE = /```(?:mermaid)?\s*\r?\n([\s\S]*?)```/gi;
 
 function bytesFromBase64(base64: string): Uint8Array {
   const clean = base64.replace(/\s+/g, '');
@@ -172,6 +172,8 @@ export function extensionForMime(mime: string): DocumentImageExtension | null {
   if (normalized === 'image/jpeg' || normalized === 'image/jpg') return 'jpeg';
   if (normalized === 'image/gif') return 'gif';
   if (normalized === 'image/bmp') return 'bmp';
+  // webp/avif intentionally rejected: docx.ImageRun accepts only jpeg|png|gif|bmp.
+  // svg+xml is rasterized to PNG via SVG_DATA_IMAGE_RE, never passed here.
   return null;
 }
 
@@ -483,7 +485,7 @@ export function captionUnresolvedDiagramBlocks(markdown: string): string {
   const replaceAll = (pattern: RegExp, label: string) => {
     safe = safe.replace(pattern, () => `[${label}: không thể hiển thị]`);
   };
-  replaceAll(/```mermaid[ \t]*\r?\n[\s\S]*?```/gi, 'Sơ đồ Mermaid');
+  replaceAll(/```(?:mermaid)?\s*\r?\n[\s\S]*?```/gi, 'Sơ đồ Mermaid');
   replaceAll(/```svg\s*\r?\n[\s\S]*?```/gi, 'Sơ đồ SVG');
   replaceAll(BARE_SVG_RE, 'Sơ đồ SVG');
   replaceAll(/^(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|gitGraph|mindmap|timeline)\b[^\n]*(?:\n(?!\s*$|#{1,6}\s|```)[^\n]*)*/gim, 'Sơ đồ Mermaid');
