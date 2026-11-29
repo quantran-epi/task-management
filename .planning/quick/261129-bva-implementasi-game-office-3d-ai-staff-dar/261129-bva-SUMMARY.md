@@ -410,11 +410,22 @@ Commit code: `29394738` (V5), `70b13df1` (fix night reviewer 1). Pure test mới
 - **Files modified:** `AIOfficeGame.tsx`, `aiOfficeGameModel.ts`, `aiOfficeGameNotifications.ts`, `aiOfficeGameFinish.test.ts`, `aiOfficeGameNotifications.test.ts`
 - **Commit:** `abc599ac`
 
-STATE.md có thay đổi từ worker khác nên không cập nhật trong tác vụ này; chỉ báo điều phối. V6 xếp hàng sau khi V5 chốt, brief hiện tại gồm: weather, name label tên đầy đủ (không che mặt, tool/progress xuống dòng), appearance deterministic theo agentId + nhân vật chibi-lite cute (head/body lớn hơn, mặt bo tròn, mắt to highlight, má hồng, tóc/phụ kiện bo góc, pastel hài hoà, gesture đi/ngồi/gõ mềm mại), `workstationForAgent` đa dạng theo role/seniority (1/2 màn hình, PC, laptop, bàn giám đốc), scale roster 12, bàn ngang hàng có lối đi + sofa/pantry tách khu, cập nhật obstacle/ROAM_ZONES/culling, Chrome close-up + overview FPS ~60; OS notification và fix finish đã làm ở `abc599ac`. Chưa triển khai V6.
+**5. [Rule 1 - Bug] 2 warning reviewer sau fix finish/OS notification**
+- **Found during:** reviewer 1 + reviewer 2 chốt fix `abc599ac`
+- **Issue:** agent events dùng `enabledCategories.timer` (tắt Timer alert làm mất notification agent); nhánh `needs-input` trong `assignTask` chết vì `canAssign` luôn true
+- **Fix:** thêm category `agentEvents` (optional, default true, fallback `timer` cho schema cũ) + checkbox UI "Sự kiện agent"; bỏ branch chết, gắn notification vào transition `runStatus='needs-input'` thật từ ledger qua `needsInputTransitions`
+- **Files modified:** `AIOfficeGame.tsx`, `aiOfficeGameNotifications.ts`, `aiOfficeGameNotifications.test.ts`, `NotificationSettingsCard.tsx`, `notifications.ts`
+- **Commit:** `afa1eeb2`
+
+STATE.md có thay đổi từ worker khác nên không cập nhật trong tác vụ này; chỉ báo điều phối. V6 xếp hàng sau khi V5 chốt, brief hiện tại gồm: weather, name label tên đầy đủ (không che mặt, tool/progress xuống dòng), appearance deterministic theo agentId + nhân vật chibi-lite cute (head/body lớn hơn, mặt bo tròn, mắt to highlight, má hồng, tóc/phụ kiện bo góc, pastel hài hoà, gesture đi/ngồi/gõ mềm mại), `workstationForAgent` đa dạng theo role/seniority (1/2 màn hình, PC, laptop, bàn giám đốc), scale roster 12, bàn ngang hàng có lối đi + sofa/pantry tách khu, cập nhật obstacle/ROAM_ZONES/culling, Chrome close-up + overview FPS ~60; OS notification và fix finish đã làm ở `abc599ac`, category riêng ở `afa1eeb2`.
+
+Ranh giới V6 ưu tiên cao: GAME và AI CHAT TEAM là 2 tính năng tách biệt. Game KHÔNG đọc/ghi `aiTeamAssignments`/`aiTeamBatches`/`aiTeamRunRepo`/`teamRunCoordinator` hay chat/ledger team; task game có nguồn riêng (local/session hoặc repo riêng), chat game 1 thread global + auto compact, notification/result/task history lưu state riêng. Chỉ dùng chung AI engine/tools + roster employees/leads/memberships. Cần test assert isolation. Chưa triển khai V6.
+
+Pre-existing ngoài scope: `tests/utils/desktopNotification.test.ts` và `tests/components/settings/NotificationSettingsCard.test.tsx` có 1 case mỗi kỳ vọng plugin `sendNotification` nhưng util hiện dùng custom `send_clickable_notification` (invoke) — không đụng trong tác vụ này.
 
 ## Self-Check: PASSED
 
 - 11 file created/updated tồn tại trên disk.
-- 11 commit hash tồn tại trong git history (thêm `29394738`, `70b13df1`, `abc599ac`).
-- Scoped test 81/81 sau fix finish/notification, tsc sạch, build exit 0, isolation diff chỉ game + SUMMARY.
+- 13 commit hash tồn tại trong git history (thêm `29394738`, `70b13df1`, `abc599ac`, `afa1eeb2`).
+- Scoped test 83/83 sau fix warning reviewer, tsc sạch, build exit 0, isolation diff chỉ game + settings + SUMMARY.
 - Chrome thật FPS 60, pageerror rỗng; console error duy nhất là LLM provider local `localhost:20128` ngoài scope.
