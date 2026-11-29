@@ -8,22 +8,26 @@ import { db as defaultDb, type TaskPlannerDatabase } from '../../db';
 import { listEmployees, listLeads } from '../../db/repositories/aiOfficeRepo';
 import { useAIChat } from '../../context/AIChatContext';
 import { useThemeMode } from '../../hooks/useThemeMode';
-import type { AiTeamAssignment, AiTeamBatch } from '../../types/aiOffice';
+import type { AiTeamAssignment, AiTeamBatch, AiTeamMember } from '../../types/aiOffice';
 import {
   canAssign,
+  chatScopeForAgent,
   deriveGameView,
   deskForAgent,
+  effectiveActive,
   extractTools,
+  idleRoamTarget,
   inferCategory,
   isBusy,
   isTaskTaken,
   resolveState,
-  seatForAgent,
+  seatMapForAgents,
   type AgentState,
   type GameAgentActive,
   type GameAgentView,
   type GameView,
   type Position,
+  type Seat,
 } from './aiOfficeGameModel';
 import './aiOfficeGame.css';
 
@@ -156,8 +160,10 @@ interface AgentPose {
   tool: string | null;
 }
 
+type SeatMap = Record<string, Seat>;
+
 interface SceneApi {
-  syncAgents: (agents: GameAgentView[], runs: LocalRun[], finished: Set<string>) => void;
+  syncAgents: (agents: GameAgentView[], runs: LocalRun[], finished: Set<string>, seats: SeatMap) => void;
   setDark: (dark: boolean) => void;
   setCamera: (mode: CameraMode) => void;
   metrics: () => { fps: number; frames: number; cameraSteps: number; agents: number; states: string[]; tasks: Array<{ id: string; agent: string; state: AgentState; progress: number }> };
@@ -173,9 +179,10 @@ interface DataSnapshot {
   leads: Awaited<ReturnType<typeof listLeads>>;
   assignments: AiTeamAssignment[];
   batches: AiTeamBatch[];
+  memberships: AiTeamMember[];
 }
 
-const EMPTY_DATA: DataSnapshot = { employees: [], leads: [], assignments: [], batches: [] };
+const EMPTY_DATA: DataSnapshot = { employees: [], leads: [], assignments: [], batches: [], memberships: [] };
 const EMPTY_VIEW: GameView = { agents: [], taskCount: 0, doneCount: 0 };
 
 type IdleWindow = Window & {
@@ -232,13 +239,14 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   // Async, read-only boundary. useLiveQuery never runs on the render path.
   const data = useLiveQuery<DataSnapshot>(
     async () => {
-      const [employees, leads, assignments, batches] = await Promise.all([
+      const [employees, leads, assignments, batches, memberships] = await Promise.all([
         listEmployees(db),
         listLeads(db),
         db.aiTeamAssignments.toArray(),
         db.aiTeamBatches.toArray(),
+        db.aiTeamMembers.toArray(),
       ]);
-      return { employees, leads, assignments, batches };
+      return { employees, leads, assignments, batches, memberships };
     },
     [db]
   ) ?? EMPTY_DATA;
@@ -309,11 +317,13 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     setPhase('result');
   };
 
+  const membershipsRef = useRef<AiTeamMember[]>(data.memberships);
+  membershipsRef.current = data.memberships;
   const openAgentChat = useCallback((agent: GameAgentView, task?: string) => {
-    const scope = { type: 'team' as const, id: agent.teamId ?? agent.id, title: agent.name };
+    const scope = chatScopeForAgent(agent.id, membershipsRef.current);
     const draft = task ? `Tiếp tục ${task}: ` : undefined;
-    if (draft) openChatRef.current(scope, draft);
-    else openChatRef.current(scope);
+    if (draft) openChatRef.current({ ...scope, title: agent.name }, draft);
+    else openChatRef.current({ ...scope, title: agent.name });
   }, []);
   openAgentChatRef.current = openAgentChat;
 
@@ -333,6 +343,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     let reducedMotion = motionQuery.matches;
     const onMotionChange = (event: MediaQueryListEvent) => { reducedMotion = event.matches; };
     motionQuery.addEventListener('change', onMotionChange);
+    const releaseMotionListener = () => motionQuery.removeEventListener('change', onMotionChange);
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(1);
     renderer.shadowMap.enabled = !reducedMotion;
@@ -538,6 +549,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     const shadowGeo = cached('contact-shadow', () => new THREE.CircleGeometry(0.42, 16));
     const shadowMat = remember(new THREE.MeshBasicMaterial({ color: 0x4c3a28, transparent: true, opacity: 0.14, depthWrite: false }));
     const runtimes = new Map<string, AgentRuntime>();
+    let seatMap: SeatMap = {};
     const projectVec = new THREE.Vector3();
 
     const createRuntime = (agent: GameAgentView, index: number): AgentRuntime => {
@@ -658,7 +670,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       const seated = runtime.state === 'sitting' || runtime.state === 'working';
       if (frozen && runtime.state === 'sitting') runtime.sitPhase = 1;
       if (seated) {
-        runtime.root.rotation.y = dampAngle(runtime.root.rotation.y, seatForAgent(runtime.id).facing, k);
+        runtime.root.rotation.y = dampAngle(runtime.root.rotation.y, seatMap[runtime.id]!.facing, k);
         const s = runtime.state === 'sitting' ? Math.max(0, Math.min(1, runtime.sitPhase)) : 1;
         torsoY = 1.02 - 0.3 * s;
         headY = 1.66 - 0.37 * s;
@@ -737,7 +749,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       void timeMs;
     };
 
-    const seatPosition = (runtime: AgentRuntime): Position => seatForAgent(runtime.id).pos;
+    const seatPosition = (runtime: AgentRuntime): Position => seatMap[runtime.id]!.pos;
 
     const arriveAtApproach = (runtime: AgentRuntime, time: number) => {
       const next = runtime.path?.[runtime.pathIndex] ?? runtime.target;
@@ -873,11 +885,11 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         }
         if (!reducedMotion && runtime.state === 'idle' && runtime.act === 'roam') {
           if (!runtime.roamTarget || Math.hypot(runtime.roamTarget[0] - runtime.root.position.x, runtime.roamTarget[1] - runtime.root.position.z) < 0.2) {
-            const da = (runtime.phase % 1) * Math.PI * 2;
-            runtime.roamTarget = [
-              Math.max(-6.8, Math.min(6.8, Math.cos(da) * 6.4)),
-              Math.max(-4.4, Math.min(4.4, Math.sin(da) * 4.1)),
-            ];
+            runtime.roamTarget = idleRoamTarget(
+              [runtime.root.position.x, runtime.root.position.z],
+              runtime.phase,
+              time
+            );
           }
           const p = runtime.roamTarget;
           const dx = p[0] - runtime.root.position.x, dz = p[1] - runtime.root.position.z;
@@ -966,7 +978,8 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     window.addEventListener('blur', onBlur);
 
     const api: SceneApi = {
-      syncAgents(agents, runs, finishedSet) {
+      syncAgents(agents, runs, finishedSet, nextSeats) {
+        seatMap = nextSeats;
         localRunByAssignment.clear();
         runs.forEach((run) => localRunByAssignment.set(run.assignmentId, run));
         const ids = new Set(agents.map((agent) => agent.id));
@@ -989,7 +1002,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
           runtime.badgeInitial.style.background = agent.color;
           if (agent.teamId) runtime.teamId = agent.teamId;
           const local = runs.find((run) => run.agentId === agent.id);
-          const derived = finishedSet.has(agent.active?.assignmentId ?? '') ? undefined : agent.active;
+          const derived = effectiveActive(agent, finishedSet);
           const active: GameAgentActive | undefined = local
             ? {
                 assignmentId: local.assignmentId,
@@ -1005,7 +1018,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
           if ((active?.assignmentId ?? '') === (runtime.active?.assignmentId ?? '')) return;
           runtime.active = active;
           runtime.progress = 0;
-          const seat = seatForAgent(agent.id);
+          const seat = seatMap[agent.id]!;
           runtime.target = seat.pos;
           const start: Position = [runtime.root.position.x, runtime.root.position.z];
           if (active) {
@@ -1065,12 +1078,12 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         const runtime = runtimes.get(id);
         if (!runtime) return null;
         const round = (value: number) => +value.toFixed(3);
-        const seat = seatForAgent(runtime.id);
+        const seat = seatMap[runtime.id]!;
         const dx = seat.deskX - runtime.root.position.x, dz = seat.deskZ - runtime.root.position.z;
         return {
           id, state: runtime.state, act: runtime.act,
           pos: [round(runtime.root.position.x), round(runtime.root.position.z)],
-          seat: seat.pos.map(round), deskIndex: deskForAgent(runtime.id),
+          seat: seat.pos.map(round), deskIndex: deskForAgent(runtime.id, Object.keys(seatMap)),
           facing: round(runtime.root.rotation.y),
           fwd: [round(Math.sin(runtime.root.rotation.y)), round(Math.cos(runtime.root.rotation.y))],
           toDesk: [round(dx), round(dz)],
@@ -1090,6 +1103,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       },
       dispose() {
         window.cancelAnimationFrame(frameId);
+        releaseMotionListener();
         observer.disconnect();
         controls.removeEventListener('start', onControlStart);
         document.removeEventListener('keydown', onKeyDown);
@@ -1135,7 +1149,8 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     if (!queued?.length) return agent;
     return { ...agent, followUps: queued.map((row) => row.id) };
   }), [view.agents, followUps]);
-  useEffect(() => { apiRef.current?.syncAgents(sceneAgents, localRuns, finished); }, [sceneAgents, localRuns, finished]);
+  const seatMap = useMemo<SeatMap>(() => seatMapForAgents(view.agents.map((agent) => agent.id)), [view.agents]);
+  useEffect(() => { apiRef.current?.syncAgents(sceneAgents, localRuns, finished, seatMap); }, [sceneAgents, localRuns, finished, seatMap]);
   useEffect(() => { apiRef.current?.setDark(mode === 'dark'); }, [mode]);
 
   const poseFor = useCallback((agent: GameAgentView): AgentPose | null => {
@@ -1147,22 +1162,27 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
 
   const queuedTasks = useMemo<TaskOption[]>(() => {
     const claimed = new Set(view.agents
-      .filter((agent) => !finished.has(agent.active?.assignmentId ?? ''))
-      .map((agent) => agent.active?.assignmentId ?? ''));
+      .map((agent) => effectiveActive(agent, finished)?.assignmentId)
+      .filter((id): id is string => !!id));
     return data.assignments
       .filter((row) => row.runStatus === 'queued' && !claimed.has(row.id))
       .map((row) => {
         const teamId = data.batches.find((batch) => batch.id === row.batchId)?.teamId;
         return { id: row.id, task: row.task, batchId: row.batchId, ...(teamId ? { teamId } : {}) };
       });
-  }, [data.assignments, data.batches, view.agents]);
+  }, [data.assignments, data.batches, view.agents, finished]);
 
   const selectedTask = queuedTasks.find((task) => task.id === selectedTaskId);
   const isTaken = (taskId: string): boolean => {
     if (localRuns.some((run) => run.assignmentId === taskId)) return true;
     const agents: GameAgentView[] = view.agents.map((agent) => {
       const queue = followUps[agent.id];
-      return queue?.length ? { ...agent, followUps: queue.map((row) => row.id) } : { ...agent };
+      const derived = effectiveActive(agent, finished);
+      return {
+        ...agent,
+        ...(derived ? { active: derived } : { active: undefined }),
+        ...(queue?.length ? { followUps: queue.map((row) => row.id) } : {}),
+      };
     });
     return isTaskTaken(taskId, agents);
   };
@@ -1174,7 +1194,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     }
     const state = stateFor(agent);
     if (!canAssign(agent, state)) return false;
-    if (isBusy(state) || agent.active) {
+    if (isBusy(state) || effectiveActive(agent, finished)) {
       // Follow-up của cùng agent: xếp hàng vào instance hiện tại, không clone,
       // không ghi đè task active. Tự chạy ở vòng sau khi task hiện tại xong.
       setFollowUps((old) => ({ ...old, [agent.id]: [...(old[agent.id] ?? []), task] }));
@@ -1218,7 +1238,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const runningCount = view.taskCount + localRuns.length;
   const bannerTitle = phase === 'assign' ? 'Chọn task → agent (bận vẫn nhận) → xác nhận.'
     : phase === 'track' ? `${runningCount} chạy · ${queuedCount} xếp hàng · theo dõi tool và tiến độ.`
-      : `${results.length} nhiệm vụ có kết quả · artifact sẵn sàng.`;
+      : `${results.length} nhiệm vụ có kết quả · kết quả mô phỏng (local).`;
   const [bannerPhase, bannerHint] = PHASE_COPY[phase];
   const metricsSnapshot = apiRef.current?.metrics();
   const states = new Map((metricsSnapshot?.states ?? []).map((entry) => {
@@ -1349,15 +1369,17 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         {phase === 'track' && (
           <div className="ai-office-game__panel">
             <p className="ai-office-game__section-title">Đang chạy</p>
-            {view.agents.every((agent) => !agent.active && !localRuns.some((run) => run.agentId === agent.id)) && (
+            {status.text && <p className={`ai-office-game__status${status.blocked ? ' blocked' : ''}`}>{status.text}</p>}
+            {view.agents.every((agent) => !effectiveActive(agent, finished) && !localRuns.some((run) => run.agentId === agent.id)) && (
               <p className="ai-office-game__empty">Chưa có nhiệm vụ đang chạy.</p>
             )}
             {view.agents.map((agent) => {
               const local = localRuns.find((run) => run.agentId === agent.id);
+              const derived = effectiveActive(agent, finished);
               const active = local
                 ? { id: local.assignmentId, tools: local.tools }
-                : agent.active
-                  ? { id: agent.active.assignmentId, tools: agent.active.tools }
+                : derived
+                  ? { id: derived.assignmentId, tools: derived.tools }
                   : undefined;
               if (!active) return null;
               const progress = progressOf(active.id);
@@ -1388,7 +1410,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
             <p className="ai-office-game__section-title">Artifact + log ngắn</p>
             {results.length === 0 && <p className="ai-office-game__empty">Chưa có kết quả trong phiên này.</p>}
             {results.map((result) => (
-              <div className={`ai-office-game__result-card' pop'`} key={`${result.id}-${result.agent}`}>
+              <div className={`ai-office-game__result-card pop`} key={`${result.id}-${result.agent}`}>
                 <b>✅ {result.id} · {result.agent}</b>
                 <span className="ai-office-game__meta"><small>{result.tool} · hoàn tất</small></span>
                 <code>{result.artifact}</code>

@@ -4,7 +4,9 @@ import type {
   AiTeamAssignment,
   AiTeamBatch,
   AiTeamAssignmentRunStatus,
+  AiTeamMember,
 } from '../../types/aiOffice';
+import type { ChatScopeType } from '../../types/models';
 
 /** Statuses that still occupy an agent slot. Terminal rows must never block a new task. */
 export const BUSY_RUN_STATUSES: readonly AiTeamAssignmentRunStatus[] = [
@@ -273,4 +275,53 @@ export function isTaskTaken(taskId: string, agents: readonly GameAgentView[]): b
 /** One agent = one instance. BUSY controls animation only, never blocks follow-up. */
 export function canAssign(_agent: GameAgentView, _state?: AgentState): boolean {
   return true;
+}
+
+/** Single seat map computed from the roster set once; renderer and debug API share it. */
+export function seatMapForAgents(agentIds: readonly string[]): Record<string, Seat> {
+  const ids = [...new Set(agentIds)];
+  return Object.fromEntries(ids.map((id) => [id, seatForAgent(id, ids)]));
+}
+
+/** Finished task is not active on stage, but must also not be claimed by isTaken. */
+export function effectiveActive(
+  agent: Pick<GameAgentView, 'active'>,
+  finished: ReadonlySet<string>
+): GameAgentActive | undefined {
+  const active = agent.active;
+  return active && !finished.has(active.assignmentId) ? active : undefined;
+}
+
+/** Real team membership only — never fabricate `team:<employeeId>`. */
+export function chatScopeForAgent(
+  agentId: string,
+  memberships: readonly AiTeamMember[]
+): { type: ChatScopeType; id?: string; title?: string } {
+  const teamId = memberships.find((row) => row.agentId === agentId)?.teamId;
+  return teamId ? { type: 'team', id: teamId } : { type: 'global' };
+}
+
+/** Idle roam must vary with time, not only with a fixed phase constant. */
+export function idleRoamTarget(
+  _from: Position,
+  phase: number,
+  time: number
+): Position {
+  const a = phase * 2.4 + time * 0.31;
+  const b = phase * 1.7 - time * 0.23;
+  return [
+    Math.max(-6.8, Math.min(6.8, Math.cos(a) * 6.4)),
+    Math.max(-4.4, Math.min(4.4, Math.sin(b) * 4.1)),
+  ];
+}
+
+/** Focused source assertions — no React mount needed for these two static fixes. */
+export function sourceHasPlainResultCardClass(source: string): boolean {
+  return /className=\{`ai-office-game__result-card pop`\}/.test(source)
+    && !/result-card' pop'/.test(source);
+}
+
+export function sourceHasMotionListenerCleanup(source: string): boolean {
+  return /motionQuery\.addEventListener\('change',\s*onMotionChange\)/.test(source)
+    && /motionQuery\.removeEventListener\('change',\s*onMotionChange\)/.test(source);
 }
