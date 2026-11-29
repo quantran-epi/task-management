@@ -509,6 +509,11 @@ export function findRoute(
     } else pushCorners(obstacle.center[0], obstacle.center[1], obstacle.radius);
   }
   for (const agent of occupied) pushCorners(agent.pos[0], agent.pos[1], agent.radius);
+  // Coarse free-space lattice guarantees connectivity in narrow corridors where
+  // obstacle corners alone cannot see each other.
+  for (let x = -7; x <= 7; x += 1) {
+    for (let z = -4.5; z <= 4.5; z += 1) nodes.push([x, z]);
+  }
   // Keep from/to even when `from` sits inside a clearance zone: every transition
   // must begin at the real current position. Only intermediate corners are filtered.
   const usable = [nodes[0]!, ...nodes.slice(2, -1).filter((node) => !pointBlocked(node, occupied)), nodes[1]!];
@@ -517,6 +522,7 @@ export function findRoute(
       ? segmentBlockedSkippingStart(node, other, occupied)
       : segmentBlocked(node, other, occupied)) ? Infinity
       : Math.hypot(other[0] - node[0], other[1] - node[1])));
+  const goalIdx = usable.length - 1;
   const dist = usable.map(() => Infinity);
   const prev = usable.map(() => -1);
   const visited = usable.map(() => false);
@@ -527,7 +533,7 @@ export function findRoute(
       if (!visited[i] && (best < 0 || (dist[i] ?? Infinity) < (dist[best] ?? Infinity))) best = i;
     }
     if (best < 0 || !Number.isFinite(dist[best])) break;
-    if (best === 1) break;
+    if (best === goalIdx) break;
     visited[best] = true;
     for (let i = 0; i < usable.length; i += 1) {
       const cost = adj[best]?.[i] ?? Infinity;
@@ -537,9 +543,9 @@ export function findRoute(
       }
     }
   }
-  if (!Number.isFinite(dist[1])) return [from, to];
+  if (!Number.isFinite(dist[goalIdx])) return [from, to];
   const route: Position[] = [];
-  for (let at = 1; at >= 0; at = prev[at] ?? -1) {
+  for (let at = goalIdx; at >= 0; at = prev[at] ?? -1) {
     const node = usable[at];
     if (node) route.unshift(node);
   }

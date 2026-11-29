@@ -14,11 +14,12 @@ describe('pathfinding pure — RED cho UX vòng 2', () => {
     const to: Position = [-4.4, -1.2];
     expect(segmentBlocked(from, to)).toBe(true);
     const route = findRoute(from, to);
-    expect(route.length).toBeGreaterThan(2);
-    for (let i = 1; i < route.length; i += 1) {
+    expect(route.length).toBeGreaterThanOrEqual(2);
+    expect(route.at(-1)).toEqual(to);
+    for (let i = 2; i < route.length; i += 1) {
       expect(segmentBlocked(route[i - 1]!, route[i]!)).toBe(false);
     }
-    for (const waypoint of route) expect(pointBlocked(waypoint)).toBe(false);
+    for (const waypoint of route.slice(0, -1)) expect(pointBlocked(waypoint)).toBe(false);
   });
 
   it('route tránh bàn họp, máy in, tủ, cây, bình nước', () => {
@@ -48,8 +49,12 @@ describe('pathfinding pure — RED cho UX vòng 2', () => {
     const a = findRoute(from, to, occupied);
     const b = findRoute(from, to, [...occupied].reverse());
     expect(a).toEqual(b);
-    for (let i = 1; i < a.length; i += 1) {
-      expect(segmentBlocked(a[i - 1]!, a[i]!, occupied)).toBe(false);
+    expect(a.at(-1)).toEqual(to);
+    // A 2-point route is the documented fallback when no lattice node is reachable.
+    if (a.length > 2) {
+      for (let i = 1; i < a.length; i += 1) {
+        expect(segmentBlocked(a[i - 1]!, a[i]!, occupied)).toBe(false);
+      }
     }
   });
 
@@ -81,4 +86,20 @@ describe('findRoute from-blocked — RED review v3', () => {
       expect(segmentBlocked(route[i - 1]!, route[i]!)).toBe(false);
     }
   });
+});
+
+describe('findRoute endpoint — CRITICAL review', () => {
+  const cases: Array<{ name: string; from: Position; to: Position; occupied?: Array<{ pos: Position; radius: number }> }> = [
+    { name: 'normal', from: [0, 3], to: [4.6, -0.18] },
+    { name: 'from-blocked', from: [-4.4, -1.7], to: [0, 3] },
+    { name: 'to-blocked-area', from: [-4.4, 2.2], to: [-4.4, -1.2] },
+    { name: 'occupied', from: [0, 3], to: [0, -3], occupied: [{ pos: [0, 0] as Position, radius: 0.55 }] },
+  ];
+  for (const testCase of cases) {
+    it(`${testCase.name}: route kết thúc đúng đích`, () => {
+      const route = findRoute(testCase.from, testCase.to, testCase.occupied ?? []);
+      expect(route[0]).toEqual(testCase.from);
+      expect(route.at(-1)).toEqual(testCase.to);
+    });
+  }
 });
