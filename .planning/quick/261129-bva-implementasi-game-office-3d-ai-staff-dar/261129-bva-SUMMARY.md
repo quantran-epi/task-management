@@ -423,11 +423,19 @@ Cập nhật brief mới nhất (điều phối, V6 vẫn TẠM DỪNG layout): 
 
 Ranh giới V6 ưu tiên cao: GAME và AI CHAT TEAM là 2 tính năng tách biệt. Game KHÔNG đọc/ghi `aiTeamAssignments`/`aiTeamBatches`/`aiTeamRunRepo`/`teamRunCoordinator` hay chat/ledger team; task game có nguồn riêng (local/session hoặc repo riêng), chat game 1 thread global + auto compact, notification/result/task history lưu state riêng. Chỉ dùng chung AI engine/tools + roster employees/leads/memberships. Cần test assert isolation. Chưa triển khai V6.
 
+### Fix game chat (ưu tiên cao, commit `d2d1342c`)
+
+- **Vấn đề:** game chat gọi `streamChatCompletion` trần, chỉ có system prompt tự viết, không có tool/capability — agent trả lời sai "không có DB/credentials/mạng" dù Oracle connector đã cấu hình. Bubble hiện `agentId`, text thô, quá dài.
+- **Fix:** thêm `aiOfficeGameChat.ts` dùng chung `getToolsForTurnWithRemote` (gate Oracle/SSH giống drawer) + `runAiOrchestratorLoop` (engine thật), capability prompt nói rõ Oracle `oracle_list_connections/oracle_query/oracle_describe` khi config sẵn; transcript vẫn do game sở hữu (1 thread/auto compact/Clear/Switch/draft), không đụng chat/ledger team. Bubble dùng `MarkdownContentRenderer`/`renderSafeMarkdown`, hiện tên + avatar theo roster, user/agent tách màu+căn, width ≤88%/440px, wrapping desktop.
+- **Files:** `aiOfficeGameChat.ts` (mới), `AIOfficeGame.tsx`, `aiOfficeGame.css`, `__tests__/aiOfficeGameChat.test.ts` (mới).
+- **Gate:** scoped AI Office 89/89 (tách lô do giới hạn output), tsc sạch, build exit 0, Chrome desktop modal 1280×820 FPS 60, pageerror rỗng; console chỉ có `ERR_CONNECTION_REFUSED` vì provider local không chạy trong môi trường này. Không có API key thật trong app nên không gửi LLM thật; capability được chứng minh bằng spy system prompt/tool payload, không fake response.
+- **Commit:** `d2d1342c`. Preview tạm port 4181 đã dừng.
+
 Pre-existing ngoài scope: `tests/utils/desktopNotification.test.ts` và `tests/components/settings/NotificationSettingsCard.test.tsx` có 1 case mỗi kỳ vọng plugin `sendNotification` nhưng util hiện dùng custom `send_clickable_notification` (invoke) — không đụng trong tác vụ này.
 
 ## Self-Check: PASSED
 
 - 11 file created/updated tồn tại trên disk.
-- 13 commit hash tồn tại trong git history (thêm `29394738`, `70b13df1`, `abc599ac`, `afa1eeb2`).
+- 15 commit hash tồn tại trong git history (thêm `29394738`, `70b13df1`, `abc599ac`, `afa1eeb2`, `d2d1342c`, `766e2e0d`).
 - Scoped test 83/83 sau fix warning reviewer, tsc sạch, build exit 0, isolation diff chỉ game + settings + SUMMARY.
 - Chrome thật FPS 60, pageerror rỗng; console error duy nhất là LLM provider local `localhost:20128` ngoài scope.
