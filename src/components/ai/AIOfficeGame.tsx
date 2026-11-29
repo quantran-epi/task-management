@@ -15,6 +15,7 @@ import {
   appendTimelineEvent,
   attributeBroadcastReply,
   canAssign,
+  clearChatHistoryOnly,
   decodeGameSession,
   deriveGameView,
   deskForAgent,
@@ -33,6 +34,7 @@ import {
   toastBatch,
   walkStep,
   seatMapForAgents,
+  switchChatChannel,
   type AgentState,
   type TimelineEvent,
   type ToastItem,
@@ -1478,15 +1480,25 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         <div className="ai-office-game__chat-modal" role="dialog" aria-modal="true" aria-label="Hội thoại Văn phòng AI">
           <div className="ai-office-game__chat-head">
             <b>💬 Hội thoại Văn phòng AI</b>
-            <button type="button" onClick={() => setChatOpen(false)} aria-label="Đóng hội thoại">✕</button>
+            <div className="ai-office-game__chat-head-actions">
+              <button type="button" onClick={() => setChatHistory((old) => clearChatHistoryOnly({ history: old, session: null }, chatChannel).history)} title="Chỉ xoá lịch sử chat của kênh này">Clear</button>
+              <button type="button" onClick={() => setChatOpen(false)} aria-label="Đóng hội thoại">✕</button>
+            </div>
           </div>
-          <label className="ai-office-game__chat-channel">
-            Người nhận
-            <select value={chatChannel} onChange={(event) => setChatChannel(event.target.value)}>
+          <details className="ai-office-game__chat-switch">
+            <summary>SWITCH · {chatChannel === 'broadcast' ? 'Văn phòng / Broadcast' : (view.agents.find((agent) => agent.id === chatChannel)?.name ?? chatChannel)}</summary>
+            <select
+              value={chatChannel}
+              onChange={(event) => {
+                const next = switchChatChannel({ draft: chatDraft, history: chatHistory, channel: chatChannel }, event.target.value);
+                setChatChannel(next.channel);
+                setChatDraft(next.draft);
+              }}
+            >
               <option value="broadcast">Văn phòng / Broadcast</option>
               {view.agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name} · {agent.role}</option>)}
             </select>
-          </label>
+          </details>
           <p className="ai-office-game__chat-context">Context ban đầu: global · 1 thread duy nhất</p>
           <div className="ai-office-game__chat-log" role="log" aria-live="polite">
             {(chatHistory[chatChannel] ?? []).length === 0 && <span className="ai-office-game__empty">Chưa có tin nhắn trong kênh này.</span>}
@@ -1506,7 +1518,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
               placeholder="Nhắn cho agent hoặc Broadcast..."
             />
             <div className="ai-office-game__chat-actions">
-              <button type="button" onClick={() => setChatHistory((old) => ({ ...old, [chatChannel]: [] }))}>Clear</button>
+              <span className="ai-office-game__chat-hint">Nháp giữ lại khi đổi kênh hoặc đóng/mở.</span>
               <button type="button" onClick={() => void sendGameChat()} disabled={chatBusy || !chatDraft.trim()}>{chatBusy ? 'Đang gửi…' : 'Gửi'}</button>
             </div>
           </div>

@@ -319,6 +319,22 @@ export function idleRoamTarget(
   return pointBlocked(from) ? [0, 3.1] : from;
 }
 
+/** Switch chat channel without dropping the unsent draft or any history. */
+export function switchChatChannel<T>(
+  state: { draft: string; history: T; channel: string },
+  channel: string
+): { draft: string; history: T; channel: string } {
+  return { ...state, channel };
+}
+
+/** Clear only the active channel's chat history — tasks/results live in a separate owner. */
+export function clearChatHistoryOnly<T, S>(
+  state: { history: Record<string, T[]>; session: S },
+  channel: string
+): { history: Record<string, T[]>; session: S } {
+  return { history: { ...state.history, [channel]: [] }, session: state.session };
+}
+
 /** Split one engine reply into per-agent turns with real attribution (no extra LLM calls). */
 export function attributeBroadcastReply(
   reply: string,

@@ -96,3 +96,26 @@ describe('broadcast attribution + hydrate fallback — RED review v3', () => {
     expect(src).toMatch(/\.catch\(\(\) => \{[^}]*hydratedRef\.current = true[^}]*\}\)/);
   });
 });
+
+describe('chat modal v2 — RED design mới', () => {
+  it('draft giữ khi switch channel', async () => {
+    const { switchChatChannel } = await import('../aiOfficeGameModel');
+    const state = { draft: 'Viết tiếp nhé', history: { 'emp-alpha': [{ role: 'user' as const, text: 'A' }] }, channel: 'emp-alpha' };
+    const next = switchChatChannel(state, 'broadcast');
+    expect(next.draft).toBe('Viết tiếp nhé');
+    expect(next.channel).toBe('broadcast');
+    expect(next.history).toBe(state.history);
+  });
+
+  it('clear chỉ xoá history channel hiện tại, không đụng task/result', async () => {
+    const { clearChatHistoryOnly } = await import('../aiOfficeGameModel');
+    const state = {
+      history: { 'emp-alpha': [{ role: 'user' as const, text: 'A' }], broadcast: [{ role: 'user' as const, text: 'B' }] },
+      session: { localRuns: [], followUps: {}, finished: ['T0'], results: [{ id: 'T0', agent: 'emp-alpha', tool: 'file_read', artifact: 't0.md' }] },
+    };
+    const next = clearChatHistoryOnly(state, 'emp-alpha');
+    expect(next.history['emp-alpha']).toEqual([]);
+    expect(next.history.broadcast).toHaveLength(1);
+    expect(next.session).toEqual(state.session);
+  });
+});
