@@ -112,11 +112,34 @@ export interface TeamToolContext {
    * agent id — never by the mutable display name.
    */
   fileGenerationAllowed?: boolean | undefined;
+  /**
+   * T6S: read-only, in-memory work projection supplied by the coordinator. No DB access here;
+   * absent means the snapshot tool reports an empty state instead of querying any store.
+   */
+  workSnapshotProvider?: (() => {
+    phase: string;
+    running: number;
+    queued: number;
+    agents: Array<{
+      id: string;
+      name: string;
+      role: string;
+      status: string;
+      capability: string;
+      skill: string | null;
+      isLead: boolean;
+      isInUse: boolean;
+      activeAssignmentId: string | null;
+      steps: number;
+      streamingLength: number;
+    }>;
+  }) | undefined;
 }
 
 /** Legacy roster display name, kept for old roster resolution — no longer grants any tool. */
 export const CODE_EDIT_AGENT_NAME = 'Agent Developer';
 export const agentDeveloperFileToolName = 'generate_code_file';
+export const TEAM_WORK_SNAPSHOT_TOOL = 'team_work_snapshot';
 
 export const AGENT_DEVELOPER_ONLY_TEAM_TOOLS: ReadonlySet<string> = new Set([
   agentDeveloperFileToolName,
@@ -164,6 +187,15 @@ function refuse(code: TeamToolRefusalCode, message: string): TeamToolRefusal {
 }
 
 export const TEAM_TOOL_DEFINITIONS: AiToolDefinition[] = [
+  {
+    type: 'function',
+    function: {
+      name: TEAM_WORK_SNAPSHOT_TOOL,
+      description:
+        'Snapshot only đọc của công việc đang chạy/xếp hàng, capability-kỹ năng roster và trạng thái từng agent. Không tham số, không ghi dữ liệu, tối đa 12 agent.',
+      parameters: { type: 'object', properties: {}, required: [] as string[] },
+    },
+  },
   {
     type: 'function',
     function: {
@@ -512,6 +544,41 @@ export const LEAD_ONLY_TEAM_TOOLS: ReadonlySet<string> = new Set([
  * offered to nobody. The leader keeps the DB tool plus the approval card as its write path.
  */
 export const EMPLOYEE_ONLY_TEAM_TOOLS: ReadonlySet<string> = new Set(['write_doc']);
+
+/**
+ * T6S: bounded read-only view of live in-memory state. Never reads IndexedDB. Every text
+ * field is wrapped as data, the active list is capped at 12, and the JSON is capped at 8 KB.
+ */
+function teamWorkSnapshot(ctx: TeamToolContext): string {
+  const provider = ctx.workSnapshotProvider;
+  const source = provider?.() ?? { phase: 'idle', running: 0, queued: 0, agents: [] };
+  const agents = source.agents.slice(0, 12).map((agent) => ({
+    id: agent.id,
+    name: wrapUntrusted('TÊN AGENT', agent.name),
+    role: wrapUntrusted('VAI TRÒ', agent.role),
+    status: agent.status,
+    capability: wrapUntrusted('NĂNG LỰC', agent.capability),
+    skill: agent.skill === null ? null : wrapUntrusted('KỸ NĂNG', agent.skill),
+    isLead: agent.isLead,
+    isInUse: agent.isInUse,
+    activeAssignmentId: agent.activeAssignmentId,
+    steps: agent.steps,
+    streamingLength: agent.streamingLength,
+  }));
+  const base = {
+    phase: source.phase,
+    running: source.running,
+    queued: source.queued,
+    total: source.agents.length,
+  };
+  let text = JSON.stringify({ ...base, agents });
+  // Wrap text can be large; drop rows until the serialized snapshot fits 8 KB.
+  while (text.length > 8192 && agents.length > 0) {
+    agents.pop();
+    text = JSON.stringify({ ...base, ...(agents.length < Math.min(12, source.agents.length) ? { truncated: true } : {}), agents });
+  }
+  return text;
+}
 
 /** D-11: compact BM25 hits; the full body is only reachable through `read_team_turn`. */
 async function searchTeamHistory(
@@ -1943,6 +2010,8 @@ export async function executeTeamTool(
 ): Promise<string> {
   const input = args ?? {};
   switch (normalizeToolName(name)) {
+    case TEAM_WORK_SNAPSHOT_TOOL:
+      return Promise.resolve(teamWorkSnapshot(ctx));
     case 'search_team_history':
       return searchTeamHistory(input, ctx);
     case 'read_team_turn':

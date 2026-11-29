@@ -17,13 +17,14 @@ const loop = vi.hoisted(() => vi.fn(async (_options?: any) => ({
   fullResponse: 'ok', cleanResponse: '**main1** có schema', messages: [], tokenUsage: {}, generatedFiles: [], truncated: false, loopLimitReached: false,
 })));
 vi.mock('../../../services/ai/aiOrchestratorLoop', () => ({ runAiOrchestratorLoop: loop }));
+const saveMessage = vi.hoisted(() => vi.fn(async () => ({ id: 'no-op' } as any)));
+vi.mock('../../../db/repositories/chatRepo', () => ({ saveMessage }));
 
 import {
+  createGameChatTurn,
   gameCapabilities,
   gameCapabilityPrompt,
-  gameMutationCheck,
   gameToolsForTurn,
-  runGameChatTurn,
 } from '../aiOfficeGameChat';
 
 const db = {} as Parameters<typeof gameCapabilities>[0];
@@ -53,43 +54,43 @@ describe('AI Office game chat capability', () => {
   });
 
   it('turn đi qua engine loop thật với system prompt + tools, history role assistant', async () => {
-    await runGameChatTurn({
-      db,
-      prompt: 'có kết nối main1 không?',
+    const turn = await createGameChatTurn(db, {
       history: [{ role: 'agent', text: 'chào' }],
       recipients: [{ id: 'a1', name: 'An', role: 'dev' }],
       channel: 'a1',
     });
+    await turn.start('có kết nối main1 không?');
     const options = loop.mock.calls.at(-1)?.[0];
     const messages = options?.messages as Array<{ role: string; content: string }>;
     expect(messages[0]?.role).toBe('system');
     expect(messages[0]?.content).toContain('oracle_query');
-    expect(messages[1]).toEqual({ role: 'assistant', content: 'chào' });
+    expect(messages).toContainEqual({ role: 'assistant', content: 'chào' });
     expect(options?.tools.some((tool: { function: { name: string } }) => tool.function.name === 'oracle_query')).toBe(true);
     expect(typeof options?.onMutationCheck).toBe('function');
+    expect(options?.autoApprove).toBeUndefined();
   });
 
-  it('mutation gate chặn tool thay đổi, read-only thì cho chạy', async () => {
-    const blocked = await gameMutationCheck('create_task', { title: 'x' });
-    expect(blocked.proceed).toBe(false);
-    expect(blocked.cancellationResult).toContain('không tự chạy');
-    const allowed = await gameMutationCheck('query_tasks', {});
-    expect(allowed).toEqual({ proceed: true, cancellationResult: '' });
-  });
-
-  it('args-sensitive: manage_* action=list là read-only, không bị chặn nhầm', async () => {
-    for (const name of ['manage_reminders', 'manage_note_attachments']) {
-      expect(await gameMutationCheck(name, { action: 'list' })).toEqual({ proceed: true, cancellationResult: '' });
-      expect((await gameMutationCheck(name, { action: 'create' })).proceed).toBe(false);
-    }
-  });
-
-  it('artifact tool có side effect bị deny-list game-owned chặn', async () => {
-    for (const name of ['generate_pptx', 'generate_image']) {
-      const blocked = await gameMutationCheck(name, {});
-      expect(blocked.proceed).toBe(false);
-      expect(blocked.cancellationResult).toContain(name);
-    }
+  it('mutation tool đi approval chung, không bị deny cứng; resolve xong thì tiếp tục', async () => {
+    const approvals: string[] = [];
+    let markApproval: () => void = () => undefined;
+    const approvalSeen = new Promise<void>((resolve) => { markApproval = resolve; });
+    const checks: any[] = [];
+    loop.mockImplementationOnce(async (options: any) => {
+      const check = await options.onMutationCheck('create_task', { title: 'x' });
+      checks.push(check);
+      return { fullResponse: 'đã tạo', cleanResponse: 'đã tạo', messages: [], tokenUsage: {}, generatedFiles: [], truncated: false, loopLimitReached: false };
+    });
+    const turn = await createGameChatTurn(db, {
+      history: [], recipients: [{ id: 'a1', name: 'An', role: 'dev' }], channel: 'a1',
+    }, { onAwaitingApproval: (info) => { approvals.push(info.toolName); markApproval(); } });
+    const started = turn.start('tạo task');
+    await approvalSeen;
+    expect(approvals).toEqual(['create_task']);
+    expect(checks).toEqual([]);
+    turn.resolveApproval(true);
+    expect(await started).toBe('đã tạo');
+    expect(checks).toEqual([{ proceed: true }]);
+    expect(saveMessage).not.toHaveBeenCalled();
   });
 
   it('component render tên agent + markdown pipeline, không in id thô', () => {
@@ -98,7 +99,9 @@ describe('AI Office game chat capability', () => {
     expect(source).toContain('<MarkdownContentRenderer content={message.text} />');
     expect(source).toContain('chatAuthor(message.agentId)');
     expect(source).not.toContain("{message.agentId ?? 'Văn phòng'}");
-    expect(source).toContain('runGameChatTurn({');
+    expect(source).toContain('createGameChatTurn(');
+    expect(source).toContain('chatApproval &&');
+    expect(source).toContain('resolveApproval(true)');
     expect(source).not.toContain('streamChatCompletion({');
   });
 

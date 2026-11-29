@@ -7,7 +7,13 @@ import { getOracleToolConfig } from '../../services/ai/oracleSqlclService';
 import { getSshFsToolConfig } from '../../services/ai/sshFsToolService';
 import { getToolsForTurnWithRemote } from '../../services/ai/chatTurnTools';
 import { dispatchAiToolCall, runAiOrchestratorLoop } from '../../services/ai/aiOrchestratorLoop';
-import { isMutationTool } from '../../services/ai/aiTools';
+import {
+  createChatTurnRuntime,
+  createDefaultChatTurnDeps,
+  type ChatTurnApprovalInfo,
+  type ChatTurnStatus,
+  type ChatTurnToolEvent,
+} from './runtime/chatTurnRuntime';
 import { getNineRouterApiKey, getNineRouterConfig } from '../../services/ai/nineRouterTokenService';
 
 export interface GameCapability {
@@ -54,27 +60,6 @@ export function gameToolsForTurn(capability: GameCapability) {
   });
 }
 
-/** Side-effect tools outside the app-wide MUTATION_TOOLS set; game chat denies them too. */
-const GAME_DENIED_TOOLS: ReadonlySet<string> = new Set(['generate_pptx', 'generate_image']);
-
-/**
- * Game-owned mutation policy: full drawer tool payload is advertised, but game chat is
- * a read-only planning surface. Mutations never auto-run; the model gets an explicit denial.
- * `args` matters for list-only variants of manage_* tools. Shared `isMutationTool` is untouched.
- */
-export async function gameMutationCheck(
-  toolName: string,
-  args: Record<string, any>
-): Promise<{ proceed: boolean; cancellationResult: string }> {
-  if (!GAME_DENIED_TOOLS.has(toolName) && !isMutationTool(toolName, args)) {
-    return { proceed: true, cancellationResult: '' };
-  }
-  return {
-    proceed: false,
-    cancellationResult: `Từ chối: công cụ thay đổi dữ liệu (${toolName}) không tự chạy trong game chat. Dùng AI Chat để thay đổi có xác nhận.`,
-  };
-}
-
 /** Game-owned read-only roster tool — status + real capability/skill, never team ledger. */
 export const GAME_ROSTER_TOOL = 'office_roster';
 export interface GameRosterEntry {
@@ -101,58 +86,111 @@ export function gameRosterSnapshot(entries: readonly GameRosterEntry[]): string 
   return JSON.stringify({ leader: entries.find((e) => e.isLead)?.id ?? null, agents: entries });
 }
 
-export interface GameChatTurnInput {
-  db: TaskPlannerDatabase;
-  prompt: string;
-  history: readonly { role: 'user' | 'agent'; text: string; agentId?: string | undefined }[];
-  recipients: readonly { id: string; name: string; role: string }[];
-  channel: string;
-  /** Injected live game view. Chat owns transcript; this is read-only roster context. */
-  roster?: readonly GameRosterEntry[] | undefined;
+export interface GameChatCallbacks {
+  onStatus?: (status: ChatTurnStatus) => void;
   onDelta?: (delta: string) => void;
+  onToolEvent?: (event: ChatTurnToolEvent) => void;
+  onAwaitingApproval?: (info: ChatTurnApprovalInfo) => void;
+  onError?: (message: string) => void;
 }
 
-/** One real engine turn with game-owned transcript. Returns plain text for markdown rendering. */
-export async function runGameChatTurn(input: GameChatTurnInput): Promise<string> {
+export interface GameChatTurn {
+  start(prompt: string): Promise<string>;
+  resolveApproval(approved: boolean): void;
+  abort(): void;
+  isRunning(): boolean;
+}
+
+/** Game chat thread id is synthetic: the game owns its transcript in React state only. */
+const GAME_CHAT_THREAD_ID = 'ai-office-game';
+
+/**
+ * One real engine turn through the SHARED chat-turn runtime, with game-owned transcript.
+ * `autoApprove:false` + `mutationPolicy:'approve'` parks mutations on the host approval card.
+ * `saveMessage` is a type-safe no-op — the runtime only reads `.id`; nothing is written to
+ * `chatMessages`. The only intercept seam is `deps.runLoop`, where `office_roster` is answered
+ * locally before the runtime's dispatch runs.
+ */
+export async function createGameChatTurn(
+  db: TaskPlannerDatabase,
+  context: {
+    history: readonly { role: 'user' | 'agent'; text: string; agentId?: string | undefined }[];
+    recipients: readonly { id: string; name: string; role: string }[];
+    channel: string;
+    roster?: readonly GameRosterEntry[] | undefined;
+  },
+  callbacks: GameChatCallbacks = {}
+): Promise<GameChatTurn> {
   const [apiKey, config, capability] = await Promise.all([
-    getNineRouterApiKey(input.db),
-    getNineRouterConfig(input.db),
-    gameCapabilities(input.db),
+    getNineRouterApiKey(db),
+    getNineRouterConfig(db),
+    gameCapabilities(db),
   ]);
   if (!apiKey?.trim()) throw new Error('Chưa cấu hình API Key AI trong Cài đặt.');
-  const names = input.recipients.map((agent) => `${agent.id} (${agent.name} · ${agent.role})`).join(', ');
-  const roster = input.roster ?? [];
+  const names = context.recipients.map((agent) => `${agent.id} (${agent.name} · ${agent.role})`).join(', ');
+  const roster = context.roster ?? [];
   const leader = roster.find((agent) => agent.isLead);
-  const system = [
+  const systemMessages = [
     gameCapabilityPrompt(capability),
-    input.channel === 'broadcast'
+    context.channel === 'broadcast'
       ? `Tin này gửi tới toàn bộ roster: ${names}. Gắn tên agent khi trả lời cho từng người.`
       : `Tin này gửi tới ${names}. Trả lời với tư cách agent này.`,
     leader
       ? `Leader duy nhất: ${leader.name} (${leader.id}). Leader quản lý/chia việc; agent báo cáo/hỏi input qua send_message; brainstorm chỉ khi leader mời.`
       : 'Không có leader trong roster; không tự tạo leader và không dispatch thay leader.',
     `Hiện trạng roster: ${gameRosterSnapshot(roster)}. Dùng capability/skill và trạng thái bận/rảnh/xếp hàng để phối hợp; không random, không bịa kỹ năng, không đọc ledger team.`,
-  ].join('\n\n');
-  const tools = input.roster
+  ].map((content) => ({ role: 'system' as const, content }));
+  const tools = context.roster
     ? [...gameToolsForTurn(capability), gameRosterToolDefinition()]
     : gameToolsForTurn(capability);
-  const outcome = await runAiOrchestratorLoop({
-    endpoint: config.endpoint,
-    apiKey,
-    model: config.defaultModel,
-    messages: [
-      { role: 'system', content: system },
-      ...input.history.map((turn) => ({ role: turn.role === 'agent' ? 'assistant' as const : 'user' as const, content: turn.text })),
-      { role: 'user', content: input.prompt },
-    ],
-    tools,
-    db: input.db,
-    onMutationCheck: gameMutationCheck,
-    ...(input.roster ? {
-      executeToolFn: async (name: string, args: Record<string, any>, toolDb: TaskPlannerDatabase) =>
-        name === GAME_ROSTER_TOOL ? gameRosterSnapshot(roster) : dispatchAiToolCall(name, args, toolDb),
-    } : {}),
-    ...(input.onDelta ? { onTextChunk: input.onDelta } : {}),
+  const runtime = createChatTurnRuntime({
+    ...createDefaultChatTurnDeps(db),
+    saveMessage: async () => ({
+      id: '', threadId: GAME_CHAT_THREAD_ID, role: 'user', content: '', createdAt: '',
+    }),
+    runLoop: (options) => {
+      const roster = context.roster ?? [];
+      return runAiOrchestratorLoop({
+        ...options,
+        executeToolFn: (name, args, toolDb, signal, loopContext, loopCallId) =>
+          name === GAME_ROSTER_TOOL
+            ? Promise.resolve(gameRosterSnapshot(roster))
+            : (options.executeToolFn ?? dispatchAiToolCall)(name, args, toolDb, signal, loopContext, loopCallId),
+      });
+    },
+    ...(callbacks.onStatus ? { onStatus: callbacks.onStatus } : {}),
+    ...(callbacks.onDelta ? { onDelta: callbacks.onDelta } : {}),
+    ...(callbacks.onToolEvent ? { onToolEvent: callbacks.onToolEvent } : {}),
+    ...(callbacks.onAwaitingApproval ? { onAwaitingApproval: callbacks.onAwaitingApproval } : {}),
+    onError: (error) => { callbacks.onError?.(error.message); },
   });
-  return outcome.cleanResponse.trim() || 'Không có phản hồi từ engine AI.';
+  return {
+    start: async (prompt) => {
+      const outcome = await runtime.start({
+        threadId: GAME_CHAT_THREAD_ID,
+        scopeKey: GAME_CHAT_THREAD_ID,
+        text: prompt,
+        autoApprove: false,
+        mutationPolicy: 'approve',
+        persistUserMessage: false,
+        model: config.defaultModel,
+        endpoint: config.endpoint,
+        apiKey,
+        systemMessages,
+        history: context.history.map((turn) => ({
+          role: turn.role === 'agent' ? 'assistant' as const : 'user' as const,
+          content: turn.text,
+        })),
+        tools,
+      });
+      if (outcome.phase === 'complete') return outcome.content?.trim() || 'Không có phản hồi từ engine AI.';
+      if (outcome.phase === 'error') throw new Error(outcome.error?.message ?? 'Lỗi engine AI.');
+      if (outcome.phase === 'cancelled') return 'Thao tác đã bị từ chối; không có dữ liệu bị thay đổi.';
+      if (outcome.phase === 'aborted') return 'Đã dừng lượt này.';
+      return 'Đã dừng thu thập bằng chứng; câu trả lời có thể chưa đầy đủ.';
+    },
+    resolveApproval: (approved) => runtime.resolveApproval(approved),
+    abort: () => runtime.abort(),
+    isRunning: () => runtime.isRunning(),
+  };
 }

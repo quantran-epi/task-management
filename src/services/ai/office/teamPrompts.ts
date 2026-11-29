@@ -90,6 +90,10 @@ export type EmployeeTurnMode = 'assignment' | 'chat';
 export const FILE_GENERATION_EXCEPTION_LINE =
   'Ngoại lệ 3: công cụ generate_code_file chỉ tạo tệp từ nội dung bạn soạn và đưa người dùng tải về (Agent Developer); không ghi vào repo, worktree hay hệ thống nào, và không thực thi mã.';
 
+/** T6S: both roles can read bounded live work state without querying the ledger themselves. */
+export const TEAM_WORK_SNAPSHOT_LINE =
+  'Dùng team_work_snapshot: snapshot chỉ đọc công việc đang chạy/xếp hàng, capability/kỹ năng roster, trạng thái từng agent; không truy vấn DB.';
+
 /** Exported so the tests assert this exact text instead of a paraphrase. */
 export const ASSIGNMENT_MODE_BLOCK = [
   '[CHẾ ĐỘ GIAO VIỆC]',
@@ -221,7 +225,8 @@ export function buildEmployeeTurnRequest(input: BuildEmployeeTurnRequestInput): 
   }
 
   parts.push(
-    'Công việc cũ hơn không nằm trong ngữ cảnh này: search_team_history để tìm, read_team_turn để đọc toàn văn.'
+    'Công việc cũ hơn không nằm trong ngữ cảnh này: search_team_history để tìm, read_team_turn để đọc toàn văn.',
+    TEAM_WORK_SNAPSHOT_LINE
   );
 
   const ownRows = assignmentHistory
@@ -386,6 +391,7 @@ export function buildLeadTurnRequest(input: BuildLeadTurnRequestInput): PromptTu
       '11. Khi người dùng nhắc tới một nhân viên đã xong việc, nói thẳng là đã xong và đề nghị chạy lại hoặc giao việc mới — không tự chạy lại.',
       '12. Khi cần trao đổi trực tiếp thay vì giao việc (hỏi lại, nhắc nhở, cảnh báo), dùng công cụ send_message thay vì delegate_batch.',
       '13. Cần chi tiết cũ hơn phần ngữ cảnh này: search_team_history để tìm, read_team_turn để đọc toàn văn. Không đoán lại việc đã làm.',
+      TEAM_WORK_SNAPSHOT_LINE,
       LEAD_CODE_GENERATION_LINE,
     ].join('\n'),
     ANTI_FABRICATION_BLOCK,

@@ -40,7 +40,6 @@ import {
   type AiToolDefinition,
 } from '../aiTools';
 import {
-  EMPLOYEE_READ_ONLY_ALLOWLIST,
   LEAD_TOOL_ALLOWLIST,
   getGatedAddenda,
   getToolsForTurn,
@@ -57,7 +56,7 @@ import { getSshFsToolConfig } from '../sshFsToolService';
 import { aiTurnManager } from '../aiTurnManager';
 import { createTeamRunRegistry, type TeamRunRegistry } from './teamRunRegistry';
 import { createTeamRunScheduler, type SchedulerHandle } from './scheduler';
-import { beginTurn, endTurn } from './liveUseRegistry';
+import { beginTurn, endTurn, isAgentInUse } from './liveUseRegistry';
 import {
   isAtThreshold,
   nextThresholdOverride,
@@ -424,11 +423,6 @@ export interface TeamRunCoordinator {
 
 const TEAM_TOOL_NAMES = new Set(
   TEAM_TOOL_DEFINITIONS.map((tool) => normalizeToolName(tool.function.name))
-);
-
-/** The employee payload is the payload-layer half of D-12; the runtime policy is the other. */
-const EMPLOYEE_TEAM_TOOLS = TEAM_TOOL_DEFINITIONS.filter(
-  (tool) => !LEAD_ONLY_TEAM_TOOLS.has(normalizeToolName(tool.function.name))
 );
 
 /**
@@ -1550,6 +1544,28 @@ export function createTeamRunCoordinator(
       ...(loopCallId ? { loopCallId } : {}),
       ...(repoHints.length > 0 ? { repoHints: [...repoHints] } : {}),
       ...(fileGenerationAllowed ? { fileGenerationAllowed: true } : {}),
+      workSnapshotProvider: () => ({
+        phase: derivePhase(),
+        running: scheduler.getRunningCount(),
+        queued: scheduler.getQueuedCount(),
+        agents: [...agents.values()].slice(0, 12).map((agent) => {
+          const employee = roster.employees.find((row) => row.id === agent.agentId);
+          const skill = roster.skills.find((row) => row.id === employee?.skillId);
+          return {
+            id: agent.agentId,
+            name: employee?.name ?? roster.lead?.name ?? agent.agentId,
+            role: employee?.role ?? roster.lead?.role ?? '',
+            status: agent.status,
+            capability: employee?.capability ?? roster.lead?.capability ?? '',
+            skill: skill?.name ?? null,
+            isLead: roster.lead?.id === agent.agentId,
+            isInUse: isAgentInUse(agent.agentId),
+            activeAssignmentId: activeAssignmentByAgent.get(agent.agentId)?.assignmentId ?? null,
+            steps: agent.steps?.length ?? 0,
+            streamingLength: agent.streamingText.length,
+          };
+        }),
+      }),
     };
   }
 
@@ -1612,16 +1628,14 @@ export function createTeamRunCoordinator(
   async function employeeTools(agentId?: string): Promise<AiToolDefinition[]> {
     // WR-05: advertise the write tool to the stable developer id, not the mutable name.
     const isDeveloper = agentId !== undefined && agentId === developerAgentId();
+    // T6S: full DB payload like the lead; `mutationPolicy:'read-only'` is the employee's
+    // structural refusal and the role gate still rejects every lead-only team tool.
     return [
-      ...getToolsForTurn(true, [], EMPLOYEE_READ_ONLY_ALLOWLIST),
-      ...EMPLOYEE_TEAM_TOOLS.filter((tool) =>
-        isDeveloper || !AGENT_DEVELOPER_ONLY_TEAM_TOOLS.has(normalizeToolName(tool.function.name))
+      ...AI_DATABASE_TOOLS,
+      ...TEAM_TOOL_DEFINITIONS.filter((tool) =>
+        !LEAD_ONLY_TEAM_TOOLS.has(normalizeToolName(tool.function.name)) &&
+        (isDeveloper || !AGENT_DEVELOPER_ONLY_TEAM_TOOLS.has(normalizeToolName(tool.function.name)))
       ),
-      ...(isDeveloper
-        ? TEAM_TOOL_DEFINITIONS.filter((tool) =>
-            AGENT_DEVELOPER_ONLY_TEAM_TOOLS.has(normalizeToolName(tool.function.name))
-          )
-        : []),
       ...mcpReadOnlyTools(),
       ...(await gatedAddenda()),
     ];
