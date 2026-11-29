@@ -403,11 +403,18 @@ Commit code: `29394738` (V5), `70b13df1` (fix night reviewer 1). Pure test mới
 - **Files modified:** `AIOfficeGame.tsx`, `aiOfficeGameV5.test.ts`
 - **Commit:** `70b13df1`
 
-STATE.md có thay đổi từ worker khác nên không cập nhật trong tác vụ này; chỉ báo điều phối. V6 (weather/tên/appearance) xếp hàng sau khi V5 chốt.
+**4. [Rule 1 - Bug] Finish task tự nhảy tab Kết quả**
+- **Found during:** coordinator báo hành vi khó chịu
+- **Issue:** `finishRef.current` gọi `setPhase('result')`, cướp tab đang xem của user
+- **Fix:** bỏ `setPhase`, giữ toast/counter; result vẫn ghi history qua `recordFinishedResult`; thêm OS notification qua `sendDesktopNotification` với dedupe `(event, taskId, agentId)`, respect `browserNotificationsEnabled`/category timer, chỉ gửi khi window không focus; event done/blocked/needs-input
+- **Files modified:** `AIOfficeGame.tsx`, `aiOfficeGameModel.ts`, `aiOfficeGameNotifications.ts`, `aiOfficeGameFinish.test.ts`, `aiOfficeGameNotifications.test.ts`
+- **Commit:** `abc599ac`
+
+STATE.md có thay đổi từ worker khác nên không cập nhật trong tác vụ này; chỉ báo điều phối. V6 xếp hàng sau khi V5 chốt, brief hiện tại gồm: weather, name label tên đầy đủ, appearance deterministic theo agentId, `workstationForAgent` đa dạng theo role/seniority (1/2 màn hình, PC, laptop, bàn giám đốc), scale roster 12, bàn ngang hàng có lối đi + sofa/pantry tách khu, cập nhật obstacle/ROAM_ZONES/culling; OS notification và fix finish đã làm ở `abc599ac`. Chưa triển khai V6.
 
 ## Self-Check: PASSED
 
 - 11 file created/updated tồn tại trên disk.
-- 10 commit hash tồn tại trong git history (thêm `29394738`, `70b13df1`).
-- Scoped test 73/73 sau fix night, tsc sạch, build exit 0, isolation diff chỉ game + SUMMARY.
+- 11 commit hash tồn tại trong git history (thêm `29394738`, `70b13df1`, `abc599ac`).
+- Scoped test 81/81 sau fix finish/notification, tsc sạch, build exit 0, isolation diff chỉ game + SUMMARY.
 - Chrome thật FPS 60, pageerror rỗng; console error duy nhất là LLM provider local `localhost:20128` ngoài scope.
