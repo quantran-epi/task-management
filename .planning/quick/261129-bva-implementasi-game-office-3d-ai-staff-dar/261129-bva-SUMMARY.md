@@ -410,7 +410,7 @@ Commit code: `29394738` (V5), `70b13df1` (fix night reviewer 1). Pure test mới
 - **Files modified:** `AIOfficeGame.tsx`, `aiOfficeGameModel.ts`, `aiOfficeGameNotifications.ts`, `aiOfficeGameFinish.test.ts`, `aiOfficeGameNotifications.test.ts`
 - **Commit:** `abc599ac`
 
-STATE.md có thay đổi từ worker khác nên không cập nhật trong tác vụ này; chỉ báo điều phối. V6 xếp hàng sau khi V5 chốt, brief hiện tại gồm: weather, name label tên đầy đủ, appearance deterministic theo agentId, `workstationForAgent` đa dạng theo role/seniority (1/2 màn hình, PC, laptop, bàn giám đốc), scale roster 12, bàn ngang hàng có lối đi + sofa/pantry tách khu, cập nhật obstacle/ROAM_ZONES/culling; OS notification và fix finish đã làm ở `abc599ac`. Chưa triển khai V6.
+STATE.md có thay đổi từ worker khác nên không cập nhật trong tác vụ này; chỉ báo điều phối. V6 xếp hàng sau khi V5 chốt, brief hiện tại gồm: weather, name label tên đầy đủ (không che mặt, tool/progress xuống dòng), appearance deterministic theo agentId + nhân vật chibi-lite cute (head/body lớn hơn, mặt bo tròn, mắt to highlight, má hồng, tóc/phụ kiện bo góc, pastel hài hoà, gesture đi/ngồi/gõ mềm mại), `workstationForAgent` đa dạng theo role/seniority (1/2 màn hình, PC, laptop, bàn giám đốc), scale roster 12, bàn ngang hàng có lối đi + sofa/pantry tách khu, cập nhật obstacle/ROAM_ZONES/culling, Chrome close-up + overview FPS ~60; OS notification và fix finish đã làm ở `abc599ac`. Chưa triển khai V6.
 
 ## Self-Check: PASSED
 
