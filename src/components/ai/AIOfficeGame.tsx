@@ -359,8 +359,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       setUiTick((tick) => tick + 1);
       setPositions(window.__aiOfficeGame?.positions() ?? []);
     }, 500);
-    const envTimer = window.setInterval(() => setEnvHour(new Date().getHours()), 5000);
-    return () => { window.clearInterval(timer); window.clearInterval(envTimer); };
+    return () => window.clearInterval(timer);
   }, []);
 
   const stageRef = useRef<HTMLDivElement>(null);
@@ -379,13 +378,11 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   toastRef.current = pushToast;
 
   const setHour = useCallback((hour: number) => {
-    setManualHour(hour);
-    setEnvHour(hour);
     apiRef.current?.setHour(hour);
   }, []);
   const cycleTime = useCallback(() => {
-    const index = (TIME_STOPS as readonly number[]).indexOf(envHour);
-    setHour(TIME_STOPS[(index + 1) % TIME_STOPS.length] ?? 9);
+    const next = (TIME_STOPS as readonly number[]).find((hour) => hour > envHour) ?? TIME_STOPS[0] ?? 9;
+    setHour(next);
   }, [envHour, setHour]);
   const eventRef = useRef(pushEvent);
   eventRef.current = pushEvent;
@@ -497,7 +494,8 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     const scene = new THREE.Scene();
     const bgColor = 0xe8f0f5;
     scene.background = new THREE.Color(bgColor);
-    scene.fog = new THREE.Fog(bgColor, 22, 40);
+    const sceneFog = new THREE.Fog(bgColor, 22, 40);
+    scene.fog = sceneFog;
     const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 100);
     camera.position.set(10, 8, 13);
     const controls = new OrbitControls(camera, canvas);
@@ -542,8 +540,18 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     const SKY = {
       day: { bg: 0xe8f0f5, sun: 0xfff3dc, hemi: 0xffffff, ground: 0xbda989 },
       dusk: { bg: 0xf6dcc4, sun: 0xffd4a2, hemi: 0xffe6cc, ground: 0x9c7b6a },
-      night: { bg: 0x1d2a44, sun: 0x8fa8ff, hemi: 0x9fb5ff, ground: 0x2b3560 },
+      night: { bg: 0x101a2e, sun: 0x4f6bb5, hemi: 0x7187bb, ground: 0x19223d },
     } as const;
+    // Night readability comes from a few warm local lamps, not a flat daylight tint.
+    const warmLamps = [
+      new THREE.PointLight(0xffcf8a, 0, 5.5, 2),
+      new THREE.PointLight(0xffd9a2, 0, 5, 2),
+      new THREE.PointLight(0xffc27a, 0, 4.5, 2),
+    ];
+    warmLamps[0]?.position.set(1.2, 3.4, 0.4);
+    warmLamps[1]?.position.set(0.4, 2.3, 2.1);
+    warmLamps[2]?.position.set(-3.1, 1.8, 3.6);
+    warmLamps.forEach((lamp) => scene.add(lamp));
     let currentHour = new Date().getHours();
     let darkTheme = false;
     const applyHour = (hour: number) => {
@@ -554,13 +562,18 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       const bg = new THREE.Color(palette.bg);
       if (darkTheme) bg.multiplyScalar(0.86);
       scene.background = bg;
-      if (scene.fog) scene.fog.color.copy(bg);
+      sceneFog.color.copy(bg);
+      sceneFog.near = phase === 'night' ? 13 : 22;
+      sceneFog.far = phase === 'night' ? 31 : 40;
       hemi.color.setHex(palette.hemi);
       hemi.groundColor.setHex(palette.ground);
-      hemi.intensity = phase === 'night' ? 1.05 : phase === 'dusk' ? 1.25 : 1.5;
+      hemi.intensity = phase === 'night' ? 0.52 : phase === 'dusk' ? 1.25 : 1.5;
       sun.color.setHex(palette.sun);
-      sun.intensity = phase === 'night' ? 0.45 + sunlight * 0.25 : phase === 'dusk' ? 1.2 + sunlight * 0.95 : 1.15 + sunlight * 0.95;
+      sun.intensity = phase === 'night' ? 0.16 + sunlight * 0.06 : phase === 'dusk' ? 1.2 + sunlight * 0.95 : 1.15 + sunlight * 0.95;
       sun.position.set(7 + Math.cos(hour / 24 * Math.PI * 2) * 3, phase === 'night' ? 9 : 12, 8);
+      warmLamps.forEach((lamp, index) => {
+        lamp.intensity = phase === 'night' ? [2.6, 2.1, 1.7][index] ?? 1.8 : 0;
+      });
     };
     applyHour(currentHour);
 
@@ -980,9 +993,11 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       dust.add(mesh);
       dustSeeds.push({ mesh, x, y, seed });
     }
+    const leafAnchor = new THREE.Vector3(7.1, 1.8, 3.4);
+    const dustAnchor = new THREE.Vector3(-3.6, 1.8, -4.3);
     const animateAmbience = (time: number, hour: number) => {
-      leaves.visible = camera.position.distanceTo(new THREE.Vector3(7.1, 1.8, 3.4)) <= 24;
-      dust.visible = hour < 17 && camera.position.distanceTo(new THREE.Vector3(-3.6, 1.8, -4.3)) <= 18;
+      leaves.visible = camera.position.distanceTo(leafAnchor) <= 24;
+      dust.visible = hour < 17 && camera.position.distanceTo(dustAnchor) <= 18;
       if (leaves.visible) for (const leaf of leafSeeds) {
         leaf.mesh.rotation.z = Math.sin(time * 0.9 + leaf.seed) * 0.16;
         leaf.mesh.position.y = leaf.baseY + Math.sin(time * 1.2 + leaf.seed) * 0.04;
@@ -1612,7 +1627,10 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         darkTheme = dark;
         applyHour(currentHour);
       },
-      setHour: applyHour,
+      setHour(hour) {
+        applyHour(hour);
+        window.dispatchEvent(new CustomEvent('ai-office-hour', { detail: hour }));
+      },
       setCamera,
       focusAgent,
       metrics: () => ({
@@ -1717,11 +1735,15 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     return () => window.clearInterval(timer);
   }, [manualHour]);
   useEffect(() => { apiRef.current?.setHour(envHour); }, [envHour]);
-  // Debug/UAT writes go through the same React handler so the pill follows the scene.
+  // Scene hour changes (debug/UAT/button) propagate to the React pill via one event.
   useEffect(() => {
-    const api = window.__aiOfficeGame;
-    if (api) api.setHour = setHour;
-  }, [setHour]);
+    const onHour = (event: Event) => {
+      const hour = (event as CustomEvent<number>).detail;
+      if (typeof hour === 'number') { setManualHour(hour); setEnvHour(hour); }
+    };
+    window.addEventListener('ai-office-hour', onHour);
+    return () => window.removeEventListener('ai-office-hour', onHour);
+  }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (typingInForm(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;

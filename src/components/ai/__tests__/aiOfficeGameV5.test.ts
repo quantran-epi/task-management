@@ -66,6 +66,23 @@ describe('UI V5 — time / obstacle / preset pure', () => {
   it('setHour manual không bị tick đồng hồ tự động ghi đè', () => {
     const src = readFileSync('src/components/ai/AIOfficeGame.tsx', 'utf8');
     expect(src).toContain('if (manualHour === null) setEnvHour(new Date().getHours());');
-    expect(src).toContain('setManualHour(hour);');
+    expect(src).not.toContain('setInterval(() => setEnvHour(new Date().getHours()), 5000)');
+    expect(src).toContain("window.addEventListener('ai-office-hour', onHour)");
+    expect(src).toContain('window.dispatchEvent(new CustomEvent(\'ai-office-hour\', { detail: hour }))');
+  });
+
+  it('ban đêm dùng nền tối, fog đậm và 3 đèn ấm cục bộ; day/dusk không bật đèn', () => {
+    const src = readFileSync('src/components/ai/AIOfficeGame.tsx', 'utf8');
+    expect(src).toContain('night: { bg: 0x101a2e, sun: 0x4f6bb5, hemi: 0x7187bb, ground: 0x19223d }');
+    expect(src).toContain('sceneFog.near = phase === \'night\' ? 13 : 22;');
+    expect(src).toContain('hemi.intensity = phase === \'night\' ? 0.52');
+    expect(src).toContain('new THREE.PointLight(0xffcf8a, 0, 5.5, 2)');
+    expect(src).toContain('lamp.intensity = phase === \'night\'');
+  });
+
+  it('cycleTime từ giờ lạ nhảy tới stop kế tiếp, không reset về 9', () => {
+    const src = readFileSync('src/components/ai/AIOfficeGame.tsx', 'utf8');
+    expect(src).toContain('(TIME_STOPS as readonly number[]).find((hour) => hour > envHour)');
+    expect(src).not.toContain('TIME_STOPS[(index + 1) % TIME_STOPS.length]');
   });
 });
