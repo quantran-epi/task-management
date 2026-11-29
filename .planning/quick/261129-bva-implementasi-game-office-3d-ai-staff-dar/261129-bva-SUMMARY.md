@@ -305,6 +305,18 @@ Scoped tests 39/39, `tsc --noEmit` sạch (lỗi DOCX worker đã tự được 
 
 Scoped tests 51/51, `tsc --noEmit` sạch, build exit 0, lint 1 lỗi pre-existing. Chrome desktop: moved=true, maxStep 0.048, states walking/idle, FPS 59, `errors=[]`.
 
+## Vòng cuối FIX (5 finding)
+
+| Finding | Trạng thái | Evidence |
+|---------|------------|----------|
+| Cache adjacency chỉ dùng khi không occupied | FIXED | `cachedNavEdge` dùng static cache làm base, chỉ recompute cạnh chạm occupied; occupied 207ms → 25.85ms, no-occupied 3.71ms |
+| `safeDestination` đứng gần tại chỗ / trả from | FIXED | scan ngược từ đích + fallback lattice node gần đích nhất; test tiến gần đích, mọi segment clear |
+| Roam gán nhầm `runtime.pathIndex` | FIXED | chỉ cập nhật `roamIndex` |
+| Compact lồng marker cũ | FIXED | lọc marker trước khi gom, truncate 1200 ký tự; test compact lặp chỉ 1 marker |
+| Clear/draft/switch giữ nguyên | DONE | test 54/54 |
+
+Scoped tests 54/54, tsc sạch, build exit 0, lint 1 lỗi pre-existing. Chrome desktop FPS 60, errors [], overflow 0.
+
 ## Isolation Check
 
 - `git diff --name-only | grep -E 'AIPopoutView|AIChatContext|teamRunCoordinator|TeamWorkspace|aiOfficeRepo|telegram|standalone'` → trống.
