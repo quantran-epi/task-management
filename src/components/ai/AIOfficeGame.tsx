@@ -1052,6 +1052,13 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       S(cylGeo(0.045, 0.045, 0.24, 10), metal, 0.05, 0.93, -0.3);
       S(cylGeo(0.18, 0.2, 0.05, 12), metal, 0.05, 0.84, -0.3);
       S(roundedGeo(0.72, 0.045, 0.25, 0.03), light, 0.05, 0.86, 0.28);
+      // R6F: director desk lip trimmed so Box3(desk).maxZ leaves a 0.16–0.22m chair gap.
+      if (director) {
+        S(roundedGeo(0.72, 0.14, 0.04, 0.02), material(0xc9a76a, 0.45, { metalness: 0.35 }), 0, 0.91, 0.73);
+        S(roundedGeo(0.6, 0.04, 0.01, 0.004), material(0xfff2d1, 0.7, { emissive: 0xffe0a0, emissiveIntensity: 0.2 }), 0, 0.91, 0.755);
+        S(roundedGeo(0.36, 0.018, 0.01, 0.004), material(0x5b432f, 0.8), -0.1, 0.88, 0.757);
+        S(roundedGeo(1.5, 0.02, 0.22, 0.01), material(0x7d5b42, 0.86), 0, 0.87, 0.72);
+      }
       // Dây chạy ra sau monitor, không cắt bàn phím.
       S(roundedGeo(0.012, 0.012, 0.34, 0.004), material(0x35435a, 0.85), 0.05, 0.96, -0.06);
       S(roundedGeo(0.012, 0.012, 0.16, 0.004), material(0x35435a, 0.85), 0.28, 0.82, -0.29, 0, 0.5);
@@ -1499,7 +1506,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       if (frozen && runtime.state === 'sitting') runtime.sitPhase = 1;
       if (seated) {
         const seat = seatMap[runtime.id]!;
-        const seatTopY = seat.kind === 'meeting' || runtime.active?.category === 'meeting' ? 0.5375 : 0.62;
+        const seatTopY = seat.kind === 'meeting' ? 0.5375 : 0.62;
         // CapsuleGeometry(0.3,0.5): half-height .55. Lift only the upper body so the real
         // Box3(torso) bottom lands exactly on the cushion; legs stay grounded (root.y=0).
         const lift = seatTopY - (1.02 - TORSO_HALF);
@@ -2054,7 +2061,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
           sitPhase: round(runtime.sitPhase),
           torsoY: round(runtime.torso.position.y),
           torsoBottomY: round(new THREE.Box3().setFromObject(runtime.torso).min.y),
-          seatTopY: seat.kind === 'meeting' || runtime.active?.category === 'meeting' ? 0.5375 : 0.62,
+          seatTopY: seat.kind === 'meeting' ? 0.5375 : 0.62,
           headY: round(runtime.head.position.y),
           armX: [round(runtime.armL.rotation.x), round(runtime.armR.rotation.x)],
           legX: [round(runtime.legL.rotation.x), round(runtime.legR.rotation.x)],
