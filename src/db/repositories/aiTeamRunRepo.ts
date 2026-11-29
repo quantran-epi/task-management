@@ -179,6 +179,40 @@ export async function transitionAssignment(
   });
 }
 
+/**
+ * 261129-v3o: record the real message id of an agent→USER NeedInput question.
+ * D-09: this repo writes ONLY the optional field; runStatus stays under `transitionAssignment`.
+ */
+export async function recordNeedInputQuestion(
+  assignmentId: string,
+  questionId: string,
+  db: TaskPlannerDatabase = defaultDb
+): Promise<boolean> {
+  return db.transaction('rw', db.aiTeamAssignments, async () => {
+    const existing = await db.aiTeamAssignments.get(assignmentId);
+    if (!existing) return false;
+    if (existing.runStatus === 'done' || existing.runStatus === 'stopped' || existing.runStatus === 'error' || existing.runStatus === 'skipped') return false;
+    // Một attempt có tối đa 1 câu hỏi; attempt/tool mới có row riêng.
+    if (existing.needInputMessageId) return false;
+    await db.aiTeamAssignments.put({ ...existing, needInputMessageId: questionId });
+    return true;
+  });
+}
+
+/** Clear the answered question link after a successful CEO follow-up. Status untouched. */
+export async function clearNeedInputQuestion(
+  assignmentId: string,
+  db: TaskPlannerDatabase = defaultDb
+): Promise<void> {
+  await db.transaction('rw', db.aiTeamAssignments, async () => {
+    const existing = await db.aiTeamAssignments.get(assignmentId);
+    if (!existing?.needInputMessageId) return;
+    const { needInputMessageId: _cleared, ...rest } = existing;
+    void _cleared;
+    await db.aiTeamAssignments.put(rest);
+  });
+}
+
 export async function getAssignment(
   id: string,
   db: TaskPlannerDatabase = defaultDb

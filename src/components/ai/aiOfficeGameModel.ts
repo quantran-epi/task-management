@@ -96,6 +96,8 @@ export interface GameAgentActive {
   batchId: string;
   task: string;
   runStatus: AiTeamAssignmentRunStatus;
+  /** Real agent→USER question message id; NeedInput tray uses this, not a fake status. */
+  needInputMessageId?: string | undefined;
   startedAt?: string | undefined;
   tools: string[];
   category: GameCategory;
@@ -257,6 +259,7 @@ export function deriveGameView(input: GameViewInput): GameView {
         batchId: row.batchId,
         task: row.task,
         runStatus: row.runStatus,
+        ...(row.needInputMessageId ? { needInputMessageId: row.needInputMessageId } : {}),
         ...(row.startedAt ? { startedAt: row.startedAt } : {}),
         tools: extractTools(row.task),
         category,
@@ -424,7 +427,7 @@ export const ONBOARD_KEY = 'taskmate-ai-office-onboard-v1';
 export type TimelineKind = 'assign' | 'done' | 'queue';
 export interface TimelineEvent { id: string; kind: TimelineKind; at: number }
 export interface ToastItem { id: string; kind: 'success' | 'queue' | 'error'; text: string; at: number }
-export type Phase = 'assign' | 'track' | 'result';
+export type Phase = 'assign' | 'track' | 'result' | 'all';
 
 export function appendTimelineEvent(events: readonly TimelineEvent[], event: TimelineEvent): TimelineEvent[] {
   return [...events, event].slice(-6);
@@ -453,6 +456,7 @@ export function phaseFromKey(code: string): Phase | null {
   if (code === 'Digit1') return 'assign';
   if (code === 'Digit2') return 'track';
   if (code === 'Digit3') return 'result';
+  if (code === 'Digit4') return 'all';
   return null;
 }
 

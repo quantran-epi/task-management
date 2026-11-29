@@ -117,6 +117,7 @@ import {
   getBatch,
   listBatchAssignments,
   openBatch,
+  recordNeedInputQuestion,
   transitionAssignment,
 } from '../../../db/repositories/aiTeamRunRepo';
 import { generateId } from '../../../utils/uuid';
@@ -339,7 +340,8 @@ export interface TeamRunCoordinator {
    * read it at its next round; `'refused'` means the addressed agent already settled (the
    * leader answers instead); `'blocked'` means the coordinator is disposed.
    */
-  send(text: string, attachments?: string[]): Promise<'started' | 'steered' | 'refused' | 'blocked'>;
+  /** 261129-v3o: structured correlation for NeedInput follow-ups, additive. */
+  send(text: string, attachments?: string[], options?: { replyToId?: string; assignmentId?: string }): Promise<'started' | 'steered' | 'refused' | 'blocked'>;
   /**
    * Internal seam (D-09/D-22): the ONE terminal writer for an attempt. 37-04's `stopAgent`
    * and `abortAll` call it; exported so the "exactly one report row under concurrency"
@@ -3237,7 +3239,8 @@ export function createTeamRunCoordinator(
 
   async function send(
     text: string,
-    attachments?: string[]
+    attachments?: string[],
+    correlation?: { replyToId?: string; assignmentId?: string }
   ): Promise<'started' | 'steered' | 'refused' | 'blocked'> {
     // D-18: a disposed coordinator is inert. Nothing may start, persist or register — and
     // no state change will ever make it work again, so the caller must not requeue.
@@ -3277,6 +3280,8 @@ export function createTeamRunCoordinator(
         role: 'user',
         content: text,
         ...(attachments && attachments.length > 0 ? { attachments: [...attachments] } : {}),
+        ...(correlation?.replyToId ? { replyToId: correlation.replyToId } : {}),
+        ...(correlation?.assignmentId ? { assignmentId: correlation.assignmentId } : {}),
       },
       db
     );
@@ -3298,6 +3303,8 @@ export function createTeamRunCoordinator(
         content: text,
         kind: targets.length > 0 ? 'instruction' : 'chat',
         ...(attachments && attachments.length > 0 ? { attachments: [...attachments] } : {}),
+        ...(correlation?.replyToId ? { replyToId: correlation.replyToId } : {}),
+        ...(correlation?.assignmentId ? { assignmentId: correlation.assignmentId } : {}),
         createdAt: row.createdAt,
       },
       db
@@ -3454,6 +3461,15 @@ export function createTeamRunCoordinator(
       },
       db
     );
+    // 261129-v3o: when an agent asks the USER, remember the real question id on the active
+    // assignment so a follow-up can reply with a structured `replyToId`. CAS null = lost race,
+    // silently ignored. Never fabricate an id from report/instruction rows.
+    if (to.includes(USER_PARTICIPANT_ID)) {
+      const active = activeAssignmentByAgent.get(fromId);
+      if (active) {
+        await recordNeedInputQuestion(active.assignmentId, logRow.id, db);
+      }
+    }
     // Same stall assumption as the composer path: an idle leader must be woken by a real
     // follow-up turn, not left to a busy turn's drain that ends without answering. Claim
     // synchronously beside the append.

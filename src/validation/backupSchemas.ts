@@ -856,6 +856,7 @@ export const BackupAiTeamAssignmentRecordSchema = z.strictObject({
   endedAt: z.string().optional(),
   instructionMessageId: uuidSchema.optional(),
   reportMessageId: uuidSchema.optional(),
+  needInputMessageId: uuidSchema.optional(),
   // Retained ONLY so a pre-37.1 backup restores; the field is no longer written or read.
   steerMessageIds: z.array(uuidSchema).optional(),
   tokenUsage: z

@@ -53,6 +53,7 @@ describe('UX vòng 2 logic — RED', () => {
     expect(phaseFromKey('Digit1')).toBe('assign');
     expect(phaseFromKey('Digit2')).toBe('track');
     expect(phaseFromKey('Digit3')).toBe('result');
+    expect(phaseFromKey('Digit4')).toBe('all');
     expect(phaseFromKey('KeyF')).toBeNull();
   });
 

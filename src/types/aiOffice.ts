@@ -261,6 +261,8 @@ export interface AiTeamAssignment {
   endedAt?: string | undefined;
   instructionMessageId?: string | undefined;
   reportMessageId?: string | undefined;
+  /** 261129-v3o: real message id of an agent→user NeedInput question, for structured follow-up. */
+  needInputMessageId?: string | undefined;
   tokenUsage?: ChatTokenUsage | undefined;
   /** Phase 38 D-11/D-23: attempt-level split usage, written by the run ledger. */
   inputTokens?: number | undefined;

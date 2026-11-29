@@ -46,3 +46,12 @@ Bản chốt architect + UX cross-check SIGN-OFF v3. Implementation bám Hybrid 
 - Test runtime thật `aiOfficeGameFlowClear.test.ts`: fake-indexeddb + TaskPlannerDatabase, seed thread/message/route/cursor, assert xoá sạch team, giữ lại team khác (KHÔNG phải source-string).
 - HUD không còn hardcode "giới hạn 12 concurrent"; số chạy/xếp hàng lấy từ coordinator runtime (xem M1).
 - Gate: 3 file scoped 21/21, tsc sạch, eslint 2 file đổi sạch, build exit 0, Chrome 1400×900 FPS 60, overflow 0, pageerror=[], ảnh `v3o-clear-fix.png`. Port 4187 tạm đã đóng.
+
+## Hybrid C review convergence — WIP chốt commit
+
+- HUD: runtime-only `getRunningCount()/getQueuedCount()` từ coordinator, không fallback local; label 'chưa rõ' + 'chưa có phiên leader'.
+- UI: 4 tab (tab 04 'Tất cả việc'), ⌘K palette theo ACTIVE TAB state, 4 lệnh, Escape/phase auto-close, reply-agent dùng `replyNeedInput` có `{replyToId, assignmentId}` thật, banner/HUD/camera tách hàng, camera 900 nằm trong stage, minimap ẩn ≤900, onboard ẩn mặc định + nút ?, clear transcript 2-step giữ `chatThreads` shell.
+- NeedInput structured: SCHEMA_V32 additive, `AiTeamAssignment.needInputMessageId`, backup v15 strictObject optional field, repo `recordNeedInputQuestion` (không đổi status, không overwrite trong cùng attempt) + `clearNeedInputQuestion` sau reply success, coordinator wire-up khi agent gửi cho USER, UI tray/notable lọc theo field.
+- Leader-only: `pickQuickAssignment` target leader, quick delegate gọi `delegateToLeader`, permission `can('user','dispatch')`, agent không dispatch.
+- Chờ sếp review sau: threshold gap bàn-ghế; preset close camera cận cảnh riêng (hiện chưa có preset close trong code — không alias reset).
+- Gate: scoped 6 file 49/49, tsc exit 0, build exit 0. Commit WIP KHÔNG push.

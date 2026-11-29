@@ -31,6 +31,7 @@ import {
   SCHEMA_V29,
   SCHEMA_V30,
   SCHEMA_V31,
+  SCHEMA_V32,
 } from './schema';
 import type {
   Task,
@@ -739,6 +740,9 @@ export class TaskPlannerDatabase extends Dexie {
     // Phase 52 (D-01/D-02): store `crMilestones` mới, rỗng. Không backfill — task cũ
     // giữ nguyên không có milestoneId, sẽ hiện ở nhóm "Chưa gán mốc" ở UI sau.
     this.version(31).stores(SCHEMA_V31);
+
+    // 261129-v3o: additive optional `needInputMessageId` on aiTeamAssignments; no backfill.
+    this.version(32).stores(SCHEMA_V32);
 
     // Multi-tab concurrency handlers (DATA-04, D-09, D-10)
     this.on('blocked', () => {

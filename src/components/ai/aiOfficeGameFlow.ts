@@ -34,7 +34,8 @@ export async function gameFlowContext(db: TaskPlannerDatabase): Promise<GameFlow
 /** Plain text is addressed to the leader by the coordinator's own routing rule. */
 export async function sendCeoCommand(
   db: TaskPlannerDatabase,
-  text: string
+  text: string,
+  correlation?: { replyToId?: string; assignmentId?: string }
 ): Promise<'started' | 'steered' | 'refused' | 'blocked'> {
   const context = await gameFlowContext(db);
   if (!context.teamId || !context.leaderId) return 'refused';
@@ -62,7 +63,7 @@ export async function sendCeoCommand(
     }));
   })();
   if (!coordinator) return 'blocked';
-  return coordinator.send(text);
+  return coordinator.send(text, undefined, correlation);
 }
 
 /** Clear BOTH projections of a team transcript + cursors, in one transaction. */

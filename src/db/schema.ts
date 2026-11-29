@@ -220,4 +220,8 @@ export const SCHEMA_V31 = {
   crMilestones: 'id, crId',
 } as const;
 
-export const LATEST_SCHEMA_VERSION = 31;
+export const SCHEMA_V32 = {
+  ...SCHEMA_V31,
+} as const;
+
+export const LATEST_SCHEMA_VERSION = 32;
