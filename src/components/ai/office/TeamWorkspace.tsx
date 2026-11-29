@@ -1169,10 +1169,13 @@ export const TeamWorkspace: React.FC<TeamWorkspaceProps> = ({
                     streamingText: '',
                     streamingStatusLabel: null,
                     pendingApproval: snapshot.pendingApproval,
+                    approvalAgentId: snapshot.pendingApprovals[0]?.agentId,
                   }}
                   onSubmit={handleSubmit}
                   onStop={() => coordinator?.abortAll()}
-                  onResolveApproval={(approved) => coordinator?.resolveApproval(approved)}
+                  onResolveApproval={(approved, agentId) => {
+                    coordinator?.resolveApproval(approved, agentId);
+                  }}
                   onRetry={handleRetry}
                   error={sendError?.code === 'NO_LEAD' ? null : sendError}
                   toolbox={{

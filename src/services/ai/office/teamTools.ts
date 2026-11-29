@@ -599,8 +599,9 @@ function teamWorkSnapshot(ctx: TeamToolContext): string {
   let text = JSON.stringify({ ...base, agents, assignments });
   // Wrap text can be large; drop rows until the serialized snapshot fits 8 KB.
   while (text.length > 8192 && (agents.length > 0 || assignments.length > 0)) {
-    if (agents.length > 0) agents.pop();
-    else assignments.pop();
+    // G4: keep roster/capability first; assignment detail is the droppable projection.
+    if (assignments.length > 0) assignments.pop();
+    else agents.pop();
     text = JSON.stringify({ ...base, ...(agents.length < Math.min(12, source.agents.length) ? { truncated: true } : {}), agents, assignments });
   }
   return text;

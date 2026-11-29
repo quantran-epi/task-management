@@ -11,6 +11,7 @@ import type { AiTeamAssignment, AiTeamBatch, AiTeamMember } from '../../types/ai
 import { MarkdownContentRenderer } from './ChatMessageBubble';
 import { createGameChatTurn, type GameChatTurn } from './aiOfficeGameChat';
 import type { ChatTurnApprovalInfo } from './runtime/chatTurnRuntime';
+import type { TeamRunSnapshot } from '../../services/ai/office/teamRunCoordinator';
 import { Button } from '../ui';
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
@@ -344,6 +345,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const [leaderSkills, setLeaderSkills] = useState<Record<string, string>>({});
   const [delegating, setDelegating] = useState(false);
   const [needInputReply, setNeedInputReply] = useState<Record<string, string>>({});
+  const [needInputSending, setNeedInputSending] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const replyNeedInputRef = useRef<(agentId: string, assignmentId: string, text: string) => Promise<void>>(async () => undefined);
 
@@ -675,11 +677,16 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     const row = data.assignments.find((assignment) => assignment.id === assignmentId);
     const replyToId = row?.needInputMessageId;
     const agent = view.agents.find((candidate) => candidate.id === agentId);
+    const member = data.memberships.find((row) => row.agentId === agentId && row.teamId === flowContext.teamId);
+    if (!agent || !member) {
+      setStatus({ text: 'Không thể phản hồi: agent hỏi không còn trong nhóm.', blocked: true });
+      return;
+    }
     // T6U F2: real mention routes the reply to the asking agent; ledger ids are correlation only.
-    const mention = `@[${agent?.name ?? agentId}](agent:${agentId})`;
+    const mention = `@[${agent.name}](agent:${agentId})`;
     const outcome = await sendCeoCommand(
       db,
-      `${mention} Trả lời yêu cầu input của ${agent?.name ?? agentId} (${assignmentId}): ${trimmed}`,
+      `${mention} Trả lời yêu cầu input của ${agent.name} (${assignmentId}): ${trimmed}`,
       { ...(replyToId ? { replyToId } : {}), assignmentId }
     );
     if (outcome === 'blocked' || outcome === 'refused') {
@@ -690,7 +697,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     setNeedInputReply((old) => ({ ...old, [`${agentId}:${assignmentId}`]: '' }));
     setStatus({ text: `Đã gửi phản hồi NeedInput · assignmentId ${assignmentId}${replyToId ? ` · replyToId ${replyToId}` : ''} · follow-up, không resume step.`, blocked: false });
     pushToast('success', `Phản hồi ${assignmentId} đã gửi`);
-  }, [db, data.assignments, pushToast, view.agents]);
+  }, [db, data.assignments, data.memberships, flowContext.teamId, pushToast, view.agents]);
   replyNeedInputRef.current = replyNeedInput;
 
   const clearTranscript = useCallback(async () => {
@@ -2313,6 +2320,15 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
 
   // HUD reads the real scheduler, not the local assignment overlay.
   const runtimeCoordinator = flowContext.teamId ? peekRun(db, flowContext.teamId) : undefined;
+  // T6U G2b/G4: coordinator cards live outside TeamWorkspace; the game rail subscribes directly.
+  const [runSnapshot, setRunSnapshot] = useState<TeamRunSnapshot | null>(null);
+  useEffect(() => {
+    if (!runtimeCoordinator) { setRunSnapshot(null); return undefined; }
+    setRunSnapshot(runtimeCoordinator.getState());
+    return runtimeCoordinator.subscribe(() => setRunSnapshot(runtimeCoordinator.getState()));
+  }, [runtimeCoordinator]);
+  const coordinatorApprovals = runSnapshot?.pendingApprovals ?? [];
+  const coordinatorPlan = runSnapshot?.pendingPlan ?? runSnapshot?.lastPlan ?? null;
   // Không fallback số local overlay — khi chưa có phiên leader, HUD nói rõ là chưa có.
   const displayRunning = runtimeCoordinator?.getRunningCount();
   const displayQueued = runtimeCoordinator?.getQueuedCount();
@@ -2556,7 +2572,12 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
                   placeholder="Phản hồi cho leader/agent…"
                   aria-label={`Phản hồi ${agent.name}`}
                 />
-                <button type="button" onClick={() => void replyNeedInput(agent.id, agent.active?.assignmentId ?? '', needInputReply[key] ?? '')}>Phản hồi</button>
+                <button type="button" disabled={needInputSending} onClick={async () => {
+                  if (needInputSending) return;
+                  setNeedInputSending(true);
+                  try { await replyNeedInput(agent.id, agent.active?.assignmentId ?? '', needInputReply[key] ?? ''); }
+                  finally { setNeedInputSending(false); }
+                }}>Phản hồi</button>
               </div>
             );
           })}
@@ -2588,6 +2609,26 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
             }}
           >Ủy quyền cho Leader</button>
           <small>chờ rationale + duyệt · leader tự chia việc, CEO không dispatch trực tiếp</small>
+          {coordinatorApprovals.map((entry) => (
+            <div key={entry.agentId} className="ai-office-game__chat-approval" role="status" aria-label={`Xác nhận thay đổi của ${entry.agentId}`}>
+              <b>{entry.info.toolName}</b>
+              <span>{entry.info.summary}</span>
+              <div className="ai-office-game__chat-head-actions">
+                <Button danger onClick={() => runtimeCoordinator?.resolveApproval(false, entry.agentId)}>Từ chối</Button>
+                <Button type="primary" onClick={() => runtimeCoordinator?.resolveApproval(true, entry.agentId)}>Chấp thuận</Button>
+              </div>
+            </div>
+          ))}
+          {coordinatorPlan && (
+            <div className="ai-office-game__chat-approval" role="status" aria-label="Duyệt kế hoạch phân việc">
+              <b>Kế hoạch {coordinatorPlan.batchIndex}</b>
+              <span>{coordinatorPlan.assignments.map((row) => `${row.agentName}: ${row.task}`).join(' · ').slice(0, 400)}</span>
+              <div className="ai-office-game__chat-head-actions">
+                <Button danger onClick={() => runtimeCoordinator?.resolvePlan(false)}>Từ chối kế hoạch</Button>
+                <Button type="primary" onClick={() => runtimeCoordinator?.resolvePlan(true)}>Chấp thuận kế hoạch</Button>
+              </div>
+            </div>
+          )}
           <button
             type="button"
             className="ai-office-game__clear-transcript"

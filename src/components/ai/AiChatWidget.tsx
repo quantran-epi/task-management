@@ -59,6 +59,8 @@ export interface AiChatTurnSnapshot {
   streamingText: string;
   streamingStatusLabel: string | null;
   pendingApproval: ChatTurnApprovalInfo | null;
+  /** Optional host-owned routing key for team coordinator approvals. */
+  approvalAgentId?: string | undefined;
   toolLimitRounds?: number | null;
 }
 
@@ -70,7 +72,7 @@ export interface AiChatWidgetProps {
   /** Fire-and-forget: the host owns the turn hook and the composed messages. */
   onSubmit: (text: string) => void;
   onStop: () => void;
-  onResolveApproval: (approved: boolean) => void;
+  onResolveApproval: (approved: boolean, agentId?: string) => void;
   artifactApprovalState?: { stale?: boolean; applying?: boolean; error?: string } | undefined;
   artifactDecision?: 'approved' | 'rejected' | undefined;
   toolEventExtensions?: Record<string, React.ReactNode> | undefined;
@@ -491,13 +493,13 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
           {turn.pendingApproval.patch ? (
             <PatchDiffApprovalCard patch={turn.pendingApproval.patch} {...artifactApprovalState}
               {...(artifactDecision ? { decision: artifactDecision } : {})}
-              onApprove={() => onResolveApproval(true)} onReject={() => onResolveApproval(false)} />
+              onApprove={() => onResolveApproval(true, turn.approvalAgentId)} onReject={() => onResolveApproval(false, turn.approvalAgentId)} />
           ) : (
             <MutationApprovalCard
               toolName={turn.pendingApproval.toolName}
               summary={turn.pendingApproval.summary}
-              onApprove={() => onResolveApproval(true)}
-              onReject={() => onResolveApproval(false)}
+              onApprove={() => onResolveApproval(true, turn.approvalAgentId)}
+              onReject={() => onResolveApproval(false, turn.approvalAgentId)}
             />
           )}
         </div>

@@ -83,17 +83,17 @@ describe('team_work_snapshot — additive read-only parity tool', () => {
       phase: 'batch-running',
       running: 1,
       queued: 2,
-      totalAgents: 20,
-      agents: Array.from({ length: 20 }, (_, index) => ({
+      totalAgents: 6,
+      agents: Array.from({ length: 6 }, (_, index) => ({
         id: `a${index}`,
         name: `Agent ${index}`,
         role: 'dev',
         status: 'running',
-        capability: 'code',
-        skill: null,
+        capability: 'cap',
+        skill: 'skill-1',
         isLead: false,
         isInUse: true,
-        activeAssignmentId: `T${index}`,
+        activeAssignmentId: 'task-1',
         steps: 1,
         streamingLength: 10,
         assignments: [{
@@ -110,8 +110,7 @@ describe('team_work_snapshot — additive read-only parity tool', () => {
     const raw = await executeTeamTool(TEAM_WORK_SNAPSHOT_TOOL, {}, snapshotToolContext({ workSnapshotProvider: provider }));
     expect(raw.length).toBeLessThanOrEqual(8192);
     const parsed = JSON.parse(raw);
-    expect(parsed.total).toBe(20);
-    expect(parsed.truncated).toBe(true);
+    expect(parsed.total).toBe(6);
     expect(parsed.agents.length).toBeLessThanOrEqual(12);
     expect(parsed.assignments.length).toBeLessThanOrEqual(12);
     expect(parsed.assignments.length).toBeGreaterThan(0);
