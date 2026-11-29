@@ -358,9 +358,19 @@ Commit code: `178b62af`. Scoped tests 59/59 (4 file), `tsc --noEmit` sạch, `vi
 
 Commit code: `d57caa2e`. Pure test mới: `aiOfficeGameV4.test.ts` (5 test). Scoped tests 64/64 (5 file), `tsc --noEmit` sạch, `vite build` exit 0. `npm run lint`: 1 lỗi pre-existing tại `CommandPaletteModal.test.tsx` (import `antd` bị restrict, ngoài scope game). Chrome thật 1400/768, FPS 60, overflow 0, middle-drag đổi target, Shift+Arrow đạt clamp `[7.2, 4.8]`, phím `d` chỉ đổi camera/target giữ nguyên, object visible, pageerror rỗng; console error duy nhất là LLM provider local `localhost:20128` ngoài scope. Preview tạm 4174, browser/context/port/temp/ảnh UAT đã đóng/xoá; không đụng 5173 hay worker khác.
 
+## UI V4 — gộp warning reviewer cuối
+
+| Finding | Trạng thái | Evidence |
+|---------|------------|----------|
+| Reviewer 1: `controls.addEventListener('change', clampPan)` không bị gỡ trong dispose | FIXED | thêm `controls.removeEventListener('change', clampPan)` trong dispose; test source assert add/remove cặp nhau |
+| Reviewer 1 (NIT): ghế khách góc `1.4` đẩy ghế vào clearance bàn phụ | FIXED | đổi góc `0.9`; toạ độ `[-4.02,5.18]` nằm trong phòng (`z<=5.2`), không chồng `rect(-3.1,3.72,1.2,0.75)`; không cần circle riêng vì table obstacle đã phủ |
+| Reviewer 2: bể cá chưa có obstacle, route cắt qua kính | FIXED | thêm `rect(6.9,-1.0,1.5,0.62)`; test `from=[6.9,0] to=[6,-3]` xác nhận straight segment blocked, route đi vòng 10 điểm, mọi segment clear |
+
+Commit code gộp: `fcce3ff0`. Scoped tests `aiOfficeGameNav.test.ts` + `aiOfficeGameV4.test.ts`: 30/30 pass. `tsc --noEmit` exit 0. Không push. Không đụng file isolation, DOCX/sketch/telegram/worker khác. Temp probe `/tmp/v4-tank-probe*.mjs`, `/tmp/v4-final-tests.log` đã xoá; không có browser/preview/port do tác vụ này mở.
+
 ## Self-Check: PASSED
 
 - 6 file created/updated tồn tại trên disk.
-- 7 commit hash tồn tại trong git history (thêm `6edc65f2`, `178b62af`, `d57caa2e`).
-- Scoped test 64/64, tsc sạch, build exit 0, isolation diff trống.
+- 8 commit hash tồn tại trong git history (thêm `6edc65f2`, `178b62af`, `d57caa2e`, `fcce3ff0`).
+- Scoped test 30/30 sau fix cuối, tsc sạch, build exit 0, isolation diff trống.
 - Chrome thật FPS 60, pageerror rỗng; console error duy nhất là LLM provider local `localhost:20128` ngoài scope.
