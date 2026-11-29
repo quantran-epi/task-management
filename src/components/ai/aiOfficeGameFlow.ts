@@ -70,7 +70,7 @@ export async function clearGameTeamTranscript(
   db: TaskPlannerDatabase,
   teamId: string
 ): Promise<void> {
-  await db.transaction('rw', [db.chatMessages, db.teamMessages, db.teamReadCursors], async () => {
+  await db.transaction('rw', [db.chatThreads, db.chatMessages, db.teamMessages, db.teamReadCursors], async () => {
     const threadIds = await db.chatThreads.where('entityId').equals(teamId).primaryKeys();
     await db.chatMessages.where('threadId').anyOf(threadIds).delete();
     await db.teamMessages.where('teamId').equals(teamId).delete();

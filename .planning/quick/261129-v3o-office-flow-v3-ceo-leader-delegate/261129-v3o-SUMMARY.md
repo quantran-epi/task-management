@@ -39,3 +39,10 @@ Bản chốt architect + UX cross-check SIGN-OFF v3. Implementation bám Hybrid 
 - M2: nút "⚡ Giao nhanh" đổi thành "Ủy quyền nhanh cho Leader" (`AIOfficeGame.tsx:2303`), gọi `delegateToLeader(command)` có taskId + rationale/chờ duyệt; KHÔNG còn gọi `assignTask` local overlay.
 - Nit: UI `coordinator.send()` không nhận `replyToId` từ participant; đổi wording thành "correlation <assignmentId> · follow-up, không resume step" (`AIOfficeGame.tsx:548`), không hứa replyToId giả. Cần architect đổi wording chốt/nâng entrypoint ở phase sau nếu muốn replyToId thật.
 - Gate sau fix: scoped 6 file 55/55, tsc exit 0, eslint 3 file đổi sạch, build exit 0, Chrome 1400×900 FPS 60, pageerror=[], overflow 0, ảnh `v3o-review-fix.png` (UAT artifact). Port 4186 tạm đã đóng, không đụng 5173.
+
+## Code review CRITICAL FIX (clear transaction)
+
+- `aiOfficeGameFlow.ts:73` tx `rw` scope thiếu `db.chatThreads` nhưng đọc `chatThreads.where('entityId')` → Dexie `NotFoundError`; local `setChatHistory({})` xoá trước, DB projections còn. Fix: thêm `db.chatThreads` vào store scope (`index scopeKey/entityId` có sẵn).
+- Test runtime thật `aiOfficeGameFlowClear.test.ts`: fake-indexeddb + TaskPlannerDatabase, seed thread/message/route/cursor, assert xoá sạch team, giữ lại team khác (KHÔNG phải source-string).
+- HUD không còn hardcode "giới hạn 12 concurrent"; số chạy/xếp hàng lấy từ coordinator runtime (xem M1).
+- Gate: 3 file scoped 21/21, tsc sạch, eslint 2 file đổi sạch, build exit 0, Chrome 1400×900 FPS 60, overflow 0, pageerror=[], ảnh `v3o-clear-fix.png`. Port 4187 tạm đã đóng.
