@@ -57,11 +57,11 @@ describe('UX vòng 2 logic — RED', () => {
     expect(phaseFromKey('KeyF')).toBeNull();
   });
 
-  it('idle badge dùng idleLine thay vì "rảnh"', () => {
-    // Source-level guard: badge label must read runtime.idleLine.
+  it('badge luôn giữ identity thật, idleLine chỉ sống trong bubble', () => {
     const src = fs.readFileSync('src/components/ai/AIOfficeGame.tsx', 'utf8');
-    expect(src).toContain(': runtime.idleLine;');
-    expect(src).not.toContain("? 'đi tới bàn' : 'rảnh';");
+    expect(src).toContain('runtime.badgeLabel.textContent = runtime.name;');
+    expect(src).not.toContain('runtime.badgeLabel.textContent = full ? label : runtime.name;');
+    expect(src).toContain('bubbleText(runtime)');
   });
 });
 
