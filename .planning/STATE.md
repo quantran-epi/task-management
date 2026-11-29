@@ -506,3 +506,4 @@ Progress: [██████████] 100%
 Last activity: 2026-11-27 - Completed quick task 261127-vya: SSH explorer untracked deep files materialized, viewer working-copy-first with WR-01 guard, global search + reveal include staged/untracked.
 
 Last activity: 2026-11-27 - Completed quick task 261127-mmz: PGID scan keeps partial bytes across wakeups, grants PGID only on complete line/EOF, bounded error diagnostic.
+| 177 | 261129-docx-media: classify AI chat provider errors instead of masking all as unavailable | 2026-11-29 | 99280620 | ✓ | — |
