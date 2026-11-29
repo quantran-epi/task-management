@@ -665,6 +665,15 @@
 .ai-office-game__asg-confirm-actions button:first-child { background: transparent; color: inherit; }
 .ai-office-game__asg-confirm-actions button:disabled { opacity: .6; cursor: not-allowed; }
 @media (max-width: 900px) {
-  .ai-office-game__asg-list { max-height: 120px; }
-  .ai-office-game__asg-targets { max-height: 140px; }
+  .ai-office-game__asg-list { max-height: 92px; }
+  .ai-office-game__asg-targets { max-height: 112px; }
+  /* 768 side sits below the stage: give the board the whole side height, not the residue
+     after the always-visible CEO rail. The rail collapses to its heading + CTA here. */
+  /* Compact rail to a single action row in the assign phase. */
+  /* Assign phase collapses the decorative rail so targets/ledger stay inside the fold. */
+  .ai-office-game__side:has(.ai-office-game__asg) .ai-office-game__leader-rail,
+  .ai-office-game__side:has(.ai-office-game__asg) > .ai-office-game__footnote { display: none; }
+  .ai-office-game__asg { gap: 5px; }
+  .ai-office-game__asg-section { padding: 6px; gap: 4px; }
+  .ai-office-game__asg-ledger { max-height: 72px; min-height: 32px; }
 }

@@ -1,0 +1,140 @@
+{
+  "ts": "2026-11-29T23:38:37.949Z",
+  "results": [
+    {
+      "width": 768,
+      "metrics": {
+        "panel": {
+          "h": 305,
+          "top": 547,
+          "bottom": 851,
+          "scroll": 361,
+          "client": 305
+        },
+        "draft": {
+          "h": 60,
+          "top": 642,
+          "bottom": 702,
+          "scroll": 60,
+          "client": 60
+        },
+        "targetsSection": {
+          "h": 36,
+          "top": 714,
+          "bottom": 749,
+          "scroll": 34,
+          "client": 34
+        },
+        "ledgerSection": {
+          "h": 108,
+          "top": 754,
+          "bottom": 862,
+          "scroll": 106,
+          "client": 106
+        },
+        "cta": {
+          "h": 25,
+          "top": 613,
+          "bottom": 638,
+          "scroll": 23,
+          "client": 23
+        }
+      },
+      "panelBottom": 851,
+      "reachable": true,
+      "overflow": 0,
+      "errors": [],
+      "screenshot": "/Users/tranducquan/Working/Personal/task-management/.planning/quick/261129-t6u-production-audit-fixes/assignment-board-768.png"
+    },
+    {
+      "width": 1280,
+      "metrics": {
+        "panel": {
+          "h": 477,
+          "top": 334,
+          "bottom": 811,
+          "scroll": 477,
+          "client": 477
+        },
+        "draft": {
+          "h": 60,
+          "top": 464,
+          "bottom": 524,
+          "scroll": 60,
+          "client": 60
+        },
+        "targetsSection": {
+          "h": 42,
+          "top": 540,
+          "bottom": 582,
+          "scroll": 40,
+          "client": 40
+        },
+        "ledgerSection": {
+          "h": 164,
+          "top": 589,
+          "bottom": 752,
+          "scroll": 162,
+          "client": 162
+        },
+        "cta": {
+          "h": 25,
+          "top": 433,
+          "bottom": 458,
+          "scroll": 23,
+          "client": 23
+        }
+      },
+      "panelBottom": 811,
+      "reachable": true,
+      "overflow": 0,
+      "errors": [],
+      "screenshot": "/Users/tranducquan/Working/Personal/task-management/.planning/quick/261129-t6u-production-audit-fixes/assignment-board-1280.png"
+    },
+    {
+      "width": 1600,
+      "metrics": {
+        "panel": {
+          "h": 477,
+          "top": 334,
+          "bottom": 811,
+          "scroll": 477,
+          "client": 477
+        },
+        "draft": {
+          "h": 60,
+          "top": 464,
+          "bottom": 524,
+          "scroll": 60,
+          "client": 60
+        },
+        "targetsSection": {
+          "h": 42,
+          "top": 540,
+          "bottom": 582,
+          "scroll": 40,
+          "client": 40
+        },
+        "ledgerSection": {
+          "h": 164,
+          "top": 589,
+          "bottom": 752,
+          "scroll": 162,
+          "client": 162
+        },
+        "cta": {
+          "h": 25,
+          "top": 433,
+          "bottom": 458,
+          "scroll": 23,
+          "client": 23
+        }
+      },
+      "panelBottom": 811,
+      "reachable": true,
+      "overflow": 0,
+      "errors": [],
+      "screenshot": "/Users/tranducquan/Working/Personal/task-management/.planning/quick/261129-t6u-production-audit-fixes/assignment-board-1600.png"
+    }
+  ]
+}

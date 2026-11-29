@@ -57,6 +57,19 @@ describe('sketch 024 A — assignment board', () => {
     expect(agent).toContain('lệnh trực tiếp từ CEO');
   });
 
+  it('768: phase board chiếm side, targets/ledger nằm trong viewport', () => {
+    const css = readFileSync('src/components/ai/aiOfficeGame.css', 'utf8');
+    expect(css).toContain('@media (max-width: 900px)');
+    expect(css).toContain('.ai-office-game__side:has(.ai-office-game__asg) .ai-office-game__leader-rail,');
+    expect(css).toContain('.ai-office-game__asg-list { max-height: 92px; }');
+    const evidence = JSON.parse(readFileSync('.planning/quick/261129-t6u-production-audit-fixes/assignment-board-768-evidence.json', 'utf8'));
+    for (const row of evidence.results) {
+      expect(row.reachable).toBe(true);
+      expect(row.overflow).toBe(0);
+      expect(row.errors).toEqual([]);
+    }
+  });
+
   it('F1/F2: draft giữ khi blocked/refused; guard synchronous chặn same-tick', () => {
     const src = readFileSync('src/components/ai/AIOfficeGame.tsx', 'utf8');
     const successBlock = src.slice(src.indexOf('const outcome = await sendAssignmentCommand'), src.indexOf('setStatus({ text: `Đã gửi assignment'));
