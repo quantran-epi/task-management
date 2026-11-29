@@ -269,6 +269,7 @@ Test: RED trước GREEN cho `aiOfficeGameNav.test.ts` (5) và `aiOfficeGameUx.t
 | Finding | Trạng thái | Fix |
 |---------|------------|-----|
 | CRITICAL `findRoute` loại `from` khi nằm trong clearance | FIXED | `usable` luôn giữ from/to, adjacency từ from dùng `segmentBlockedSkippingStart`; test from-blocked khẳng định route[0]=from và các đoạn sau clear |
+| CRITICAL `findRoute` dừng ở corner thay vì đích | FIXED | Dijkstra dùng `goalIdx = usable.length - 1` cho break/`dist`/rebuild path; 4 test assert `route.at(-1) === to` (normal/from-blocked/to-blocked/occupied); thêm free-space lattice |
 | WARNING broadcast attribution gộp 1 reply | FIXED | `attributeBroadcastReply` tách thành từng turn có `agentId` thật, text gắn tên agent; test 2 recipient |
 | WARNING hydrate catch không mark hydrated | FIXED | catch vẫn `hydratedRef.current=true`, save không bị bỏ qua; source-level test |
 | NIT stand transition bỏ qua route | FIXED | `releaseSeat` tính `standPath` qua `findRoute` khi `standTo` blocked; stand đi theo path clamp |
