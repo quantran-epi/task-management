@@ -579,11 +579,20 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
 
   const membershipsRef = useRef<AiTeamMember[]>(data.memberships);
   membershipsRef.current = data.memberships;
+  // T6U F7: IME composition Enter must select a candidate, never send the draft.
+  const onComposerKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      void sendGameChat();
+    }
+  };
+
   const closeChatModal = useCallback(() => {
     gameChatRef.current?.abort();
     gameChatRef.current = null;
     setChatApproval(null);
     setChatBusy(false);
+    setConfirmClear(false);
     setChatOpen(false);
     chatOpenerRef.current?.focus();
     chatOpenerRef.current = null;
@@ -2509,7 +2518,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
               ref={chatComposerRef}
               value={chatDraft}
               onChange={(event) => setChatDraft(event.target.value)}
-              onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void sendGameChat(); } }}
+              onKeyDown={onComposerKeyDown}
               placeholder="Nhắn cho agent hoặc Broadcast..."
             />
             <div className="ai-office-game__chat-actions">
@@ -2633,7 +2642,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
           )}
           {decidedPlan && (
             <p className="ai-office-game__status" role="status">
-              Kế hoạch {decidedPlan.batchIndex}: {planDecision === 'approved' ? 'đã duyệt' : 'đã từ chối'}
+              Kế hoạch {decidedPlan.batchIndex}: {planDecision === 'approved' ? 'đã duyệt' : planDecision === 'rejected' ? 'đã từ chối' : 'tự động (bỏ qua plan card)'}
             </p>
           )}
           <button
