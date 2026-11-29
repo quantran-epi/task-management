@@ -236,6 +236,34 @@ Test review: `aiOfficeGameReviewFix.test.ts` 6 test RED trước GREEN sau, cùn
 
 Chrome UAT review fix (preview build, `channel:'chrome', headless:true`): 4 góc FPS 58.4–60, `pageerror=[]`; ghế alpha `[4.6,-0.18]` / beta `[-1.2,-1.98]` distinct; track status sau assign busy `Follow-up TASK-3 → AL: đang walking, xếp hàng (1) · 1 thể.`; chat beta fallback scope `global`, không leak `team:emp-beta`; result card class `ai-office-game__result-card pop`; 375 `overflow=0`, overlap=false, tabsSameRow=true, FPS 60.
 
+## UX vòng 2 + collision-safe path (đợt 3)
+
+| # | Cải tiến | Trạng thái | Ghi chú |
+|---|----------|------------|---------|
+| 1 | Onboarding 3 dòng, hiện 1 lần | DONE | key `taskmate-ai-office-onboard-v1`, try/catch localStorage, nút "Bắt đầu chơi" |
+| 2 | `⚡ Giao nhanh` | DONE | `pickQuickAssignment` chọn task chưa nhận + agent rảnh, 1 click sang tab Theo dõi; flow tay giữ nguyên |
+| 3 | Hover context NPC card | DONE | badge 3D/dòng roster `mouseenter/leave` đổi state event, card hiện role/state/tool/queue, rời chuột về agent đang chọn; không đụng rAF |
+| 4 | Timeline 6 event | DONE | `appendTimelineEvent` cap 6, render trong tab Theo dõi theo event |
+| 5 | Toast tối đa 3, tự xoá 3.2s | DONE | `toastBatch`, `role="status" aria-live="polite"`, CSS reduced-motion tắt animation; giữ status track từ fix A |
+| 6 | Queue chip + HUD | DONE | chip `#1 <task>` trong tracking card, HUD `n chạy · m xếp hàng · k xong` |
+| 7 | Focus F + phím 1/2/3 | DONE | `focusAgent` lerp camera, đồng bộ `yawGoal` để A/D không giật; bỏ qua khi typing |
+| 8 | Accessibility | DONE | task/agent row `tabindex=0`, Enter/Space chọn, status aria-live, hint phím toolbar |
+| P | Path tránh vật cản | DONE | `OFFICE_OBSTACLES`, `pointBlocked`, `segmentBlocked`, `findRoute` (visibility graph), `walkStep` clamp 0.016; áp cho walking/idle roam/stand/queue transition |
+| W | Badge idle dùng `idleLine` | DONE | idle "uống cà phê ☕" thay vì "rảnh"; source-level test |
+| N | `idleRoamTarget` bỏ qua `from` | DONE | dùng `from`, trả điểm an toàn nếu candidate nằm trong furniture |
+| C | Banner 375 ellipsis | DONE | banner full-width, minimap đưa xuống `bottom:44px`; đo `bannerClipped=false` |
+
+Test: RED trước GREEN cho `aiOfficeGameNav.test.ts` (5) và `aiOfficeGameUx.test.ts` (6); tổng scoped 33/33 xanh. `tsc --noEmit` sạch, `npm run lint` 1 lỗi pre-existing `CommandPaletteModal.test.tsx:4`, `vite build` exit 0. Không dependency mới, không LLM/bubble thật, không hardcode roster.
+
+## Modal chat game + durable session (đợt 4)
+
+- Game **không** gọi `openChat/openChatWithDraft/openChatAtTab`, không đụng `AIChatContext.isOpen` hay stripe phải. 💬 roster/badge/NPC card chỉ set `chatOpen`/`chatChannel` của game.
+- Modal game riêng: 1 thread duy nhất, context ban đầu `global`, không tabs. Channel selector: từng agent hoặc `Văn phòng / Broadcast`; Clear theo channel hiện chọn; history tách theo channel (`chatHistory[channel]`), không lẫn broadcast vào thread riêng.
+- Engine thật `streamChatCompletion` + `getNineRouterApiKey/Config`; không fake LLM. Broadcast system prompt liệt kê roster, reply gắn attribution tên/initials hiển thị. Không có API key trong máy UAT → modal hiện lỗi cấu hình, không sinh reply giả.
+- Session `localRuns/followUps/finished/results` persist vào `db.settings` key `ai-office-game-session-v1` (encode/decode pure, hydrate một lần, debounce 250ms). Đóng/mở modal hoặc reload tab vẫn giữ tiến trình/result.
+- Chrome UAT: 1 modal game, scope `emp-alpha`, right stripe `null`, `tabs=0`, context global, Clear broadcast về 0 không ảnh hưởng thread riêng, session persisted, FPS 59, `errors=[]`.
+- Test: `encodeGameSession/decodeGameSession` RED trước GREEN; scoped 34/34 xanh; `tsc` sạch, lint 1 lỗi pre-existing, build exit 0.
+
 ## Isolation Check
 
 - `git diff --name-only | grep -E 'AIPopoutView|AIChatContext|teamRunCoordinator|TeamWorkspace|aiOfficeRepo|telegram|standalone'` → trống.
