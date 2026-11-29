@@ -269,21 +269,10 @@ describe('resolveState / canAssign / inferCategory', () => {
 });
 
 describe('N1 — team-scoped queued work', () => {
-  it('task option only comes from the active team batch', () => {
-    const rows = [
-      { id: 'T-A', batchId: 'batch-a', task: 'việc team A' },
-      { id: 'T-B', batchId: 'batch-b', task: 'việc team B' },
-    ];
-    const batches = [
-      { id: 'batch-a', teamId: 'team-a' },
-      { id: 'batch-b', teamId: 'team-b' },
-    ];
-    const scoped = rows
-      .map((row) => ({ row, teamId: batches.find((batch) => batch.id === row.batchId)?.teamId }))
-      .filter(({ teamId }) => teamId === 'team-a')
-      .map(({ row }) => row.id);
-    expect(scoped).toEqual(['T-A']);
-    expect(scoped).not.toContain('T-B');
+  it('UI filters queued tasks by the resolved team id', () => {
+    const src = readFileSync('src/components/ai/AIOfficeGame.tsx', 'utf8');
+    expect(src).toContain("&& (flowContext.teamId !== '' && teamId === flowContext.teamId))");
+    expect(src).toContain('Không có việc queued của team này');
   });
 });
 

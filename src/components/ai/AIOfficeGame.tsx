@@ -654,7 +654,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       const task = data.assignments
         .map((row) => ({ row, teamId: data.batches.find((batch) => batch.id === row.batchId)?.teamId }))
         .find(({ row, teamId }) => row.runStatus === 'queued' && !claimedIds.has(row.id)
-          && (!flowContext.teamId || teamId === flowContext.teamId));
+          && (flowContext.teamId !== '' && teamId === flowContext.teamId));
       void delegateToLeader(task
         ? `Ủy quyền cho Leader: hãy xét việc ${task.row.id} (${task.row.task}). Nêu rationale và chờ duyệt trước khi delegate_batch.`
         : 'Ủy quyền cho Leader: hãy rà soát công việc và đề xuất phân việc, chờ duyệt trước khi delegate.');
@@ -2261,7 +2261,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       .map((row) => ({ row, teamId: data.batches.find((batch) => batch.id === row.batchId)?.teamId }))
       // N1: the game rail belongs to ONE team; never surface or delegate another team's ledger.
       .filter(({ row, teamId }) => row.runStatus === 'queued' && !claimed.has(row.id)
-        && (!flowContext.teamId || teamId === flowContext.teamId))
+        && (flowContext.teamId !== '' && teamId === flowContext.teamId))
       .map(({ row, teamId }) => ({ id: row.id, task: row.task, batchId: row.batchId, ...(teamId ? { teamId } : {}) }));
   }, [data.assignments, data.batches, view.agents, finished, flowContext.teamId]);
 
