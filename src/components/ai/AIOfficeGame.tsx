@@ -746,7 +746,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     staticAdd(cylGeo(1.05, 1.05, 0.05, 20), material(0xd5e7dc, 0.92), -5.1, 0.045, 4.05);
     staticAdd(cylGeo(0.08, 0.08, 0.52, 10), material(0xa97e56, 0.8), -5.1, 0.31, 4.05);
     staticAdd(cylGeo(0.7, 0.76, 0.1, 18), material(0xe7c07f, 0.76), -5.1, 0.64, 4.05);
-    for (const ang of [-0.7, 1.4, 3.5]) {
+    for (const ang of [-0.7, 0.9, 3.5]) {
       const cx = -5.1 + Math.cos(ang) * 1.45, cz = 4.05 + Math.sin(ang) * 1.45;
       officeChair(staticAdd, cx, cz, -ang, 0x7f9ec0, 'guest');
     }
@@ -1515,6 +1515,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         releaseMotionListener();
         observer.disconnect();
         controls.removeEventListener('start', onControlStart);
+        controls.removeEventListener('change', clampPan);
         document.removeEventListener('keydown', onKeyDown);
         document.removeEventListener('keyup', onKeyUp);
         document.removeEventListener('focusin', releaseCameraKeys);

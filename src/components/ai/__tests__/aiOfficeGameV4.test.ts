@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Position } from '../aiOfficeGameModel';
 import {
@@ -45,6 +46,20 @@ describe('UI V4 — object / zone / pan pure', () => {
     }
   });
 
+  it('bể cá V4 là obstacle: route đi vòng, không cắt qua kính', () => {
+    expect(pointBlocked([6.9, -1.0])).toBe(true);
+    const from: Position = [6.9, 0], to: Position = [6, -3];
+    expect(pointBlocked(to)).toBe(false);
+    expect(segmentBlocked(from, to)).toBe(true);
+    const route = findRoute(from, to);
+    expect(route[0]).toEqual(from);
+    expect(route.at(-1)).toEqual(to);
+    expect(route.length).toBeGreaterThan(2);
+    for (let i = 1; i < route.length; i += 1) {
+      expect(segmentBlocked(route[i - 1]!, route[i]!)).toBe(false);
+    }
+  });
+
   it('pan clamp giữ target trong bounds, service presets/focus dùng chung hàm', () => {
     expect(PAN_BOUNDS.x).toEqual([-7.2, 7.2]);
     expect(PAN_BOUNDS.z).toEqual([-4.8, 4.8]);
@@ -56,5 +71,12 @@ describe('UI V4 — object / zone / pan pure', () => {
   it('5 bàn V4 có role riêng, không đổi seat logic', () => {
     expect(DESK_ROLES).toEqual(['leader', 'ba', 'architect', 'dev', 'qa']);
     expect(DESK_CENTERS.length).toBe(DESK_ROLES.length);
+  });
+
+  it('dispose gỡ listener clampPan, không giữ controls/camera cũ qua mount/unmount', () => {
+    const src = readFileSync('src/components/ai/AIOfficeGame.tsx', 'utf8');
+    expect(src).toContain("controls.addEventListener('change', clampPan)");
+    const dispose = src.slice(src.indexOf('dispose() {'), src.indexOf('apiRef.current = api'));
+    expect(dispose).toContain("controls.removeEventListener('change', clampPan)");
   });
 });

@@ -470,6 +470,7 @@ export const OFFICE_OBSTACLES: readonly Obstacle[] = [
   rect(-4.4, 4.75, 1.7, 0.8), // tủ thấp + 3 hộp lưu trữ
   rect(-2.2, 4.82, 0.8, 0.66), // vali có tay kéo/bánh xe
   { kind: 'circle', center: [7.35, 3.4], radius: 0.48 }, // chậu cây lớn
+  rect(6.9, -1.0, 1.5, 0.62), // bể cá trên kệ: chặn route cắt qua kính
 ];
 
 function blockedByRect(x: number, z: number, box: ObstacleRect, clearance: number): boolean {
