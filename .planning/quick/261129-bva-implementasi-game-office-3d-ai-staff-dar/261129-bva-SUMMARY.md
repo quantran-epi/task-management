@@ -292,6 +292,19 @@ Scoped tests 37/37; `tsc --noEmit` có lỗi từ file DOCX worker khác (`src/u
 
 Scoped tests 39/39, `tsc --noEmit` sạch (lỗi DOCX worker đã tự được worker fix), lint 1 lỗi pre-existing, build exit 0. Chrome desktop: Clear đầu modal, SWITCH · Alpha Dev, draft giữ qua switch + reopen, taskVisible=1, sessionHasTask=true, overflow 1400/768 = 0, FPS 58, `errors=[]`.
 
+## Review v4 FIX
+
+| Item | Trạng thái | Evidence |
+|------|------------|----------|
+| PERO findRoute 171–709ms | FIXED | static graph cache `STATIC_NAV_EDGES`, lattice 1.5 + dedupe theo `x,z`; đo 196ms → 3.4ms/route; test `navGraphStats` |
+| Blocked destination fallback cắt vật cản | FIXED | `safeDestination` trả điểm approach an toàn, fallback `[from, bridge, goal]`; 3 repro test assert mọi segment clear |
+| Agent kẹt/đi tại chỗ | FIXED | `advanceAlongPath` dùng chung walking/roam, mỗi tick tiến waypoint; test 3000 tick limit, Chrome `moved=true`, maxStep 0.048 |
+| Idle rảnh đa dạng | DONE | `IDLE_ZONES` 7 khu vực có mục đích, `idleZoneTarget` đổi theo thời gian, luân phiên rest/read/chat/window/drink; test 60 tick coverage >5 zone, không blocked |
+| Auto compact | DONE | `compactChatHistory(threshold=12)` giữ summary + 3 tin gần, chạy effect nền 600ms; Clear vẫn xoá history thuần, không đụng task/result |
+| Clear history-only / draft / switch | DONE | giữ từ thiết kế v2, test 51/51 |
+
+Scoped tests 51/51, `tsc --noEmit` sạch, build exit 0, lint 1 lỗi pre-existing. Chrome desktop: moved=true, maxStep 0.048, states walking/idle, FPS 59, `errors=[]`.
+
 ## Isolation Check
 
 - `git diff --name-only | grep -E 'AIPopoutView|AIChatContext|teamRunCoordinator|TeamWorkspace|aiOfficeRepo|telegram|standalone'` → trống.
