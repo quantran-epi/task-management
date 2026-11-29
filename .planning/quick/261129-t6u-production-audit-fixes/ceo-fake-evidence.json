@@ -1,0 +1,86 @@
+{
+  "mode": "fake-model-local-only",
+  "keyLabel": "local-uat-fake-key",
+  "endpoint": "http://localhost:20128",
+  "endpointIntercepted": true,
+  "externalCalls": [],
+  "assertions": {
+    "needInputMention": true,
+    "needInputReplyCorrelated": true,
+    "needInputTrayCleared": true,
+    "brainstormReachedLeader": true,
+    "planCardShown": true,
+    "planApproved": true,
+    "delegated": true,
+    "employeeAskedUser": true,
+    "fakeKeyOnly": true,
+    "noExternalCalls": true,
+    "noPageErrors": true
+  },
+  "calls": [
+    {
+      "n": 0,
+      "isLead": false,
+      "auth": "Bearer local-uat-fake-key",
+      "lastUser": "@[Emp One](agent:emp-1) Trả lời yêu cầu input của Emp One (assign-1): Đây là phản hồi UAT.",
+      "toolText": "",
+      "toolName": ""
+    },
+    {
+      "n": 1,
+      "isLead": true,
+      "auth": "Bearer local-uat-fake-key",
+      "lastUser": "CEO → Leader: hãy mời các agent phù hợp brainstorm, ghi rõ người tham gia và mục tiêu; bạn điều phối.",
+      "toolText": "",
+      "toolName": "delegate_batch"
+    },
+    {
+      "n": 2,
+      "isLead": true,
+      "auth": "Bearer local-uat-fake-key",
+      "lastUser": "CEO → Leader: hãy mời các agent phù hợp brainstorm, ghi rõ người tham gia và mục tiêu; bạn điều phối.",
+      "toolText": "{\"dispatched\":1,\"batchId\":\"e975102b-fc77-4f09-9865-98f5d165c28d\",\"status\":\"dispatched\",\"agents\":[{\"agentId\":\"emp-1\",\"agentName\":\"Emp One\",\"assignmentId\":\"d5838317-d08b-475e-a084-676482d41474\"}]}",
+      "toolName": ""
+    },
+    {
+      "n": 3,
+      "isLead": false,
+      "auth": "Bearer local-uat-fake-key",
+      "lastUser": "Brainstorm local: hãy hỏi user nếu cần input.",
+      "toolText": "",
+      "toolName": "send_message"
+    },
+    {
+      "n": 4,
+      "isLead": false,
+      "auth": "Bearer local-uat-fake-key",
+      "lastUser": "Brainstorm local: hãy hỏi user nếu cần input.",
+      "toolText": "{\"sent\":\"66b2e8ab-b66c-476b-a109-b166be141f35\",\"outcomes\":[{\"to\":\"user\",\"outcome\":\"delivered\"}]}",
+      "toolName": ""
+    },
+    {
+      "n": 5,
+      "isLead": true,
+      "auth": "Bearer local-uat-fake-key",
+      "lastUser": "[Tin nhắn từ nhóm — emp-1] Đã xử lý local.",
+      "toolText": "",
+      "toolName": ""
+    }
+  ],
+  "needInputReply": {
+    "status": "Đã gửi phản hồi NeedInput · assignmentId assign-1 · replyToId msg-needinput-uat · follow-up, không resume step.",
+    "toasts": [
+      "Phản hồi assign-1 đã gửi"
+    ],
+    "tray": ""
+  },
+  "planCardText": "Kế hoạch 1Emp One: Brainstorm local: hãy hỏi user nếu cần input.Từ chối kế hoạchChấp thuận kế hoạch",
+  "final": {
+    "status": "Kế hoạch 1: đã duyệt",
+    "rail": "CEO → Leaderleader sẵn sàngỦy quyền cho Leaderchờ rationale + duyệt · leader tự chia việc, CEO không dispatch trực tiếpKế hoạch 1: đã duyệtXoá lịch sử hội thoạichỉ xoá lịch sử; phiên leader hiện tại không reset · giữ task/result/audit",
+    "needinput": "",
+    "errors": []
+  },
+  "errors": [],
+  "screenshot": "/Users/tranducquan/Working/Personal/task-management/.planning/quick/261129-t6u-production-audit-fixes/ceo-fake-1280.png"
+}
