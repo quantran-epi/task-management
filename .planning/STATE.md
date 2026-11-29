@@ -5,7 +5,7 @@ milestone_name: Design System & UI Consistency
 status: verifying
 stopped_at: context exhaustion at 81% (2026-11-28)
 last_updated: "2026-11-28T12:50:28.592Z"
-last_activity: "2026-11-29 -- Quick task 261129-bi4 complete: review + fix 6 finding standalone AI chat (chrome 34px, theme/settings trong office, radio accessible, no gate)"
+last_activity: "2026-11-29 -- Quick task 261129-bva complete: AI Office 3D WebGL tab, derive state/tool thật, camera easing, async logic; tsc sạch, 10/10 test, Chrome 6/6"
 progress:
   total_phases: 2
   completed_phases: 2
@@ -28,6 +28,7 @@ See: .planning/PROJECT.md (updated 2026-11-21)
 Phase: 52 (cr-milestones-t-ng-m-c-tri-n-khai-gi-a-cr-v-task-milestoneid) — COMPLETE
 Plan: 5 of 5 — complete
 Status: Verification passed (11/11 must-haves, `52-VERIFICATION.md`)
+Last activity: 2026-11-29 - Completed quick task 261129-bva: game AI Office 3D WebGL local, derive state/tool thật, camera easing + logic async (8258c34d, 11e07937, 611099ef, 2fc10bb7). tsc sạch, scoped 10/10, Chrome 1280/768/375 light/dark 6/6 FPS 60.
 Last activity: 2026-11-29 - Completed quick task 261129-bi4: review + fix 6 finding standalone AI chat, chrome bar 34px, theme/settings trong office, radio accessible, no gate (83159035, cbc3c6b6). Chrome 1280/768/375 light/dark 6/6, scoped 10/10.
 Last activity: 2026-11-29 - Completed quick task 261129-1fd: landing copy xưng "bạn", zero "sếp", product copy tiếng Anh tự nhiên (1528821c). Chrome 375/1280 light/dark verified.
 Last activity: 2026-11-28 - Completed quick task 261129-101: refresh landing page AI-first Tauri workbench (82bb0c47). Chrome 375/768/1280 + dark verified.
@@ -243,6 +244,7 @@ Progress: [██████████] 100%
 | 261129-1fd | Sửa copy landing: xưng "bạn", zero "sếp", product copy tiếng Anh tự nhiên | 2026-11-29 | 1528821c | Chrome 375/1280 light/dark, DOM sepInDom=false, overflow 0, JS errors 0 | [261129-1fd-s-a-copy-landing-d-ng-b-n-b-s-p-copy-ti-ng-anh-chuy-n-nghi-p](./quick/261129-1fd-s-a-copy-landing-d-ng-b-n-b-s-p-copy-ti-ng-anh-chuy-n-nghi-p/) |
 | 261129-21a | Thêm AI staff/office vào AI chat standalone qua công tắc Văn phòng AI, dùng chatWindowDb thật, không gate | 2026-11-29 | bb5f88e9 | 7/7 scoped tests, tsc sạch, Chrome 1280/768/375 light/dark | [261129-21a-th-m-ai-staff-v-ai-office-v-o-ai-chat-st](./quick/261129-21a-th-m-ai-staff-v-ai-office-v-o-ai-chat-st/) |
 | 261129-bi4 | Review + fix 6 finding standalone chat: chrome bar 34px đồng nhất, theme/settings trong Văn phòng AI, radio accessible, no-gate | 2026-11-29 | 83159035, cbc3c6b6 | 10/10 scoped tests, Chrome 6/6 tổ hợp 1280/768/375 light/dark, tsc lỗi pre-existing ngoài scope (261129-bva) | [261129-bi4-review-v-fix-to-n-b-finding-ai-chat-v-n-](./quick/261129-bi4-review-v-fix-to-n-b-finding-ai-chat-v-n-/) |
+| 261129-bva | Game office 3D AI staff: tab WebGL three.js local, derive state/tool từ AI Office thật, camera easing, chat team scope | 2026-11-29 | 8258c34d, 11e07937, 611099ef, 2fc10bb7 | 10/10 scoped tests, tsc sạch, Chrome 6/6 light/dark 375/768/1280 FPS 60, lint 1 lỗi pre-existing ngoài scope | [261129-bva-implementasi-game-office-3d-ai-staff-dar](./quick/261129-bva-implementasi-game-office-3d-ai-staff-dar/) |
 
 ## Accumulated Context
 
