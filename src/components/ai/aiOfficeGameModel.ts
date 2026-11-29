@@ -117,6 +117,21 @@ export function assignSeats(
   return result;
 }
 
+/** U4: keep the first stable owner of each slot; stale persisted duplicates cannot collide. */
+export function dedupeStickySlots(
+  slots: Readonly<Record<string, number>>
+): Record<string, number> {
+  const used = new Set<number>();
+  const result: Record<string, number> = {};
+  for (const id of Object.keys(slots).sort()) {
+    const slot = slots[id];
+    if (typeof slot !== 'number' || !Number.isInteger(slot) || slot < 0 || slot > MAX_EMPLOYEES || used.has(slot)) continue;
+    used.add(slot);
+    result[id] = slot;
+  }
+  return result;
+}
+
 /** Base slot from agent id alone (legacy API); the renderer uses `seatMapForAgents`. */
 export function deskForAgent(
   agentId: string, allAgentIds: readonly string[] = [agentId], leadId?: string | undefined

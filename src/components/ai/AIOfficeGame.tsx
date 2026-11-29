@@ -39,6 +39,7 @@ import {
   compactChatHistory,
   decodeGameSession,
   deriveGameView,
+  dedupeStickySlots,
   deskForAgent,
   encodeGameSession,
   effectiveActive,
@@ -2145,18 +2146,25 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     if (!queued?.length) return agent;
     return { ...agent, followUps: queued.map((row) => row.id) };
   }), [view.agents, followUps]);
+  // U4: discard duplicate slots BEFORE assignment. A stale map never puts two agents
+  // on one chair; the resolved unique map is persisted back by the effect below.
+  const cleanSlots = useMemo(() => dedupeStickySlots(data.stickySlots), [data.stickySlots]);
   const seatMap = useMemo<SeatMap>(
-    () => assignSeats(view.agents.map((agent) => agent.id), view.agents.find((agent) => agent.isLead)?.id, data.stickySlots),
-    [view.agents, data.stickySlots]
+    () => assignSeats(view.agents.map((agent) => agent.id), view.agents.find((agent) => agent.isLead)?.id, cleanSlots),
+    [view.agents, cleanSlots]
   );
-  // Persist the assigned slots so removing an agent never reshuffles the survivors.
-  useEffect(() => {
-    if (view.agents.length === 0) return;
+  const resolvedSlots = useMemo<Record<string, number>>(() => {
     const value: Record<string, number> = {};
     for (const agent of view.agents) {
       const pos = seatMap[agent.id]?.pos;
       if (pos) value[agent.id] = deskIndexForSeat(pos);
     }
+    return value;
+  }, [seatMap, view.agents]);
+  // Persist the assigned slots so removing an agent never reshuffles the survivors.
+  useEffect(() => {
+    if (view.agents.length === 0) return;
+    const value = resolvedSlots;
     const timer = window.setTimeout(() => {
       void db.settings.get(GAME_SEAT_SLOTS_KEY).then((row) => {
         const stored = row?.value;
@@ -2169,7 +2177,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       }).catch(() => undefined);
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [db, view.agents, seatMap]);
+  }, [db, view.agents, seatMap, resolvedSlots]);
   useEffect(() => { apiRef.current?.syncAgents(sceneAgents, localRuns, finished, seatMap); }, [sceneAgents, localRuns, finished, seatMap]);
   useEffect(() => { apiRef.current?.setDark(mode === 'dark'); }, [mode]);
   // Manual time stays put; only the automatic clock follows the wall clock.

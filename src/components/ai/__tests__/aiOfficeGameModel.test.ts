@@ -8,6 +8,7 @@ import {
   MAX_EMPLOYEES,
   TOOL_FALLBACK,
   assignSeats,
+  dedupeStickySlots,
   canAssign,
   deriveGameView,
   deskForAgent,
@@ -286,6 +287,15 @@ describe('R6F/T6R — 10 fixed seats, deterministic map, cap', () => {
     const withNew = assignSeats([...ids, 'emp-new'], 'lead-uuid');
     for (const id of ids) expect(withNew[id]!.pos).toEqual(seats[id]!.pos);
     expect(new Set(Object.values(assignSeats([...ids, 'emp-new'], 'lead-uuid')).map((s) => s.pos.join(','))).size).toBe(5);
+  });
+
+  it('U4: stale sticky slots trùng nhau được dọn trước khi assign, 10 agent 10 ghế', () => {
+    const ids = ['l1', ...Array.from({ length: 9 }, (_, i) => `e${i + 1}`)];
+    const stale = { e1: 1, e2: 2, e3: 3, e4: 4, e5: 5, e6: 6, e7: 1, e8: 2, e9: 3, l1: 4 };
+    const clean = dedupeStickySlots(stale);
+    expect(clean).toEqual({ e1: 1, e2: 2, e3: 3, e4: 4, e5: 5, e6: 6 });
+    const seats = assignSeats(ids, 'l1', clean);
+    expect(new Set(Object.values(seats).map((seat) => seat.pos.join(','))).size).toBe(10);
   });
 
   it('deriveGameView trả đủ 10 agent (1 lead + 9 employee)', () => {
