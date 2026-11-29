@@ -5,7 +5,7 @@ milestone_name: Design System & UI Consistency
 status: verifying
 stopped_at: context exhaustion at 96% (2026-11-29)
 last_updated: "2026-11-29T06:47:56.433Z"
-last_activity: "2026-11-29 -- Quick task 261129-bva chat parity: full tools như drawer + mutation gate; tsc sạch, 90/90 test"
+last_activity: "2026-11-29 -- Quick task 261129-bva mutation gate cuối: args-sensitive + deny artifact; tsc sạch, 92/92 test"
 progress:
   total_phases: 2
   completed_phases: 2
