@@ -176,9 +176,49 @@ metrics:
   - Responsive under load: click phase tab trong khi scene chạy `43–64 ms`, FPS trước/sau đều 60.
   - Ghost text recheck sau `973f3ece`: Chrome 375 light/dark, đợi splash ẩn hẳn rồi DOM text scan + screenshot `bva-recheck2-375-light.png` / `bva-recheck2-375-dark.png`; không có `T01`, `STAY LOCAL`, `NO ASSIGNMENT`, `DONE / FAIL`; `pageerror=[]`, overflow 0. Kết luận: artifact của screenshot cũ, không phải lỗi UI.
 
+## Follow-up 951666481/951666482 — bàn riêng, sitting, queue không chặn busy
+
+### Desk ổn định theo agentId
+
+- `deskForAgent(agentId, allAgentIds)` hash id → slot 0-4 hoặc ghế họp (slot 5), có collision resolve theo thứ tự id đã sort; đổi thứ tự roster/queue không đổi bàn. Derive không còn map `index % 5`.
+- `seatForAgent(agentId)` trả `{pos, facing, deskX, deskZ}`; facing = `π` cho 4 bàn trên, `0` cho bàn dưới, ghế họp hướng vào `MEETING_CENTER`. `workFacingDot = 1` ở mọi góc camera.
+- `destinationFor(category, desk)` giữ nguyên để tương thích API cũ, nhưng game dùng `seatForAgent` làm nguồn đích.
+
+### Animation chain
+
+- `idle roam → assign → walking(approach waypoint, carry) → sitting(ease hạ torso 1.02→0.72 / head 1.66→1.29, trượt có clamp MAXSTEP=0.016) → working(typing, keyboard) → finish(stand lùi 0.55) → idle`.
+- `dampAngle` cộng dồn theo dt có wrap ±π; mọi yaw walking/sitting/working đi qua helper này. MAXSTEP đo được ≤ 0.067, không teleport.
+- `BUSY = working|sitting|walking` chỉ mô tả animation; reduced-motion freeze pose với `sitPhase=1`, simulation vẫn chạy như cũ. Camera A/D/←/→ damping giữ nguyên.
+
+### Queue follow-up, không clone
+
+- Bỏ chặn assign theo busy: chọn/drag task vào bất kỳ agent, kể cả `sitting`. `isTaskTaken` chỉ chặn task đã có agent nhận hoặc đang nằm trong queue của agent nào đó.
+- `followUps: Record<agentId, TaskOption[]>` lưu trên cùng 1 instance; khi task hiện tại finish, queue tự chạy tiếp `walking → sitting → working:typing`. Không clone agent, không ghi DB, bubble/tag vẫn decor (không LLM).
+- HUD/banner hiện `n chạy · m xếp hàng · k xong`; roster/NPC card/tracking hiện số queue.
+- Chat 💬 team scope vẫn mở drawer shell; game không đụng `AIChatContext`. Draft gợi ý `Tiếp tục <task>: ` để follow-up đi qua luồng chat team thật, không tạo role/agent giả trong game. Không tự sinh reply LLM trong bubble decor; reply xếp hàng do luồng chat team thật đảm nhiệm — điểm này nằm ngoài isolation của quick task này.
+
+### Deviation bổ sung
+
+- **[Rule 1 - Bug] Finish bị reset stand:** `finishRef` gọi `releaseSeat` rồi React `syncAgents` lại xoá `standFrom/standTo/act=rest`, làm agent không lùi khỏi ghế. Giữ nguyên chuyển động stand khi `act==='stand'` còn `standUntil` chưa hết; UAT đo lại sau fix.
+
+### Test bổ sung
+
+- `aiOfficeGameModel.test.ts` 16 test: 2+ agent cùng nhận việc → ghế riêng; đổi roster/queue không đổi bàn; agent khác bận không bị chiếm bàn; follow-up cho `working/sitting/walking` thành công, 1 instance; `isTaken` chặn task đã nhận.
+- `window.__aiOfficeGame.agentPose(id)` trả `state/act/pos/seat/deskIndex/facing/fwd/toDesk/sitPhase/torsoY/headY/armX/legX/keyboard/papers/tool`; giữ `metrics/positions/emitFx/setCamera`.
+
+## Verification vòng follow-up (Chrome thật)
+
+- `npx tsc --noEmit` sạch; `npx vitest run src/components/ai/__tests__/aiOfficeGameModel.test.ts --bail=1` — 16/16 xanh; `npx vite build` exit 0.
+- Chrome `chromium.launch({ channel:'chrome', headless:true })`, không flag SwiftShader/ANGLE. 4 góc `left/right/zoom/reset`: `states=[walking,sitting,working]`, `workFacingDot=1`, `onSeat=true`, `torsoY=0.72`, `headY=1.29`, `legX=[-0.42,-0.42]`, `maxStep=0.0646` (≤0.07), `fps=60`, `pageerror=[]`.
+- Khung working riêng soi `agentPose('emp-alpha')`: `act=typing`, `keyboard=true`, `fwd=[0,-1]`, `toDesk=[0,-0.92]`, `sitPhase=1`, đúng ghế `[4.6,-0.18]`.
+- Finish (`bva-finish-uat3.mjs`): `[4.6,-0.18] → [4.6,0.37]`, `back=0.55`, `act=stand` — lùi đúng 0.55 rồi mới idle/roam.
+- Desk riêng: `emp-alpha` slot 3 ghế `[4.6,-0.18]`, `emp-beta` slot 1 ghế `[-1.2,-1.98]`, không trùng; đổi roster/queue có unit test khóa.
+- Queue: giao thêm cho agent đang bận → HUD `3 chạy · 3 xếp hàng`, 1 instance, `isTaskTaken` chặn task đã nhận. UAT riêng (`bva-autonext-uat.mjs`): result card `✅ TASK-0 · emp-alpha · hoàn tất` xuất hiện rồi tracking `TASK-3 · AL · sitting` — task queued tự chạy tiếp trên cùng 1 agent, `errors=[]`.
+- Script UAT nằm ở `/private/tmp/bva-final-uat3.mjs`, `/private/tmp/bva-keyboard-check.mjs`, `/private/tmp/bva-autonext-uat.mjs` — không commit. Ảnh then chốt nằm ở `/private/tmp/bva-final-shots/` — không commit.
+
 ## Isolation Check
 
-- `git diff --name-only | grep -E 'AIPopoutView|teamRunCoordinator|TeamWorkspace|aiOfficeRepo|telegram|standalone'` → trống.
+- `git diff --name-only | grep -E 'AIPopoutView|AIChatContext|teamRunCoordinator|TeamWorkspace|aiOfficeRepo|telegram|standalone'` → trống.
 - Không commit ảnh UAT, PLAN.md, STATE.md hay file `.planning/` khác trong commit code.
 
 ## User Setup Required
