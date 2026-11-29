@@ -2328,7 +2328,9 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     return runtimeCoordinator.subscribe(() => setRunSnapshot(runtimeCoordinator.getState()));
   }, [runtimeCoordinator]);
   const coordinatorApprovals = runSnapshot?.pendingApprovals ?? [];
-  const coordinatorPlan = runSnapshot?.pendingPlan ?? runSnapshot?.lastPlan ?? null;
+  const coordinatorPlan = runSnapshot?.pendingPlan ?? null;
+  const planDecision = runSnapshot?.lastPlanDecision ?? null;
+  const decidedPlan = planDecision ? runSnapshot?.lastPlan ?? null : null;
   // Không fallback số local overlay — khi chưa có phiên leader, HUD nói rõ là chưa có.
   const displayRunning = runtimeCoordinator?.getRunningCount();
   const displayQueued = runtimeCoordinator?.getQueuedCount();
@@ -2628,6 +2630,11 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
                 <Button type="primary" onClick={() => runtimeCoordinator?.resolvePlan(true)}>Chấp thuận kế hoạch</Button>
               </div>
             </div>
+          )}
+          {decidedPlan && (
+            <p className="ai-office-game__status" role="status">
+              Kế hoạch {decidedPlan.batchIndex}: {planDecision === 'approved' ? 'đã duyệt' : 'đã từ chối'}
+            </p>
           )}
           <button
             type="button"
