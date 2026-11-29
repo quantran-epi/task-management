@@ -11,6 +11,12 @@ import type { AiTeamAssignment, AiTeamBatch, AiTeamMember } from '../../types/ai
 import { getNineRouterApiKey, getNineRouterConfig } from '../../services/ai/nineRouterTokenService';
 import { streamChatCompletion, stripThinkingBlocks } from '../../services/ai/nineRouterClient';
 import {
+  DEFAULT_NOTIFICATION_SETTINGS,
+  NOTIFICATION_SETTINGS_KEY,
+  type NotificationSettings,
+} from '../../types/notifications';
+import { dispatchAgentNotice, type AgentNoticeSettings } from './aiOfficeGameNotifications';
+import {
   ONBOARD_KEY,
   advanceAlongPath,
   appendTimelineEvent,
@@ -33,6 +39,7 @@ import {
   phaseFromKey,
   pickQuickAssignment,
   pointBlocked,
+  recordFinishedResult,
   resolveState,
   toastBatch,
   walkStep,
@@ -80,6 +87,11 @@ const CATEGORY_ACTION = {
   meeting: ['talk', 'read', 'wave'],
 } as const;
 const GAME_SESSION_KEY = 'ai-office-game-session-v1';
+const DEFAULT_AGENT_NOTICE_SETTINGS: AgentNoticeSettings = {
+  enabled: false,
+  timerCategoryEnabled: DEFAULT_NOTIFICATION_SETTINGS.enabledCategories.timer,
+  requireInteraction: DEFAULT_NOTIFICATION_SETTINGS.requireInteractionEnabled,
+};
 const SIT_DURATION = 0.7;
 const STAND_DURATION = 1.4;
 const MAXSTEP = 0.016;
@@ -376,6 +388,23 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   }, []);
   const toastRef = useRef(pushToast);
   toastRef.current = pushToast;
+  const agentNoticeSettings = useLiveQuery<AgentNoticeSettings>(async () => {
+    const [record, legacy] = await Promise.all([
+      db.settings.get(NOTIFICATION_SETTINGS_KEY),
+      db.settings.get('browserNotificationsEnabled'),
+    ]);
+    const raw = record?.value && typeof record.value === 'object'
+      ? (record.value as Partial<NotificationSettings>)
+      : undefined;
+    return {
+      enabled: raw?.browserNotificationsEnabled ?? legacy?.value === true,
+      timerCategoryEnabled: raw?.enabledCategories?.timer ?? DEFAULT_AGENT_NOTICE_SETTINGS.timerCategoryEnabled,
+      requireInteraction: raw?.requireInteractionEnabled ?? DEFAULT_AGENT_NOTICE_SETTINGS.requireInteraction,
+    };
+  }, [db]) ?? DEFAULT_AGENT_NOTICE_SETTINGS;
+  const noticeSettingsRef = useRef(agentNoticeSettings);
+  noticeSettingsRef.current = agentNoticeSettings;
+  const seenNoticesRef = useRef<Set<string>>(new Set());
 
   const setHour = useCallback((hour: number) => {
     apiRef.current?.setHour(hour);
@@ -388,12 +417,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   eventRef.current = pushEvent;
   const finishRef = useRef<(run: LocalRun, tool: string) => void>(() => undefined);
   finishRef.current = (run, tool) => {
-    setResults((old) => [{
-      id: run.assignmentId,
-      agent: run.agentId,
-      tool,
-      artifact: `${run.assignmentId.toLowerCase().replace(/[^a-z0-9-]/g, '-')}-result.md`,
-    }, ...old].slice(0, 20));
+    setResults((old) => recordFinishedResult(old, run.assignmentId, run.agentId, tool));
     setFinished((old) => new Set(old).add(run.assignmentId));
     const queued = followUpsRef.current[run.agentId] ?? [];
     const next = queued[0];
@@ -414,7 +438,14 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     window.__aiOfficeGame?.emitFx(run.agentId, '🎉', 1200);
     eventRef.current('done', run.assignmentId);
     toastRef.current('success', `Xong ${run.assignmentId} · ${run.agentId}`);
-    setPhase('result');
+    // Finishing never hijacks the current tab. Notify softly when the user is away.
+    if (document.visibilityState !== 'visible' || !document.hasFocus()) {
+      const agentName = view.agents.find((agent) => agent.id === run.agentId)?.name ?? run.agentId;
+      void dispatchAgentNotice(
+        { seen: seenNoticesRef.current, settings: noticeSettingsRef.current },
+        { kind: 'done', taskId: run.assignmentId, agentId: run.agentId, agentName }
+      );
+    }
   };
 
   const membershipsRef = useRef<AiTeamMember[]>(data.memberships);
@@ -1820,10 +1851,24 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     if (isTaken(task.id)) {
       setStatus({ text: `Chặn: task ${task.id} đã có agent nhận hoặc đang xếp hàng.`, blocked: true });
       pushToast('error', `Chặn ${task.id}: đã có agent nhận`);
+      if (document.visibilityState !== 'visible' || !document.hasFocus()) {
+        void dispatchAgentNotice(
+          { seen: seenNoticesRef.current, settings: noticeSettingsRef.current },
+          { kind: 'blocked', taskId: task.id, agentId: agent.id, agentName: agent.name }
+        );
+      }
       return false;
     }
     const state = stateFor(agent);
-    if (!canAssign(agent, state)) return false;
+    if (!canAssign(agent, state)) {
+      if (document.visibilityState !== 'visible' || !document.hasFocus()) {
+        void dispatchAgentNotice(
+          { seen: seenNoticesRef.current, settings: noticeSettingsRef.current },
+          { kind: 'needs-input', taskId: task.id, agentId: agent.id, agentName: agent.name }
+        );
+      }
+      return false;
+    }
     if (isBusy(state) || effectiveActive(agent, finished)) {
       // Follow-up của cùng agent: xếp hàng vào instance hiện tại, không clone,
       // không ghi đè task active. Tự chạy ở vòng sau khi task hiện tại xong.

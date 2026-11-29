@@ -763,3 +763,34 @@ export function sourceHasMotionListenerCleanup(source: string): boolean {
   return /motionQuery\.addEventListener\('change',\s*onMotionChange\)/.test(source)
     && /motionQuery\.removeEventListener\('change',\s*onMotionChange\)/.test(source);
 }
+
+export interface GameResult {
+  id: string;
+  agent: string;
+  tool: string;
+  artifact: string;
+}
+
+/** Result history append used by the finish handler; caps at 20 most recent. */
+export function recordFinishedResult(
+  results: readonly GameResult[],
+  taskId: string,
+  agentId: string,
+  tool: string
+): GameResult[] {
+  return [{
+    id: taskId,
+    agent: agentId,
+    tool,
+    artifact: `${taskId.toLowerCase().replace(/[^a-z0-9-]/g, '-')}-result.md`,
+  }, ...results].slice(0, 20);
+}
+
+/** Focused source assertions — finishing a task must never hijack the visible tab. */
+export function sourceKeepsPhaseOnFinish(source: string): boolean {
+  const finish = source.slice(source.indexOf('finishRef.current ='), source.indexOf('const membershipsRef'));
+  return !/setPhase\(/.test(finish)
+    && /dispatchAgentNotice\(/.test(finish)
+    && /toastRef\.current\('success'/.test(finish)
+    && /recordFinishedResult\(/.test(finish);
+}
