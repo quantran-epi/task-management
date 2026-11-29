@@ -264,6 +264,18 @@ Test: RED trước GREEN cho `aiOfficeGameNav.test.ts` (5) và `aiOfficeGameUx.t
 - Chrome UAT: 1 modal game, scope `emp-alpha`, right stripe `null`, `tabs=0`, context global, Clear broadcast về 0 không ảnh hưởng thread riêng, session persisted, FPS 59, `errors=[]`.
 - Test: `encodeGameSession/decodeGameSession` RED trước GREEN; scoped 34/34 xanh; `tsc` sạch, lint 1 lỗi pre-existing, build exit 0.
 
+## Review v3 FIX
+
+| Finding | Trạng thái | Fix |
+|---------|------------|-----|
+| CRITICAL `findRoute` loại `from` khi nằm trong clearance | FIXED | `usable` luôn giữ from/to, adjacency từ from dùng `segmentBlockedSkippingStart`; test from-blocked khẳng định route[0]=from và các đoạn sau clear |
+| WARNING broadcast attribution gộp 1 reply | FIXED | `attributeBroadcastReply` tách thành từng turn có `agentId` thật, text gắn tên agent; test 2 recipient |
+| WARNING hydrate catch không mark hydrated | FIXED | catch vẫn `hydratedRef.current=true`, save không bị bỏ qua; source-level test |
+| NIT stand transition bỏ qua route | FIXED | `releaseSeat` tính `standPath` qua `findRoute` khi `standTo` blocked; stand đi theo path clamp |
+| Teleport sitting→working khi seat map đổi giữa chừng | FIXED | `finishSit` chỉ snap khi còn ≤0.12; nếu xa hơn tiếp tục slide; UAT maxStep 0.064 |
+
+Scoped tests 37/37; `tsc --noEmit` có lỗi từ file DOCX worker khác (`src/utils/fileExport.ts`, `src/utils/pptxExport.ts`) — không đụng; lint 1 lỗi pre-existing; build exit 0. Chrome UAT: overlap 0, maxStep 0.064, broadcast modal 1 thread, 375 overflow 0 / bannerClipped=false / overlap=false, FPS 60, `errors=[]`. Không có API key nên reply engine báo lỗi cấu hình trong modal — attribution test bằng hàm pure.
+
 ## Isolation Check
 
 - `git diff --name-only | grep -E 'AIPopoutView|AIChatContext|teamRunCoordinator|TeamWorkspace|aiOfficeRepo|telegram|standalone'` → trống.
