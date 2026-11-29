@@ -95,8 +95,8 @@ describe('deriveGameView', () => {
     expect(busy).toHaveLength(1);
     expect(busy[0]?.active?.assignmentId).toBe('a-new');
     expect(busy[0]?.active?.runStatus).toBe('running');
-    expect(busy[0]?.active?.teamId).toBeUndefined();
     expect(view.agents[1]?.teamId).toBe('team-beta');
+    expect(view.agents[2]?.teamId).toBeUndefined();
   });
 
   it('chọn attemptNo cao hơn khi cùng queuedAt', () => {
