@@ -412,7 +412,11 @@ export async function prepareDocumentImages(
   const diagramBlocks: Block[] = [];
   for (const match of prepared.matchAll(MERMAID_FENCE_RE)) {
     const code = (match[1] || '').replace(/\r\n/g, '\n').trim();
-    if (code) diagramBlocks.push({ index: match.index!, length: match[0].length, code, kind: 'mermaid' });
+    if (!code) continue;
+    // Untagged fences can hold SVG — route them through the SVG raster path, not Mermaid.
+    const taggedMermaid = /^```mermaid\b/i.test(match[0]);
+    const kind = !taggedMermaid && /<svg\b/i.test(code) ? 'svg' : 'mermaid';
+    diagramBlocks.push({ index: match.index!, length: match[0].length, code, kind });
   }
   for (const match of prepared.matchAll(SVG_FENCE_RE)) {
     const code = (match[1] || '').trim();
@@ -482,10 +486,14 @@ export async function prepareDocumentImages(
 export function captionUnresolvedDiagramBlocks(markdown: string): string {
   const clean = stripAnsiSequences(markdown);
   let safe = clean;
-  const replaceAll = (pattern: RegExp, label: string) => {
-    safe = safe.replace(pattern, () => `[${label}: không thể hiển thị]`);
+  const replaceAll = (pattern: RegExp, label: string | ((match: string) => string)) => {
+    safe = safe.replace(pattern, (match) =>
+      `[${typeof label === 'function' ? label(match) : label}: không thể hiển thị]`
+    );
   };
-  replaceAll(/```(?:mermaid)?\s*\r?\n[\s\S]*?```/gi, 'Sơ đồ Mermaid');
+  replaceAll(/```(?:mermaid)?\s*\r?\n[\s\S]*?```/gi, (match) =>
+    /^```mermaid\b/i.test(match) || !/<svg\b/i.test(match) ? 'Sơ đồ Mermaid' : 'Sơ đồ SVG'
+  );
   replaceAll(/```svg\s*\r?\n[\s\S]*?```/gi, 'Sơ đồ SVG');
   replaceAll(BARE_SVG_RE, 'Sơ đồ SVG');
   replaceAll(/^(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|gitGraph|mindmap|timeline)\b[^\n]*(?:\n(?!\s*$|#{1,6}\s|```)[^\n]*)*/gim, 'Sơ đồ Mermaid');

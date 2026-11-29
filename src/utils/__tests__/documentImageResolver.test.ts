@@ -111,6 +111,28 @@ describe('documentImageResolver', () => {
     expect(captioned).not.toContain('flowchart');
   });
 
+  it('renders untagged SVG fence through the SVG path, never the Mermaid renderer', async () => {
+    const svg = '<svg viewBox="0 0 120 60"><rect width="120" height="60" fill="#1677ff"/></svg>';
+    const deps = {
+      render: vi.fn().mockResolvedValue({ svg: '<svg viewBox="0 0 800 600"><rect width="800" height="600"/></svg>' }),
+      rasterize: vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3, 4])),
+    };
+    const prepared = await prepareDocumentImages('# Doc\n```\n' + svg + '\n```', undefined, deps);
+    expect(prepared.images.size).toBe(1);
+    expect(deps.render).not.toHaveBeenCalled();
+    expect(deps.rasterize).toHaveBeenCalledWith(expect.stringContaining('<rect'), 120, 60);
+    expect(prepared.markdown).toContain('![SVG](data:image/png;base64,');
+    expect(prepared.markdown).not.toContain('```');
+  });
+
+  it('captions untagged SVG fence as SVG, not Mermaid', () => {
+    const svg = '<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>';
+    const captioned = captionUnresolvedDiagramBlocks('# Doc\n```\n' + svg + '\n```');
+    expect(captioned).toContain('[Sơ đồ SVG: không thể hiển thị]');
+    expect(captioned).not.toContain('flowchart');
+    expect(captioned).not.toContain('<svg');
+  });
+
   it('accepts BMP but rejects webp/SVG: webp is not rasterized because docx.ImageRun supports only jpg/png/gif/bmp', async () => {
     const bmp = await resolveDocumentImage('data:image/bmp;base64,Qk02AAAAAAAAAAAA', 'bmp');
     expect(bmp?.extension).toBe('bmp');
