@@ -317,6 +317,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   // V15: ẩn mặc định; nút '?' mở lại khi cần.
   const [showOnboard, setShowOnboard] = useState(false);
   const [ceoPaletteOpen, setCeoPaletteOpen] = useState(false);
+  const [kpiCameraActive, setKpiCameraActive] = useState(false);
   const [hoverAgentId, setHoverAgentId] = useState<string | null>(null);
   const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -1862,11 +1863,12 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     resize();
 
     // Manual OrbitControls drag takes precedence over any in-flight key easing.
-    const onControlStart = () => { cameraGoal = null; keyState.clear(); syncCameraGoals(); };
+    const onControlStart = () => { cameraGoal = null; keyState.clear(); syncCameraGoals(); setKpiCameraActive(false); };
     controls.addEventListener('start', onControlStart);
 
     const setCamera = (mode: CameraMode) => {
       const preset = CAMERA_PRESETS[mode];
+      setKpiCameraActive(mode === 'kpi');
       if (ABSOLUTE_CAMERA_MODES.has(mode)) {
         const kpi = CAMERA_PRESETS.kpi;
         controls.target.set(kpi.target[0], kpi.target[1], kpi.target[2]);
@@ -2331,6 +2333,11 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         <button type="button" onClick={() => setShowOnboard((open) => !open)} title="Hướng dẫn nhanh" aria-label="Hướng dẫn nhanh">?</button>
         <button type="button" onClick={() => setCeoPaletteOpen((open) => !open)} title="⌘K · Lệnh CEO" aria-label="Mở lệnh CEO">⌘K</button>
         <span className="ai-office-game__hint">A/D · ←/→ xoay · kéo giữa/Shift+←→↑↓ pan · F focus · 1/2/3/4 tab · kéo task → agent</span>
+        {kpiCameraActive && (
+          <span className="ai-office-game__camera-note" data-testid="kpi-camera-note" role="status">
+            BOARD VIEW · chỉ xem bảng KPI
+          </span>
+        )}
       </div>
       {showOnboard && (
         <div className="ai-office-game__onboard" role="dialog" aria-label="Hướng dẫn nhanh">
