@@ -1,0 +1,27 @@
+{
+  "ts": "2026-11-29T20:42:30.796Z",
+  "results": [
+    {
+      "width": 1600,
+      "overflow": 0,
+      "focused": true,
+      "draft": "dòng một\ndòng hai",
+      "armed": "Xác nhận xoá",
+      "cleared": 1,
+      "chatClosed": true,
+      "errors": [],
+      "screenshot": "/Users/tranducquan/Working/Personal/task-management/.planning/quick/261129-t6u-production-audit-fixes/form-1600.png"
+    },
+    {
+      "width": 1280,
+      "overflow": 0,
+      "focused": true,
+      "draft": "dòng một\ndòng hai",
+      "armed": "Xác nhận xoá",
+      "cleared": 1,
+      "chatClosed": true,
+      "errors": [],
+      "screenshot": "/Users/tranducquan/Working/Personal/task-management/.planning/quick/261129-t6u-production-audit-fixes/form-1280.png"
+    }
+  ]
+}
