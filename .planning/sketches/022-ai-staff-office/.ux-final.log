@@ -1,0 +1,28 @@
+MINIMAP {
+  hidden: false,
+  dots: 6,
+  env: { hour: 8.966666666666667, sunlight: 0.865409168934933 }
+}
+NPC CARD {
+  hidden: false,
+  text: 'LMLuka ModricLeaderuống cà phê ☕💬 Mở hội thoại · kéo task vào đây'
+}
+CARD OPENS CHAT true
+HELD D 2S [
+  0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0,
+  0, 0
+] STEPS [
+  0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0,
+  0
+] MONOTONIC true
+DRAG PHASE DATA {
+  phase: '02 · Theo dõi',
+  status: 'Giao LEAD-12 → LM: walking, đang dùng file_read',
+  busy: true
+}
+DRAG ASSIGN 01 · Giao việc -> 02 · Theo dõi STATUS Giao LEAD-12 → LM: walking, đang dùng file_read
+TOOL CHAIN { tools: 18, active: 3, icons: false }
+RESULT FX { celebrate: 1, ripple: 0 }
+ERRORS [] FPS BEFORE 59.8 FPS AFTER 60

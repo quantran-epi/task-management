@@ -1,0 +1,35 @@
+INIT {
+  phase: '01 · Giao việc',
+  status: '',
+  bubbles: [ '💬 uống cà phê ☕', '🛠 file_read', '🛠 ssh_read' ],
+  results: ''
+}
+ASSIGN LEAD-12 → LM true
+AFTER ASSIGN {
+  phase: '02 · Theo dõi',
+  status: 'Giao LEAD-12 → LM: walking, đang dùng file_read',
+  bubbles: [ '🚶 mang tài liệu tới bàn', '🛠 file_read', '🛠 ssh_read' ],
+  results: ''
+}
+BLOCK CR-214 → WR false
+AFTER BLOCK {
+  phase: '02 · Theo dõi',
+  status: 'Chặn: WR đang walking (singleton)',
+  bubbles: [ '🚶 mang tài liệu tới bàn', '🛠 file_read', '🛠 ssh_read' ],
+  results: ''
+}
+FINISH LEAD-12 true
+AFTER FINISH {
+  phase: '03 · Kết quả',
+  status: 'Chặn: WR đang walking (singleton)',
+  bubbles: [ '💬 đi dạo quanh phòng', '🛠 file_read', '🛠 ssh_read' ],
+  results: '✅ LEAD-12 · Weekly planningLM · file_read · hoàn tấtlead-12-result.md'
+}
+REASSIGN true
+FINAL {
+  phase: '02 · Theo dõi',
+  status: 'Giao LEAD-12 → LM: walking, đang dùng file_read',
+  bubbles: [ '🛠 file_read', '🛠 ssh_read', '🛠 ssh_read' ],
+  results: '✅ LEAD-12 · Weekly planningLM · file_read · hoàn tấtlead-12-result.md'
+}
+ERRORS [] FPS 57.9

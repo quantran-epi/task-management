@@ -1,0 +1,195 @@
+OPEN {
+  open: true,
+  name: 'Luka Modric · LM',
+  count: '3/3 messages',
+  messages: [ 'chat-msg user', 'chat-msg agent', 'chat-msg tool' ],
+  status: '3 messages trong history',
+  follow: 'Agent rảnh',
+  input: '',
+  search: ''
+}
+SEARCH {
+  open: true,
+  name: 'Luka Modric · LM',
+  count: '2/3 messages',
+  messages: [ 'chat-msg user', 'chat-msg agent' ],
+  status: '3 messages trong history',
+  follow: 'Agent rảnh',
+  input: '',
+  search: 'task'
+}
+SEND {
+  open: true,
+  name: 'Luka Modric · LM',
+  count: '6/6 messages',
+  messages: [
+    'chat-msg user',
+    'chat-msg agent',
+    'chat-msg tool',
+    'chat-msg user',
+    'chat-msg tool',
+    'chat-msg agent'
+  ],
+  status: '6 messages trong history',
+  follow: 'Agent rảnh',
+  input: '',
+  search: ''
+}
+SSH SEND {
+  open: true,
+  name: 'Luka Modric · LM',
+  count: '9/9 messages',
+  messages: [
+    'chat-msg user',
+    'chat-msg agent',
+    'chat-msg tool',
+    'chat-msg user',
+    'chat-msg tool',
+    'chat-msg agent',
+    'chat-msg user',
+    'chat-msg tool',
+    'chat-msg agent'
+  ],
+  status: '9 messages trong history',
+  follow: 'Agent rảnh',
+  input: '',
+  search: ''
+}
+COMPACT {
+  open: true,
+  name: 'Luka Modric · LM',
+  count: '7/7 messages',
+  messages: [
+    'chat-msg tool',
+    'chat-msg system',
+    'chat-msg user',
+    'chat-msg tool',
+    'chat-msg agent',
+    'chat-msg user',
+    'chat-msg tool',
+    'chat-msg agent'
+  ],
+  status: 'Compacted · 7 messages giữ lại',
+  follow: 'Agent rảnh',
+  input: '',
+  search: ''
+}
+CONTEXT OFF false
+CLEAR {
+  open: true,
+  name: 'Luka Modric · LM',
+  count: '7/7 messages',
+  messages: [
+    'chat-msg tool',
+    'chat-msg system',
+    'chat-msg user',
+    'chat-msg tool',
+    'chat-msg agent',
+    'chat-msg user',
+    'chat-msg tool',
+    'chat-msg agent'
+  ],
+  status: 'Compacted · 7 messages giữ lại',
+  follow: 'Agent rảnh',
+  input: '',
+  search: ''
+}
+AFTER CLEAR SEND {
+  open: true,
+  name: 'Luka Modric · LM',
+  count: '10/10 messages',
+  messages: [
+    'chat-msg tool',
+    'chat-msg system',
+    'chat-msg user',
+    'chat-msg tool',
+    'chat-msg agent',
+    'chat-msg user',
+    'chat-msg tool',
+    'chat-msg agent',
+    'chat-msg user',
+    'chat-msg tool',
+    'chat-msg agent'
+  ],
+  status: 'Compacted · 10 messages giữ lại',
+  follow: 'Agent rảnh',
+  input: '',
+  search: ''
+}
+CLOSED true
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+locator.click: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for locator('.agent-chat').first()[22m
+[2m    - locator resolved to <button class="agent-chat" title="Mở hội thoại LM">💬</button>[22m
+[2m  - attempting click action[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is not visible[22m
+[2m    - retrying click action[22m
+[2m    - waiting 20ms[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is not visible[22m
+[2m    - retrying click action[22m
+[2m      - waiting 100ms[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is not visible[22m
+[2m    - retrying click action[22m
+[2m      - waiting 500ms[22m
+[2m    - waiting for element to be visible, enabled and stable[22m
+[2m  - element was detached from the DOM, retrying[22m
+[2m    - locator resolved to <button class="agent-chat" title="Mở hội thoại LM">💬</button>[22m
+[2m  - attempting click action[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is not visible[22m
+[2m    - retrying click action[22m
+[2m    - waiting 20ms[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is not visible[22m
+[2m    - retrying click action[22m
+[2m      - waiting 100ms[22m
+[2m    53 × waiting for element to be visible, enabled and stable[22m
+[2m       - element is not visible[22m
+[2m     - retrying click action[22m
+[2m       - waiting 500ms[22m
+
+    at /private/tmp/sketch022-chat-uat.mjs:45:43 {
+  log: [
+    "  - waiting for locator('.agent-chat').first()",
+    '    - locator resolved to <button class="agent-chat" title="Mở hội thoại LM">💬</button>',
+    '  - attempting click action',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is not visible',
+    '    - retrying click action',
+    '    - waiting 20ms',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is not visible',
+    '    - retrying click action',
+    '      - waiting 100ms',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is not visible',
+    '    - retrying click action',
+    '      - waiting 500ms',
+    '    - waiting for element to be visible, enabled and stable',
+    '  - element was detached from the DOM, retrying',
+    '    - locator resolved to <button class="agent-chat" title="Mở hội thoại LM">💬</button>',
+    '  - attempting click action',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is not visible',
+    '    - retrying click action',
+    '    - waiting 20ms',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is not visible',
+    '    - retrying click action',
+    '      - waiting 100ms',
+    '    53 × waiting for element to be visible, enabled and stable',
+    '       - element is not visible',
+    '     - retrying click action',
+    '       - waiting 500ms'
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v24.16.0

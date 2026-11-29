@@ -1,0 +1,11 @@
+KEY ArrowLeft CHANGED false [ 10, 8, 13, 0, 1, 0 ] [ 10, 8, 13, 0, 1, 0 ]
+KEY ArrowRight CHANGED false [ 10, 8, 13, 0, 1, 0 ] [ 10, 8, 13, 0, 1, 0 ]
+KEY ArrowUp CHANGED false [ 10, 8, 13, 0, 1, 0 ] [ 10, 8, 13, 0, 1, 0 ]
+KEY ArrowDown CHANGED false [ 10, 8, 13, 0, 1, 0 ] [ 10, 8, 13, 0, 1, 0 ]
+KEY a CHANGED false [ 10, 8, 13, 0, 1, 0 ] [ 10, 8, 13, 0, 1, 0 ]
+KEY d CHANGED false [ 10, 8, 13, 0, 1, 0 ] [ 10, 8, 13, 0, 1, 0 ]
+KEY w CHANGED false [ 10, 8, 13, 0, 1, 0 ] [ 10, 8, 13, 0, 1, 0 ]
+KEY s CHANGED false [ 10, 8, 13, 0, 1, 0 ] [ 10, 8, 13, 0, 1, 0 ]
+WHILE TYPING UNCHANGED true
+ASSIGN true BLOCK false FINISH true PHASE 03 · Kết quả
+ERRORS [] FPS 58.3

@@ -1,0 +1,32 @@
+
+=== VÒNG 1 ===
+IDLE idle roam [ -3.736, 2.396 ]
+ASSIGN true
+WALK SAMPLES [{"s":"walking","a":"carry","p":[-3.748,2.546],"f":-5.457,"tools":"file_read"},{"s":"walking","a":"carry","p":[-3.759,2.68],"f":-6.086,"tools":"file_read"},{"s":"walking","a":"carry","p":[-3.77,2.814],"f":-6.279,"tools":"file_read"},{"s":"sitting","a":"sit","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"},{"s":"sitting","a":"sit","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"},{"s":"sitting","a":"sit","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"},{"s":"sitting","a":"sit","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"},{"s":"sitting","a":"sit","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"}]
+SIT {"id":"LM","state":"sitting","act":"sit","taskId":"LEAD-12","pos":[-3.78,2.94],"target":[-3.78,2.94],"facing":-0.872,"storedFacing":-0.872,"desiredFacing":-0.872,"fwd":[-0.765,0.644],"toDesk":null,"seat":[-3.78,2.94],"desk":false,"sitPhase":1,"torsoY":0.732,"headY":1.305,"armX":[-0.5,-0.5],"legX":[-0.403,-0.403],"keyboard":false,"papers":false,"mug":false,"tool":"file_read"}
+WORK null
+FINISH true
+AFTER idle stand [ -3.78, 2.94 ]
+SNAP {"pos":{"LM":[-3.78,2.94],"PE":[-4.4,-0.72],"NV":[-1.2,-2.22],"AD":[2,-2.22],"WR":[4.6,-0.42],"PS":[0.4,0.72]},"act":{"LM":"idle:stand","PE":"working:read","NV":"working:read","AD":"working:typing","WR":"sitting:sit","PS":"sitting:sit"},"fps":60}
+
+=== VÒNG 2 ===
+IDLE idle stand [ -3.78, 2.94 ]
+ASSIGN true
+WALK SAMPLES [{"s":"working","a":"talk","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"},{"s":"working","a":"talk","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"},{"s":"working","a":"read","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"},{"s":"working","a":"read","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"},{"s":"working","a":"read","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"},{"s":"working","a":"read","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"},{"s":"working","a":"read","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"},{"s":"working","a":"read","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"}]
+SIT null
+WORK {"id":"LM","state":"working","act":"read","taskId":"LEAD-12","pos":[-3.78,2.94],"target":[-3.78,2.94],"facing":-0.872,"storedFacing":-0.872,"desiredFacing":-0.872,"fwd":[-0.765,0.644],"toDesk":null,"seat":[-3.78,2.94],"desk":false,"sitPhase":0,"torsoY":0.72,"headY":1.29,"armX":[-0.86,-0.86],"legX":[-0.42,-0.42],"keyboard":false,"papers":true,"mug":false,"tool":"file_read"}
+FINISH true
+AFTER idle stand [ -3.78, 2.94 ]
+SNAP {"pos":{"LM":[-3.78,2.94],"PE":[-4.4,-0.72],"NV":[-1.2,-2.22],"AD":[2,-2.22],"WR":[4.6,-0.42],"PS":[0.4,0.72]},"act":{"LM":"idle:stand","PE":"working:read","NV":"working:typing","AD":"working:write","WR":"sitting:sit","PS":"sitting:sit"},"fps":60}
+
+=== VÒNG 3 ===
+IDLE idle stand [ -3.78, 2.94 ]
+ASSIGN true
+WALK SAMPLES [{"s":"working","a":"read","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"},{"s":"working","a":"read","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"},{"s":"working","a":"read","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"},{"s":"working","a":"read","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"},{"s":"working","a":"read","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"},{"s":"working","a":"read","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"},{"s":"working","a":"read","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"},{"s":"working","a":"read","p":[-3.78,2.94],"f":-0.872,"tools":"file_read"}]
+SIT null
+WORK {"id":"LM","state":"working","act":"read","taskId":"LEAD-12","pos":[-3.78,2.94],"target":[-3.78,2.94],"facing":-0.872,"storedFacing":-0.872,"desiredFacing":-0.872,"fwd":[-0.765,0.644],"toDesk":null,"seat":[-3.78,2.94],"desk":false,"sitPhase":0,"torsoY":0.72,"headY":1.29,"armX":[-0.86,-0.86],"legX":[-0.42,-0.42],"keyboard":false,"papers":true,"mug":false,"tool":"file_read"}
+FINISH true
+AFTER idle stand [ -3.78, 2.94 ]
+SNAP {"pos":{"LM":[-3.78,2.94],"PE":[-4.4,-0.72],"NV":[-1.2,-2.22],"AD":[2,-2.22],"WR":[4.6,-0.42],"PS":[0.4,0.72]},"act":{"LM":"idle:stand","PE":"working:write","NV":"working:write","AD":"working:read","WR":"sitting:sit","PS":"sitting:sit"},"fps":60}
+
+ERRORS []

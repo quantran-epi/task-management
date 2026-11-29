@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v1.5
 milestone_name: Design System & UI Consistency
 status: verifying
-stopped_at: context exhaustion at 96% (2026-11-29)
-last_updated: "2026-11-29T06:47:56.433Z"
-last_activity: "2026-11-29 -- Quick task 261129-bva mutation gate cuối: args-sensitive + deny artifact; tsc sạch, 92/92 test"
+stopped_at: context exhaustion at 100% (2026-11-29)
+last_updated: "2026-11-29T10:45:27.711Z"
+last_activity: "2026-11-29 - Completed quick task 261129-h3z: media pipeline DOCX/PPTX/xlsx perfect — phân biệt SVG thật với sample code, đồng bộ caption, chặn bare-SVG quét fence (582671a0). Scoped 75/75, tsc sạch. Trước đó: 261129-gql fix regression DOCX sau 7ebc0e31 — non-doc export giữ content gốc, chữ ký db, fence Mermaid/SVG không tag, webp reject rõ reason (0ba3b5cb, c03b0a27, 2a48b1c4). Scoped 60/60, tsc sạch. Trước đó: 261129-grd Telegram bridge gửi ảnh thật qua outbox sendPhoto multipart, allowlist path + MIME/size 10MB, fallback caption plain (55f72b1b). Scoped 29/29 pass. Trước đó: 261129-bva UI V4 (d57caa2e, 881917ca): ghế xoay/ghế khách, object V2–V4, bàn theo role, camera pan clamp, 9 zone; tsc sạch, scoped 64/64, Chrome FPS 60, errors []. Trước đó: 261129-bva CRITICAL cache occupied (178b62af, 21c50dc6), 59/59; vòng cuối (4fab32d3, cd297dc5) 54/54; review v4 (4c0d6d01, a3a45735) 51/51. Trước đó: 8258c34d, 11e07937, 611099ef, 2fc10bb7, 6edc65f2, 973f3ece, 7df2fd73, 6076127c, 02ecc5ea, 24ff1264, 78de11c5, d77ba214, 57011da1, ebef42e3, ed6bc7e3, 23b09b23, bd820a47, 82174349."
 progress:
   total_phases: 2
   completed_phases: 2
@@ -98,8 +98,8 @@ Verification: 392 focused tests pass (9 files), `tsc --noEmit` clean. Full suite
 
 ## Session Continuity
 
-Last session: 2026-11-29T06:47:56.359Z
-Stopped at: context exhaustion at 96% (2026-11-29)
+Last session: 2026-11-29T10:45:27.695Z
+Stopped at: context exhaustion at 100% (2026-11-29)
 Resume file: .planning/phases/52-cr-milestones-t-ng-m-c-tri-n-khai-gi-a-cr-v-task-milestoneid/52-VERIFICATION.md
 
 Progress: [██████████] 100%

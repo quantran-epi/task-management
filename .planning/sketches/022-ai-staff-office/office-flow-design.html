@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>AI Office · CEO Desk Sketch</title>
+<style>
+  :root {
+    --bg:#0d1218; --surface:#141c25; --surface-2:#1a2430; --surface-3:#202c3a;
+    --border:#2b3948; --border-soft:#22303d; --text:#e7eef6; --muted:#95a5b6;
+    --primary:#4c9aff; --primary-dim:#173252; --success:#43c06a; --warn:#e3a72d;
+    --danger:#f0615d; --violet:#a371f7; --cyan:#39c5cf;
+    --radius:8px; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  @media (prefers-color-scheme:light){:root{
+    --bg:#f4f7fa; --surface:#fff; --surface-2:#f1f5f9; --surface-3:#e7eef5;
+    --border:#d3dde7; --border-soft:#e0e8f0; --text:#1b2733; --muted:#5d6e80;
+    --primary:#1677d2; --primary-dim:#dcecff; --success:#188a46; --warn:#a86a00;
+    --danger:#c63b37; --violet:#7748c9; --cyan:#147d86;
+  }}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:var(--bg);color:var(--text);font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  button,input,textarea{font:inherit;color:inherit}
+  button{cursor:pointer}
+  :focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+  .app{display:flex;flex-direction:column;min-height:100%;padding:14px;gap:12px}
+  .topbar{display:flex;align-items:center;gap:16px;padding:12px 14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius)}
+  .brand{display:flex;align-items:center;gap:10px;min-width:270px}
+  .mark{display:grid;place-items:center;width:32px;height:32px;border-radius:7px;background:var(--primary-dim);color:var(--primary);font-weight:700}
+  .brand h1{margin:0;font-size:15px;letter-spacing:.01em}
+  .brand p{margin:1px 0 0;color:var(--muted);font-size:11px}
+  .stats{display:flex;gap:6px;flex:1;flex-wrap:wrap}
+  .stat{padding:4px 8px;border:1px solid var(--border-soft);border-radius:6px;background:var(--surface-2);font-size:11px;color:var(--muted)}
+  .stat b{color:var(--text);font-family:var(--mono);font-size:11px}
+  .actions{display:flex;gap:8px}
+  .btn{border:1px solid var(--border);background:var(--surface-2);border-radius:6px;padding:7px 11px;font-size:12px}
+  .btn:hover{border-color:var(--primary)}
+  .btn.primary{background:var(--primary);border-color:var(--primary);color:#06101e;font-weight:650}
+  .btn.ghost{background:transparent}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .layout{display:grid;grid-template-columns:minmax(420px,1.12fr) minmax(430px,.98fr) minmax(270px,.62fr);gap:12px;flex:1;min-height:0}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px;min-width:0}
+  .card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+  h2{margin:0;font-size:12px;font-weight:650;letter-spacing:.01em}
+  .hint{color:var(--muted);font-size:11px}
+  /* room */
+  .room{position:relative;overflow:hidden;min-height:520px}
+  .floor{position:absolute;inset:38px 12px 46px;border:1px solid var(--border-soft);border-radius:10px;
+    background:linear-gradient(160deg,#101923 0%,#121d28 55%,#0f1821 100%);
+    background-image:linear-gradient(rgba(255,255,255,.028) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.028) 1px,transparent 1px);
+    background-size:36px 36px;
+  }
+  .floor:after{content:"";position:absolute;inset:0;border-radius:10px;box-shadow:inset 0 0 80px rgba(0,0,0,.28);pointer-events:none}
+  .desk{position:absolute;width:78px;height:34px;border:1px solid #3b4c5d;border-radius:5px;background:linear-gradient(#263645,#1d2a37);box-shadow:0 3px 0 rgba(0,0,0,.25)}
+  .desk:before{content:"";position:absolute;left:9px;right:9px;top:5px;height:12px;border-radius:2px;background:#355069;box-shadow:0 0 0 1px rgba(255,255,255,.06)}
+  .desk.leader{width:104px;height:42px;border-color:var(--primary);background:linear-gradient(#244264,#1a3049);box-shadow:0 0 0 2px rgba(76,154,255,.18),0 3px 0 rgba(0,0,0,.3)}
+  .desk.leader:after{content:"LEADER";position:absolute;right:6px;bottom:2px;font:9px var(--mono);color:var(--primary)}
+  .agent{position:absolute;display:flex;align-items:center;gap:4px;padding:2px 5px;border-radius:999px;background:#1b2835;border:1px solid var(--border);font:10px var(--mono);white-space:nowrap;z-index:3}
+  .agent .dot{width:7px;height:7px;border-radius:50%;background:var(--muted);box-shadow:0 0 0 3px rgba(149,165,182,.12)}
+  .agent[data-state=working] .dot{background:var(--success);box-shadow:0 0 0 3px rgba(67,192,106,.14)}
+  .agent[data-state=queue] .dot{background:var(--cyan);box-shadow:0 0 0 3px rgba(57,197,207,.14)}
+  .agent[data-state=needs-input] .dot{background:var(--warn);box-shadow:0 0 0 4px rgba(227,167,45,.2);animation:pulse 1.7s ease-in-out infinite}
+  .agent[data-state=brainstorm] .dot{background:var(--violet);box-shadow:0 0 0 3px rgba(163,113,247,.16)}
+  @keyframes pulse{50%{box-shadow:0 0 0 7px rgba(227,167,45,.04)}}
+  .agent.selected{border-color:var(--primary);background:var(--primary-dim)}
+  .links{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}
+  .links line{stroke:var(--violet);stroke-width:1.4;stroke-dasharray:5 4;opacity:.75}
+  .links text{fill:var(--violet);font:10px var(--mono);display:none}
+  .room-legend{position:absolute;left:14px;bottom:10px;right:14px;display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:10px}
+  .room-legend span{display:inline-flex;align-items:center;gap:5px}
+  .swatch{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+  .swatch.w{background:var(--success)} .swatch.q{background:var(--cyan)} .swatch.n{background:var(--warn)} .swatch.b{background:var(--violet)}
+  .floor-note{position:absolute;top:12px;left:14px;color:var(--muted);font:10px var(--mono)}
+  /* rail */
+  .rail{display:flex;flex-direction:column;gap:10px;min-height:0}
+  .leader-bar{display:flex;align-items:center;gap:9px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:linear-gradient(90deg,var(--primary-dim),var(--surface))}
+  .leader-avatar{display:grid;place-items:center;width:28px;height:28px;border-radius:6px;background:var(--primary);color:#06101e;font:11px var(--mono);font-weight:700}
+  .leader-bar b{font-size:12px}
+  .leader-bar small{display:block;color:var(--muted);font-size:10px}
+  .working{display:inline-flex;align-items:center;gap:5px;color:var(--primary);font-size:10px;margin-left:auto}
+  .working:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--primary);animation:pulse 1.5s infinite}
+  details.panel{border:1px solid var(--border);border-radius:8px;background:var(--surface-2);overflow:hidden}
+  details.panel>summary{list-style:none;cursor:pointer;padding:8px 10px;font-size:11px;font-weight:650;display:flex;align-items:center;gap:7px}
+  details.panel>summary::-webkit-details-marker{display:none}
+  details.panel>summary:before{content:"›";color:var(--muted);font-size:14px;transition:transform .15s}
+  details.panel[open]>summary:before{transform:rotate(90deg)}
+  .count{margin-left:auto;font:10px var(--mono);color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:1px 6px}
+  .panel-body{padding:0 10px 10px;border-top:1px solid var(--border-soft)}
+  .row{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border-soft)}
+  .row:last-child{border-bottom:0}
+  .code{font:11px var(--mono);color:var(--primary)}
+  .title{font-size:11px}
+  .sub{font-size:10px;color:var(--muted)}
+  .tag{font:9px var(--mono);padding:2px 5px;border:1px solid var(--border);border-radius:4px;color:var(--muted)}
+  .tag.warn{color:var(--warn);border-color:rgba(227,167,45,.4)}
+  .tag.ok{color:var(--success);border-color:rgba(67,192,106,.35)}
+  .tag.violet{color:var(--violet);border-color:rgba(163,113,247,.35)}
+  .plan-row{display:grid;grid-template-columns:34px 1fr auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--border-soft)}
+  .plan-row:last-child{border-bottom:0}
+  .mini-avatar{display:grid;place-items:center;width:28px;height:28px;border-radius:6px;background:var(--surface-3);font:10px var(--mono)}
+  .meter{height:4px;width:54px;border-radius:99px;background:var(--surface-3);overflow:hidden;margin-top:3px}
+  .meter>i{display:block;height:100%;background:var(--cyan)}
+  .plan-actions{display:flex;gap:6px;margin-top:9px}
+  .plan-actions .btn{padding:5px 9px;font-size:11px}
+  .feed{list-style:none;margin:0;padding:0;max-height:150px;overflow:auto}
+  .feed li{display:grid;grid-template-columns:52px 1fr;gap:8px;padding:6px 0;border-bottom:1px solid var(--border-soft);font-size:11px}
+  .feed li:last-child{border-bottom:0}
+  .feed time{font:10px var(--mono);color:var(--muted)}
+  .feed .who{font-weight:650;color:var(--cyan)}
+  .feed .who.leader{color:var(--primary)} .feed .who.agent{color:var(--violet)} .feed .who.user{color:var(--success)}
+  .need{border:1px solid rgba(227,167,45,.5);border-radius:8px;background:rgba(227,167,45,.06);padding:9px}
+  .need-head{display:flex;align-items:center;gap:8px;font-size:11px}
+  .need-head b{color:var(--warn)}
+  .need textarea{width:100%;min-height:46px;resize:vertical;margin:8px 0;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:7px;font-size:11px}
+  .need-actions{display:flex;gap:6px;flex-wrap:wrap}
+  .need-actions .btn{padding:5px 9px;font-size:11px}
+  .need.answered{border-color:rgba(67,192,106,.45);background:rgba(67,192,106,.06)}
+  .need.answered b{color:var(--success)}
+  .dedupe{margin:7px 0 0;font-size:10px;color:var(--muted)}
+  /* side */
+  .side{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto}
+  .rule{display:flex;gap:7px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--border-soft);font-size:11px}
+  .rule:last-child{border-bottom:0}
+  .rule .yes{color:var(--success)} .rule .no{color:var(--danger)}
+  .flow{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font:10px var(--mono)}
+  .flow span{padding:3px 5px;border-radius:4px;background:var(--surface-3);border:1px solid var(--border-soft)}
+  .flow span.now{color:var(--primary);border-color:var(--primary)}
+  .flow i{color:var(--muted);font-style:normal}
+  .opt{padding:7px 0;border-bottom:1px solid var(--border-soft);font-size:11px}
+  .opt:last-child{border-bottom:0}
+  .opt b{color:var(--text)} .opt.win b{color:var(--primary)}
+  .trace{font:10px var(--mono);color:var(--muted);margin:0;padding:0;list-style:none}
+  .trace li{padding:4px 0;border-bottom:1px solid var(--border-soft)}
+  .footer{display:flex;justify-content:space-between;gap:10px;color:var(--muted);font-size:10px;padding:0 4px}
+  /* palette */
+  .backdrop{position:fixed;inset:0;background:rgba(4,8,12,.66);display:grid;place-items:start center;padding-top:14vh;z-index:20}
+  .backdrop[hidden]{display:none}
+  .palette{width:min(620px,94vw);background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:0 24px 70px rgba(0,0,0,.45);overflow:hidden}
+  .palette input{width:100%;border:0;border-bottom:1px solid var(--border);background:var(--surface-2);padding:13px 14px;outline:0}
+  .palette ul{list-style:none;margin:0;padding:6px;max-height:340px;overflow:auto}
+  .palette button{display:flex;width:100%;justify-content:space-between;gap:10px;border:0;background:transparent;text-align:left;padding:9px 10px;border-radius:6px;font-size:12px}
+  .palette button:hover,.palette button:focus-visible{background:var(--primary-dim)}
+  .palette small{color:var(--muted);font:10px var(--mono)}
+  .toast{position:fixed;right:18px;bottom:18px;z-index:30;background:var(--surface-3);border:1px solid var(--primary);border-radius:7px;padding:9px 12px;font-size:11px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+  .toast[hidden]{display:none}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><span class="mark" aria-hidden="true">◫</span><div><h1>AI Office · CEO Desk</h1><p>CEO ra lệnh · leader điều phối · agent báo cáo và phối hợp</p></div></div>
+    <div class="stats" aria-label="Trạng thái chung">
+      <span class="stat"><b>1</b> CEO</span><span class="stat"><b>20</b> staff</span><span class="stat"><b>1</b> leader</span>
+      <span class="stat"><b>3</b> việc leader</span><span class="stat"><b>1</b> cần input</span><span class="stat"><b>1</b> brainstorm</span>
+    </div>
+    <div class="actions">
+      <button class="btn" id="cmd-open" aria-haspopup="dialog">⌘K Lệnh CEO</button>
+      <button class="btn" id="quick-btn" title="Chờ rationale + duyệt trước khi dispatch">Ủy quyền cho Leader</button>
+      <button class="btn primary" id="create-btn">Tạo việc</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="card room" aria-labelledby="room-title">
+      <div class="card-head"><h2 id="room-title">Văn phòng CEO · nhân viên đang làm gì</h2><span class="hint">click agent để focus · badge báo cáo trên scene</span></div>
+      <div class="floor" id="floor">
+        <span class="floor-note">ROOM 16×12 · 20 staff · nổi bật trạng thái đáng chú ý</span>
+        <svg class="links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <line x1="36" y1="34" x2="57" y2="62" />
+          <text x="42" y="49">brainstorm A03↔A05</text>
+        </svg>
+        <div class="desk leader" style="left:10%;top:18%"></div>
+        <div class="desk" style="left:32%;top:26%"></div><div class="desk" style="left:55%;top:20%"></div>
+        <div class="desk" style="left:77%;top:28%"></div><div class="desk" style="left:32%;top:55%"></div>
+        <div class="desk" style="left:55%;top:61%"></div><div class="desk" style="left:78%;top:57%"></div>
+        <div class="desk" style="left:13%;top:68%"></div><div class="desk" style="left:62%;top:82%"></div>
+        <div class="agent selected" data-state="working" data-agent="LM" style="left:11%;top:31%"><i class="dot"></i>LM</div>
+        <div class="agent" data-state="brainstorm" data-agent="A03" style="left:34%;top:39%"><i class="dot"></i>A03</div>
+        <div class="agent" data-state="working" data-agent="A04" style="left:57%;top:33%"><i class="dot"></i>A04</div>
+        <div class="agent" data-state="queue" data-agent="A06" style="left:79%;top:41%"><i class="dot"></i>A06 · queue 2</div>
+        <div class="agent" data-state="brainstorm" data-agent="A05" style="left:55%;top:74%"><i class="dot"></i>A05</div>
+        <div class="agent" data-state="needs-input" data-agent="A07" style="left:80%;top:70%"><i class="dot"></i>A07 · ?</div>
+        <div class="agent" data-state="working" data-agent="A09" style="left:14%;top:81%"><i class="dot"></i>A09</div>
+        <div class="agent" data-state="queue" data-agent="A12" style="left:64%;top:93%"><i class="dot"></i>A12</div>
+        <span class="floor-note" style="top:auto;bottom:12px;right:14px;left:auto">12 chạy đồng thời · 8 chờ slot</span>
+      </div>
+      <div class="room-legend" aria-label="Chú thích trạng thái">
+        <span><i class="swatch w"></i>đang làm</span><span><i class="swatch q"></i>xếp hàng</span>
+        <span><i class="swatch n"></i>cần input</span><span><i class="swatch b"></i>brainstorm</span>
+      </div>
+    </section>
+
+    <section class="rail" aria-label="Bảng điều phối của leader">
+      <div class="leader-bar"><span class="leader-avatar">LM</span><span><b>Quản lý LM · báo cáo cho CEO</b><small>Đang chia LEAD-118 · 3 agent đề xuất · chờ CEO duyệt</small></span><span class="working">đang xử lý</span></div>
+
+      <details class="panel" open><summary>1 · Việc chờ leader<span class="count">3</span></summary><div class="panel-body">
+        <div class="row"><span class="code">LEAD-118</span><span class="title">Chuẩn hoá CR milestone<small class="sub">deadline hôm nay · acceptance rõ</small></span><span class="tag warn">plan</span></div>
+        <div class="row"><span class="code">QA-204</span><span class="title">Review edge case doc-set<small class="sub">chờ A07 trả lời</small></span><span class="tag">hold</span></div>
+        <div class="row"><span class="code">DOC-091</span><span class="title">Gộp tài liệu knowledge<small class="sub">mới · chưa phân tích</small></span><span class="tag">new</span></div>
+      </div></details>
+
+      <details class="panel" open><summary>2 · Leader chia việc · cần duyệt<span class="count">3</span></summary><div class="panel-body">
+        <div class="plan-row"><span class="mini-avatar">A03</span><span><span class="title">Kiến trúc + CR mapping</span><small class="sub">skill fit 0.92 · tải 2/4 · rationale: đã làm CR-112</small><div class="meter"><i style="width:50%"></i></div></span><span class="tag ok">fit</span></div>
+        <div class="plan-row"><span class="mini-avatar">A09</span><span><span class="title">Implement migration</span><small class="sub">skill fit 0.88 · tải 1/4 · phụ thuộc A03</small><div class="meter"><i style="width:25%"></i></div></span><span class="tag ok">fit</span></div>
+        <div class="plan-row"><span class="mini-avatar">A07</span><span><span class="title">QA checklist</span><small class="sub">skill fit 0.95 · đang needs-input → xếp sau</small><div class="meter"><i style="width:75%"></i></div></span><span class="tag warn">hold</span></div>
+        <div class="plan-actions"><button class="btn primary" id="approve-btn">Duyệt plan</button><button class="btn" id="edit-plan">Sửa phân việc</button><button class="btn ghost" id="ask-leader">Hỏi leader</button></div>
+        <p class="dedupe" id="plan-note">Leader tự split/requeue được. Đổi acceptance hoặc tool có side-effect phải xin user.</p>
+      </div></details>
+
+      <details class="panel" open><summary>3 · Trao đổi trực tiếp<span class="count">live</span></summary><div class="panel-body">
+        <ul class="feed" id="feed" aria-live="polite">
+          <li><time>09:41:12</time><span><span class="who leader">LM → A03</span> · Nhận mapping CR, xong báo mình.</span></li>
+          <li><time>09:41:08</time><span><span class="who leader">LM → A03 ↔ A05</span> · CEO ủy quyền, leader mời brainstorm · chia artifact CR-112, 2/3 lượt.</span></li>
+          <li><time>09:40:57</time><span><span class="who agent">A07 → LM</span> · Blocked: thiếu CR-318, chưa thể QA.</span></li>
+          <li><time>09:40:51</time><span><span class="who user">User → LM</span> · Giao LEAD-118, ưu tiên deadline hôm nay.</span></li>
+        </ul>
+      </div></details>
+
+      <details class="panel" open><summary>4 · Câu hỏi từ agent<span class="count">1</span></summary><div class="panel-body">
+        <div class="need" id="need-card">
+          <div class="need-head"><b>A07 · QA-204</b><span class="tag warn">cần chỉ đạo</span><span class="sub">replyToId qa-check-3</span></div>
+          <label class="sub" for="need-answer">Thiếu file CR-318. Dùng bản draft hay bản đã ký?</label>
+          <textarea id="need-answer" placeholder="Nhập câu trả lời…"></textarea>
+          <div class="need-actions"><button class="btn primary" id="answer-btn">Trả lời · tiếp tục</button><button class="btn" id="delegate-btn">Giao leader xử lý</button></div>
+          <p class="dedupe" id="dedupe-note">Câu trả lời vào transcript · leader/agent đọc ở turn sau. Durable NeedInput là sidecar V32, phase riêng.</p>
+        </div>
+      </div></details>
+    </section>
+
+    <aside class="side" aria-label="Ranh giới và truy vết">
+      <section class="card"><div class="card-head"><h2>Ranh giới quyết định</h2><span class="hint">leader tự vs xin duyệt</span></div>
+        <div class="rule"><span class="yes">✓</span><span>Leader tự: split/reassign trong task, requeue theo tải, mời brainstorm, hỏi user khi thiếu thông tin.</span></div>
+        <div class="rule"><span class="no">×</span><span>Leader không tự: đổi mục tiêu/acceptance, chạy tool side-effect, publish/export, rút quyền, trả lời thay user.</span></div>
+        <div class="rule"><span class="yes">✓</span><span>CEO lệnh trực tiếp hoặc leader đề xuất → approval gate. Message/assignment có actor (`from`) + liên kết (`replyToId`/`assignmentId`); diff chỉ khi mutation approval tạo.</span></div>
+      </section>
+      <section class="card"><div class="card-head"><h2>Dòng trạng thái</h2></div><div class="flow">
+        <span>SUBMITTED</span><i>›</i><span class="now">PLAN_PENDING</span><i>›</i><span>QUEUED</span><i>›</i><span>RUNNING</span><i>↔</i><span>NEEDS_INPUT</span><i>›</i><span>DONE</span><i>|</i><span>STOPPED</span><i>|</i><span>ERROR</span>
+      </div><p class="dedupe">Giữ teamEventLog + aiTeamBatches/Assignments. seq trong rw transaction · CAS qua transitionAssignment · follow-up gửi qua coordinator.send().</p></section>
+      <section class="card"><div class="card-head"><h2>Phương án cân nhắc</h2></div>
+        <div class="opt"><b>A · Leader Desk</b> — đúng mô hình leader, nhưng rail cạnh tranh với 3D và khó quét 20 agent.</div>
+        <div class="opt"><b>B · Mission Control</b> — bảng dày quét nhanh, nhưng mất cảm giác văn phòng thật.</div>
+        <div class="opt win"><b>C · Hybrid (chọn)</b> — HUD trên scene + rail leader + NeedInput tray + ⌘K; B gộp thành tab “Tất cả việc”. Brainstorm = send_message/answer, agent không dispatch.</div>
+      </section>
+      <section class="card"><div class="card-head"><h2>Truy vết gần đây</h2></div><ul class="trace">
+        <li>09:41:12 msg from=CEO replyToId=plan-118</li><li>09:41:08 msg from=LM to=[A03,A05] brainstorm</li><li>09:40:57 msg from=A07 to=[LM] blocked</li><li>09:40:51 assignment LEAD-118 attempt=1</li>
+      </ul></section>
+    </aside>
+  </main>
+
+  <footer class="footer"><span>v3 · giữ log/ledger hiện có · follow-up turn thay precise resume · clear chat xoá cả 2 projection · 20 staff / tối đa 12 chạy đồng thời.</span><span>Sketch 022 · throwaway · không gọi LLM · không sửa src/</span></footer>
+</div>
+
+<div class="backdrop" id="backdrop" hidden role="dialog" aria-modal="true" aria-label="Bảng lệnh">
+  <div class="palette"><input id="cmd-input" placeholder="Gõ lệnh… (⌘K / Ctrl+K)" aria-label="Tìm lệnh" />
+    <ul id="cmd-list">
+      <li><button data-cmd="Giao LEAD-118 cho leader, ưu tiên deadline hôm nay">Giao LEAD-118 cho leader<small>TASK_SUBMIT · approval</small></button></li>
+      <li><button data-cmd="Giao Leader mời A03 và A05 brainstorm về CR-112">Giao Leader mời A03 ↔ A05 brainstorm<small>CEO → Leader → send_message · 2 agent</small></button></li>
+      <li><button data-cmd="Hỏi leader tình trạng LEAD-118">Hỏi leader tình trạng LEAD-118<small>LEADER_STATUS · read-only</small></button></li>
+      <li><button data-cmd="Trả lời A07: dùng bản draft CR-318">Trả lời A07 · dùng bản draft<small>send_message · replyToId · follow-up</small></button></li>
+    </ul>
+  </div>
+</div>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const feed = $('feed'), toastEl = $('toast');
+  let toastTimer = 0;
+  function clock(){ return new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
+  function addFeed(who, cls, text){
+    const li = document.createElement('li');
+    li.innerHTML = `<time>${clock()}</time><span><span class="who ${cls}">${who}</span> · ${text}</span>`;
+    feed.prepend(li);
+  }
+  function toast(msg){
+    toastEl.textContent = msg; toastEl.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(()=>toastEl.hidden = true, 2600);
+  }
+  document.querySelectorAll('.agent').forEach(el => el.addEventListener('click', () => {
+    document.querySelectorAll('.agent').forEach(x => x.classList.remove('selected'));
+    el.classList.add('selected'); toast(`Focus ${el.dataset.agent}`);
+  }));
+  $('approve-btn').addEventListener('click', () => {
+    const btn = $('approve-btn'); btn.disabled = true; btn.textContent = 'Đã duyệt plan';
+    $('plan-note').textContent = 'Đã dispatch 2 agent · A07 chờ trả lời · seq/cursor ghi nhận trong rw transaction.';
+    addFeed('User → LM','user','Duyệt plan LEAD-118 · dispatch A03, A09; A07 giữ hàng chờ.');
+    toast('Plan đã duyệt · 2 agent nhận việc');
+  });
+  $('edit-plan').addEventListener('click', () => addFeed('User → LM','user','Yêu cầu sửa plan · đổi agent được, đổi acceptance cần xác nhận.'));
+  $('ask-leader').addEventListener('click', () => addFeed('User → LM','user','Hỏi tình trạng LEAD-118 · read-only, không làm thay user.'));
+  $('answer-btn').addEventListener('click', () => {
+    const val = $('need-answer').value.trim();
+    if(!val){ $('need-answer').focus(); toast('Nhập câu trả lời trước khi tiếp tục.'); return; }
+    const card = $('need-card'); card.classList.add('answered');
+    card.querySelector('.need-head b').textContent = 'A07 · đã trả lời';
+    card.querySelector('.tag').textContent = 'answered';
+    document.querySelector('[data-agent="A07"]').dataset.state = 'queue';
+    $('dedupe-note').textContent = 'Trả lời → follow-up turn, replyToId giữ ngữ cảnh. Không hứa resume từng tool.';
+    addFeed('User → A07','user',`${val} · follow-up turn, replyToId qa-check-3.`);
+    toast('Đã gửi câu trả lời cho A07');
+  });
+  $('delegate-btn').addEventListener('click', () => addFeed('CEO → LM','user','Giao leader xử lý câu hỏi A07 · câu trả lời vào transcript, leader/agent đọc ở turn sau.'));
+  const backdrop = $('backdrop'), cmdInput = $('cmd-input');
+  function openPalette(){ backdrop.hidden = false; cmdInput.value = ''; cmdInput.focus(); }
+  function closePalette(){ backdrop.hidden = true; }
+  $('cmd-open').addEventListener('click', openPalette);
+  backdrop.addEventListener('click', e => { if(e.target === backdrop) closePalette(); });
+  document.addEventListener('keydown', e => {
+    if((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k'){ e.preventDefault(); openPalette(); }
+    if(e.key === 'Escape' && !backdrop.hidden) closePalette();
+  });
+  document.querySelectorAll('#cmd-list button').forEach(b => b.addEventListener('click', () => {
+    const text = b.dataset.cmd; closePalette(); addFeed('User → LM','user',text);
+    if(text.includes('brainstorm')) document.querySelector('[data-agent="A03"]').dataset.state = 'brainstorm';
+    toast('Lệnh đã ghi · chờ leader xác nhận');
+  }));
+  $('quick-btn').addEventListener('click', () => { addFeed('User → LM','user','Giao nhanh LEAD-118 cho leader · vẫn hiện rationale trước dispatch.'); toast('Đã gửi leader · chưa dispatch'); });
+  $('create-btn').addEventListener('click', () => { addFeed('User','user','Tạo việc mới · uuid sinh client · DRAFT → SUBMITTED.'); toast('Tạo việc: form tối thiểu trước khi giao'); });
+})();
+</script>
+</body>
+</html>

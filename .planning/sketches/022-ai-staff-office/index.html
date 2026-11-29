@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sketch 022 — AI Staff Office</title>
+<link rel="stylesheet" href="../themes/default.css">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;padding:44px 0 64px;background:var(--color-bg);color:var(--color-text);font-family:var(--font-sans);font-size:var(--text-base)}
+  #variant-nav{position:fixed;top:0;left:0;right:0;z-index:9998;background:var(--color-surface);border-bottom:1px solid var(--color-border);padding:8px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .variant-tab{border:1px solid var(--color-border);background:var(--color-surface-soft);color:var(--color-text);padding:6px 12px;border-radius:var(--radius-sm);cursor:pointer;font-size:var(--text-sm)}
+  .variant-tab.active{background:var(--color-primary);color:#fff;border-color:var(--color-primary)}
+  .variant{display:none}.variant.active{display:block}
+  .stage{max-width:1280px;margin:0 auto;padding:18px 16px 0;transition:max-width .2s ease}
+  .caption{max-width:1280px;margin:10px auto 0;padding:0 16px;color:var(--color-text-muted);font-size:var(--text-sm);line-height:1.5}
+  .app-window{background:linear-gradient(180deg,#faf7f0,#f3f0e9);border:1px solid var(--color-border-strong);border-radius:var(--radius-lg);box-shadow:var(--shadow-lg);height:660px;display:flex;flex-direction:column;overflow:hidden}
+  .titlebar{height:38px;flex:0 0 38px;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid rgba(91,70,45,.13);background:rgba(255,255,255,.66);font-size:var(--text-sm)}
+  .dots{display:flex;gap:6px}.dot{width:10px;height:10px;border-radius:50%;background:#d9cbb5}
+  .muted{color:#816f5d}.grow{flex:1}
+  .pill{font-size:var(--text-xs);border-radius:var(--radius-full);padding:4px 9px;background:#fff;border:1px solid #e3d9c9;color:#6d5c49}
+  .pill.live{color:#2f7f59;border-color:#bfe0cd;background:#eef8f1}
+  .pill.decor{color:#98621b;border-color:#f1d49b;background:#fff7e7}
+  .icon-btn{min-width:28px;height:28px;padding:0 8px;border:1px solid #e0d3bd;background:#fffdf9;border-radius:var(--radius-sm);cursor:pointer;color:#775f45;font:inherit;font-size:11px}
+  .scene{flex:1;position:relative;min-height:0;overflow:hidden;background:radial-gradient(circle at 50% 20%,#fffaf1,#f3eadc 72%)}
+  .window{position:absolute;top:26px;width:118px;height:96px;border-radius:10px;border:5px solid #fffdf8;box-shadow:0 8px 20px rgba(86,64,40,.14);background:linear-gradient(180deg,#c9e4ea,#e8f5f5);overflow:hidden}
+  .window::before,.window::after{content:"";position:absolute;background:rgba(255,255,255,.7)}
+  .window::before{left:50%;top:0;bottom:0;width:5px;transform:translateX(-50%)}
+  .window::after{top:50%;left:0;right:0;height:5px;transform:translateY(-50%)}
+  .plant{position:absolute;bottom:74px;width:36px;height:55px}
+  .pot{position:absolute;bottom:0;left:5px;width:26px;height:22px;border-radius:4px 4px 9px 9px;background:#c57c5c}
+  .leaf{position:absolute;width:15px;height:31px;border-radius:100% 0 100% 0;background:#6c9e72;transform-origin:bottom right}
+  .rug{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);width:56%;height:80px;border-radius:50%;background:rgba(216,183,129,.22);border:2px dashed rgba(170,132,76,.18)}
+
+  /* Humanoid agent: head + body + arms/legs. State lives on .worker, movement on .walker. */
+  .worker{position:absolute;width:144px;height:184px;border:0;background:transparent;padding:0;font:inherit;color:inherit;cursor:pointer;--walk-dx:110px;--walk-dur:9s;--limb-top:72px}
+  .worker:hover{filter:drop-shadow(0 10px 10px rgba(112,81,42,.2))}
+  .worker.selected .avatar{box-shadow:0 0 0 4px #f6c86a,0 12px 18px rgba(103,74,40,.22)}
+  .worker[data-state="working"] .avatar{animation:working 1.4s ease-in-out infinite}
+  .worker[data-state="idle"] .avatar{animation:idle 2.8s ease-in-out infinite}
+  .worker[data-state="done"] .avatar{box-shadow:0 0 0 4px #93d5ae,0 12px 18px rgba(103,74,40,.18)}
+  .worker[data-state="working"] .arm.l{animation:typeL .55s ease-in-out infinite alternate}
+  .worker[data-state="working"] .arm.r{animation:typeR .55s ease-in-out infinite alternate}
+  .walker{position:absolute;width:144px;height:184px;pointer-events:none;animation:stroll var(--walk-dur) ease-in-out infinite}
+  .walker > .worker{position:relative;left:auto;bottom:auto;pointer-events:auto;animation:none}
+  .walker .desk{opacity:.18}
+  .walker .arm.l,.walker .leg.r{animation:swingL .5s ease-in-out infinite alternate}
+  .walker .arm.r,.walker .leg.l{animation:swingR .5s ease-in-out infinite alternate}
+  @keyframes working{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-4px) rotate(1deg)}}
+  @keyframes idle{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-2px) scale(1.02)}}
+  @keyframes stroll{0%,100%{transform:translate(0,0)}42%,58%{transform:translate(var(--walk-dx),-4px)}}
+  @keyframes swingL{from{transform:rotate(-26deg)}to{transform:rotate(26deg)}}
+  @keyframes swingR{from{transform:rotate(26deg)}to{transform:rotate(-26deg)}}
+  @keyframes typeL{from{transform:rotate(-14deg)}to{transform:rotate(-5deg)}}
+  @keyframes typeR{from{transform:rotate(5deg)}to{transform:rotate(14deg)}}
+  .avatar{width:62px;height:62px;margin:0 auto;border-radius:50%;display:grid;place-items:center;font-size:23px;font-weight:700;box-shadow:0 8px 16px rgba(103,74,40,.18);border:3px solid rgba(255,255,255,.92);transition:box-shadow .18s ease}
+  .badge-role{position:absolute;top:26px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:10px;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.9);color:#7a6248;border:1px solid #eadfcb;z-index:5}
+  .body{position:relative;width:54px;height:52px;margin:-3px auto 0;border-radius:20px 20px 12px 12px;box-shadow:inset 0 -8px 0 rgba(0,0,0,.07);z-index:2}
+  .limbs{position:absolute;top:var(--limb-top);left:50%;width:76px;height:82px;transform:translateX(-50%);pointer-events:none;z-index:3}
+  .limbs .arm,.limbs .leg{position:absolute;display:block;border-radius:8px}
+  .limbs .arm{top:5px;width:11px;height:40px;background:var(--shirt,#8a90b8);transform-origin:top center}
+  .limbs .arm.l{left:2px}.limbs .arm.r{right:2px}
+  .limbs .leg{top:47px;width:13px;height:34px;background:var(--pants,#5c6c83);transform-origin:top center}
+  .limbs .leg.l{left:18px}.limbs .leg.r{right:18px}
+  .state-tag{position:absolute;top:0;right:-6px;z-index:6;font-size:9px;white-space:nowrap;padding:2px 6px;border-radius:999px;background:#fffdf7;border:1px solid #eadfcb;color:#7a6248}
+  .worker[data-state="walking"] .state-tag{color:#a35d11;border-color:#f0c681;background:#fff6e4}
+  .worker[data-state="working"] .state-tag{color:#2f7f59;border-color:#bfe0cd;background:#eef8f1}
+  .desk{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);width:124px;height:44px;border-radius:8px 8px 4px 4px;background:linear-gradient(180deg,#d9ad79,#bb8b58);box-shadow:inset 0 5px 0 rgba(255,255,255,.25),0 7px 12px rgba(85,58,29,.18);transition:opacity .3s ease}
+  .desk::before{content:"";position:absolute;inset:7px auto auto 16px;width:38px;height:24px;border-radius:3px;background:#f5f1e8;border:2px solid #a88b6b}
+  .desk::after{content:"";position:absolute;right:16px;top:11px;width:28px;height:18px;border-radius:3px;background:#6d757f;border:3px solid #f7f3ea}
+  .worker-label{position:absolute;bottom:-44px;left:50%;transform:translateX(-50%);width:150px;text-align:center;z-index:3;text-shadow:0 1px 0 #fff8ea,0 -1px 0 #fff8ea,1px 0 0 #fff8ea,-1px 0 0 #fff8ea}
+  .worker-label strong{display:block;font-size:12px;color:#45372a}
+  .worker-label span{font-size:10px;color:#8a785f}
+  .bubble{position:absolute;top:-16px;left:52%;width:max-content;max-width:172px;padding:7px 10px;border-radius:12px 12px 12px 3px;background:#fff;border:1px solid #eadfcb;box-shadow:0 6px 14px rgba(92,67,39,.12);color:#614b34;font-size:11px;line-height:1.35;text-align:left;z-index:4}
+  .bubble::after{content:"💬 decor";display:block;margin-top:3px;font-size:9px;color:#b58d52}
+  .bubble.right{left:auto;right:54%;border-radius:12px 12px 3px 12px}
+
+  /* task queue */
+  .queue{position:absolute;top:16px;right:16px;width:272px;max-height:calc(100% - 32px);display:flex;flex-direction:column;background:rgba(255,255,255,.94);border:1px solid #e5dac6;border-radius:12px;box-shadow:0 12px 28px rgba(87,62,33,.12);overflow:hidden;z-index:9}
+  .queue-head{padding:10px 12px;border-bottom:1px solid #efe6d6;display:flex;align-items:center;gap:8px;font-size:12px}
+  .queue-body{overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
+  .task-card{border:1px solid #ece2d1;border-radius:9px;background:#fffdfa;padding:9px 10px}
+  .task-card.assigned{border-color:#a9d8bc;background:#f6fcf8}
+  .t-title{font-size:12px;font-weight:600;line-height:1.35}
+  .t-meta{margin-top:5px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:10px;color:#85735d}
+  .t-status{padding:1px 6px;border-radius:999px;background:#f0eadf;color:#77654e}
+  .task-card.assigned .t-status{background:#dbf1e4;color:#2f7f59}
+  .btn{border:1px solid #e0d3bd;background:#fffdf9;color:#6c553b;border-radius:7px;padding:6px 10px;cursor:pointer;font:inherit;font-size:11px}
+  .btn:hover{border-color:#e1a94d;color:#8c5b15;background:#fff7e8}
+  .btn.primary{background:#efb955;border-color:#dda43b;color:#3a2a13;font-weight:600}
+  .assign-row{display:flex;gap:6px;margin-top:8px}
+  select{font:inherit;font-size:11px;border:1px solid #e0d3bd;border-radius:7px;padding:5px 6px;background:#fff;color:#5d4a35;max-width:100%}
+
+  .dock{height:74px;flex:0 0 74px;border-top:1px solid rgba(91,70,45,.13);background:rgba(255,255,255,.72);display:flex;align-items:center;gap:10px;padding:10px 16px;overflow-x:auto}
+  .agent-chip{min-width:132px;border:1px solid #e5dac6;background:#fffdf9;border-radius:10px;padding:7px 9px;display:flex;gap:8px;align-items:center;cursor:pointer}
+  .agent-chip:hover{border-color:#e1a94d}
+  .agent-chip.active{border-color:#e0a441;box-shadow:0 0 0 2px #f8e2b3}
+  .mini-av{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;font-size:17px;flex:0 0 30px}
+  .agent-chip b{display:block;font-size:11px;font-weight:650;white-space:nowrap}
+  .agent-chip small{font-size:9px;color:#8a785f;white-space:nowrap}
+  .hint{font-size:11px;color:#9b8468;margin-left:auto;white-space:nowrap}
+
+  .drawer{position:absolute;top:0;right:0;bottom:0;width:340px;background:#fffdf9;border-left:1px solid #e2d6c1;box-shadow:-12px 0 30px rgba(87,62,33,.14);transform:translateX(105%);transition:transform .2s ease;z-index:30;display:flex;flex-direction:column}
+  .drawer.open{transform:translateX(0)}
+  .drawer-head{padding:14px 16px;border-bottom:1px solid #efe6d6;display:flex;align-items:center;justify-content:space-between;font-size:13px}
+  .drawer-body{padding:16px;overflow:auto;font-size:12px;color:#6d5b45;display:flex;flex-direction:column;gap:12px}
+  .field{display:flex;flex-direction:column;gap:5px}
+  .field label{font-size:11px;font-weight:600;color:#765f43}
+  .field input,.field textarea{font:inherit;font-size:12px;border:1px solid #e0d3bd;border-radius:8px;padding:8px;background:#fff;color:#443626;resize:none}
+  .field textarea{min-height:72px}
+  .step{display:flex;gap:8px;align-items:flex-start}
+  .step i{width:19px;height:19px;border-radius:50%;background:#f6e5c4;color:#8a5d18;font-style:normal;font-size:10px;display:grid;place-items:center;flex:0 0 19px;font-weight:700}
+  .dispatch-list{border:1px solid #ece2d1;border-radius:9px;padding:8px;display:flex;flex-direction:column;gap:7px;background:#fff}
+  .dispatch-row{display:flex;justify-content:space-between;gap:8px;font-size:11px}
+
+  /* B: desk grid + avatar đi lại */
+  .b-layout{display:flex;height:100%}
+  .b-sidebar{width:214px;flex:0 0 214px;background:rgba(255,255,255,.78);border-right:1px solid #e8dcc8;padding:12px;display:flex;flex-direction:column;gap:10px;overflow:auto}
+  .b-side-title{font-size:11px;font-weight:700;color:#7b6447;text-transform:uppercase;letter-spacing:.04em}
+  .b-slot{border:1px solid #e9decc;border-radius:10px;padding:8px;background:#fffdf9;cursor:pointer;display:flex;gap:8px;align-items:center;font-size:11px}
+  .b-slot:hover{border-color:#e1a94d}
+  .b-slot.active{border-color:#e0a441;box-shadow:0 0 0 2px #f8e2b3}
+  .b-grid{flex:1;display:grid;grid-template-columns:repeat(3,minmax(150px,1fr));grid-template-rows:repeat(2,180px);align-content:start;justify-items:center;gap:8px;padding:18px 16px 78px;position:relative}
+  .b-desk{position:relative;width:100%;max-width:220px;height:180px;border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.58),rgba(233,216,188,.5));border:1px dashed #dcc7a4}
+  .b-desk-label{position:absolute;top:8px;left:10px;font-size:10px;color:#9a8467}
+  .b-desk .worker,.b-desk .walker{bottom:58px;left:50%;margin-left:-72px}
+  .b-desk .walker{--walk-dx:68px;--walk-dur:8s}
+  .b-desk .worker .avatar{width:48px;height:48px;font-size:19px}
+  .b-desk .worker .body{width:44px;height:44px}
+  .b-desk .worker .limbs{top:62px;width:64px;height:72px}
+  .b-desk .worker .limbs .arm{width:10px;height:34px}
+  .b-desk .worker .limbs .leg{top:40px;width:12px;height:30px}
+  .b-desk .worker .desk{width:92px;height:32px;bottom:-32px}
+  .b-desk .worker .worker-label{bottom:-48px}
+  .b-focus{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);width:min(560px,calc(100% - 32px));background:rgba(255,255,255,.94);border:1px solid #e5d9c2;border-radius:11px;padding:10px 12px;box-shadow:0 8px 20px rgba(84,60,32,.12);font-size:11px}
+  .b-focus .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+  /* C: 3D room + camera — baseline */
+  .c-camera{position:absolute;top:14px;left:14px;z-index:14;display:flex;gap:6px;align-items:center;background:rgba(255,255,255,.94);border:1px solid #e5dac6;border-radius:9px;padding:5px 7px;font-size:11px;color:#6d5b45}
+  .c-camera .btn.active{background:#efb955;border-color:#dda43b;color:#3a2a13;font-weight:700}
+  .c-cam-mode{margin-left:4px;padding:3px 8px;border-radius:999px;background:#233458;color:#dce8ff;font-size:10px;white-space:nowrap}
+  .c-rig{position:absolute;inset:44px 10px 52px;perspective:980px;perspective-origin:50% 42%;overflow:hidden;border-radius:14px;background:radial-gradient(circle at 50% 18%,#fffaf0,#e9dcc6 76%)}
+  .c-room{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateY(0deg) scale(1);transition:transform .3s ease}
+  .c-room.tilt-left{transform:rotateY(-12deg) rotateX(2deg) scale(1.04) translateX(2%)}
+  .c-room.tilt-right{transform:rotateY(12deg) rotateX(2deg) scale(1.04) translateX(-2%)}
+  .c-room.zoom{transform:rotateY(0deg) scale(1.18)}
+  .c-back-wall{position:absolute;left:13%;right:13%;top:6%;height:49%;border:1px solid #e2cfae;border-bottom:0;border-radius:10px 10px 0 0;background:linear-gradient(180deg,#fffaf0,#efdfc5);box-shadow:inset 0 -14px 26px rgba(176,143,94,.13)}
+  .c-side-wall{position:absolute;top:0;height:70%;width:16%;background:linear-gradient(180deg,#f9edda,#e5d2b2);border:1px solid #e5d3b6}
+  .c-side-wall.l{left:0;clip-path:polygon(0 0,100% 9%,100% 88%,0 100%)}
+  .c-side-wall.r{right:0;clip-path:polygon(100% 0,0 9%,0 88%,100% 100%)}
+  .c-floor{position:absolute;left:0;right:0;bottom:0;height:60%;clip-path:polygon(20% 0,80% 0,100% 100%,0 100%);background:repeating-linear-gradient(90deg,rgba(255,255,255,.28) 0,rgba(255,255,255,.28) 62px,rgba(150,112,65,.16) 62px,rgba(150,112,65,.16) 64px),repeating-linear-gradient(0deg,rgba(255,255,255,.2) 0,rgba(255,255,255,.2) 44px,rgba(150,112,65,.12) 44px,rgba(150,112,65,.12) 46px),linear-gradient(180deg,#ead9bb,#d9bf98);box-shadow:inset 0 -28px 48px rgba(139,104,59,.2)}
+  .c-win{position:absolute;top:18%;width:19%;height:46%;border:5px solid #fffdf8;border-radius:8px;background:linear-gradient(180deg,#c9e4ea,#eaf6f4);box-shadow:0 7px 16px rgba(86,64,40,.12)}
+  .c-win::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:4px;transform:translateX(-50%);background:rgba(255,255,255,.75)}
+  .c-board{position:absolute;left:42%;top:14%;width:22%;height:52%;border:6px solid #b98a55;border-radius:5px;background:#f8f4e9;box-shadow:inset 0 0 0 2px #fff,0 7px 16px rgba(86,64,40,.12);font-size:10px;color:#8a6f4c;padding:8px;line-height:1.5}
+  .c-poster{position:absolute;right:5%;top:24%;width:12%;height:34%;border:3px solid #fffdf8;background:linear-gradient(150deg,#f5cf98,#e9a979);box-shadow:0 5px 12px rgba(86,64,40,.12)}
+  .c-station{position:absolute;bottom:58px;width:126px;height:218px;transform:translateX(-50%);transform-style:preserve-3d}
+  .c-desk3d{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);width:122px;height:50px;clip-path:polygon(14% 0,86% 0,100% 100%,0 100%);background:linear-gradient(180deg,#e3be8d,#b98756);box-shadow:0 9px 14px rgba(85,58,29,.2)}
+  .c-desk3d::before{content:"";position:absolute;left:36px;top:8px;width:44px;height:24px;border:3px solid #8f6c48;border-radius:3px;background:#f5f1e8}
+  .c-desk3d::after{content:"";position:absolute;right:26px;top:10px;width:22px;height:14px;border-radius:2px;background:#6d757f;border:2px solid #f7f3ea}
+  .c-station .worker,.c-station .walker{position:absolute;left:50%;bottom:56px;width:120px;height:156px;margin-left:-60px;--limb-top:62px}
+  .c-station .walker{--walk-dx:58px;--walk-dur:6s}
+  .c-station .walker > .worker{position:relative;left:auto;bottom:auto;margin-left:0;width:120px;height:156px}
+  .c-station .avatar{width:58px;height:58px;font-size:29px;border-radius:21px}
+  .c-station .body{width:48px;height:46px}
+  .c-station .worker-label{bottom:-46px}
+  .c-shadow{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);width:76px;height:14px;border-radius:50%;background:rgba(94,65,32,.16);filter:blur(2px)}
+  .c-note{position:absolute;bottom:10px;left:16px;z-index:14;background:rgba(255,255,255,.94);border:1px solid #e5dac6;border-radius:9px;padding:7px 10px;font-size:10px;color:#8a785f}
+  .c-legend{position:absolute;bottom:10px;right:16px;z-index:14;display:flex;gap:6px;font-size:10px}
+
+  @media(prefers-reduced-motion:reduce){.walker,.worker,.worker .avatar,.worker .arm,.walker .arm,.walker .leg{animation:none!important}}
+  #sketch-tools{position:fixed;bottom:12px;right:12px;z-index:9999;font-family:system-ui;font-size:12px;background:rgba(0,0,0,.7);color:white;padding:8px 12px;border-radius:8px;opacity:.4;transition:opacity .2s;display:flex;gap:8px;align-items:center}
+  #sketch-tools:hover{opacity:1}
+  #sketch-tools button.on{background:#fff;color:#111}
+  #annotation-tip{position:fixed;z-index:10000;pointer-events:none;background:#151515;color:#fff;padding:4px 7px;border-radius:5px;font:11px/1.3 ui-monospace,monospace;display:none}
+  body.annotate .worker,body.annotate .agent-chip,body.annotate .task-card{outline:1px dashed #e08b3c;outline-offset:2px}
+  #toast{position:fixed;bottom:52px;right:12px;z-index:10001;background:#111;color:#fff;padding:8px 12px;border-radius:6px;font:12px system-ui;opacity:0;transition:opacity .15s}
+  @media(max-width:760px){.app-window{height:620px}.queue{width:min(272px,calc(100% - 24px));right:12px;top:12px}.b-sidebar{width:150px;flex-basis:150px}.b-grid{grid-template-columns:repeat(2,minmax(130px,1fr))}.hint{display:none}.dock{height:64px;flex-basis:64px}}
+</style>
+</head>
+<body>
+<div id="variant-nav">
+  <button class="variant-tab active" onclick="showVariant('a',event)">A: Isometric cozy office</button>
+  <button class="variant-tab" onclick="showVariant('b',event)">B: Desk grid + avatar đi lại</button>
+  <button class="variant-tab" onclick="showVariant('c',event)">C: 3D-ish room + camera</button>
+</div>
+
+<!-- ============================ VARIANT A ============================ -->
+<div id="variant-a" class="variant active">
+  <div class="stage"><div class="app-window">
+    <div class="titlebar"><div class="dots"><i class="dot"></i><i class="dot"></i><i class="dot"></i></div><strong>AI Staff · Văn phòng</strong><span class="muted">Importable SDLC team · .planning/AI-STAFF-SDLC-TEAM.json</span><span class="grow"></span><span class="pill live">● 2 working · 2 walking · 2 idle</span><span class="pill decor">💬 bubble = decor</span><button class="icon-btn" onclick="openDrawer('drawer-a')">+ Giao việc</button></div>
+    <div class="scene" id="scene-a">
+      <div class="window" style="left:8%"></div><div class="window" style="left:27%"></div>
+      <div class="plant" style="left:16%"><i class="leaf" style="bottom:18px;left:4px;transform:rotate(-32deg)"></i><i class="leaf" style="bottom:18px;left:15px;transform:rotate(28deg)"></i><i class="pot"></i></div>
+      <div class="plant" style="right:31%"><i class="leaf" style="bottom:18px;left:4px;transform:rotate(-40deg)"></i><i class="leaf" style="bottom:18px;left:15px;transform:rotate(34deg)"></i><i class="pot"></i></div>
+      <div class="rug"></div>
+      <button class="worker" data-state="idle" style="left:4%;bottom:54px;--shirt:#5c7fb0;--pants:#5c6c83" onclick="pickWorker(this,'Luka Modric')"><span class="badge-role">Leader</span><span class="avatar" style="background:#c9e3f7">LM</span><span class="body" style="background:#5c7fb0"></span><span class="limbs"><i class="arm l"></i><i class="arm r"></i><i class="leg l"></i><i class="leg r"></i></span><span class="desk"></span><span class="state-tag">idle · về chỗ</span><span class="worker-label"><strong>Luka Modric</strong><span>Trưởng nhóm điều phối SDLC</span></span></button>
+      <button class="worker" data-state="working" style="left:19%;bottom:54px;--shirt:#d18f62;--pants:#9a6a48" onclick="pickWorker(this,'Patrice Evra')"><span class="bubble">Đã bóc 4 REQ ẩn ↔ Oracle.</span><span class="badge-role">BA</span><span class="avatar" style="background:#f7dfca">PE</span><span class="body" style="background:#d18f62"></span><span class="limbs"><i class="arm l"></i><i class="arm r"></i><i class="leg l"></i><i class="leg r"></i></span><span class="desk"></span><span class="state-tag">working</span><span class="worker-label"><strong>Patrice Evra</strong><span>Phân tích nghiệp vụ</span></span></button>
+      <button class="worker" data-state="working" style="left:34%;bottom:54px;--shirt:#71926b;--pants:#536d55" onclick="pickWorker(this,'Nemanja Vidic')"><span class="avatar" style="background:#d8e8cf">NV</span><span class="body" style="background:#71926b"></span><span class="limbs"><i class="arm l"></i><i class="arm r"></i><i class="leg l"></i><i class="leg r"></i></span><span class="desk"></span><span class="state-tag">working</span><span class="worker-label"><strong>Nemanja Vidic</strong><span>Kiến trúc hệ thống</span></span></button>
+      <div class="walker" style="left:52%;bottom:54px;--shirt:#c4a160;--pants:#8d7449"><button class="worker" data-state="walking" style="--shirt:#c4a160;--pants:#8d7449" onclick="pickWorker(this,'Paul Scholes')"><span class="bubble right">Test case PL03-A7 đang chạy…</span><span class="avatar" style="background:#f3e2c8">PS</span><span class="body" style="background:#c4a160"></span><span class="limbs"><i class="arm l"></i><i class="arm r"></i><i class="leg l"></i><i class="leg r"></i></span><span class="state-tag">walking → bàn QA</span><span class="worker-label"><strong>Paul Scholes</strong><span>Đi nhận việc</span></span></button></div>
+      <div class="walker" style="left:66%;bottom:54px;--shirt:#9578b0;--pants:#6d5a86;--walk-dx:80px;--walk-dur:7s"><button class="worker" data-state="walking" style="--shirt:#9578b0;--pants:#6d5a86" onclick="pickWorker(this,'Wayne Rooney')"><span class="avatar" style="background:#e5d7ef">WR</span><span class="body" style="background:#9578b0"></span><span class="limbs"><i class="arm l"></i><i class="arm r"></i><i class="leg l"></i><i class="leg r"></i></span><span class="state-tag">walking → review</span><span class="worker-label"><strong>Wayne Rooney</strong><span>Đi tới bàn review</span></span></button></div>
+      <button class="worker" data-state="idle" style="left:82%;bottom:54px;--shirt:#7770b8;--pants:#5c578c" onclick="pickWorker(this,'Agent Developer')"><span class="avatar" style="background:#dcd8f8;font-size:13px">AD</span><span class="body" style="background:#7770b8"></span><span class="limbs"><i class="arm l"></i><i class="arm r"></i><i class="leg l"></i><i class="leg r"></i></span><span class="state-tag">idle · về chỗ</span><span class="worker-label"><strong>Agent Developer</strong><span>Senior Developer</span></span></button>
+
+      <div class="queue">
+        <div class="queue-head"><strong>Chờ giao</strong><span class="grow"></span><span class="pill decor">💬 decor</span></div>
+        <div class="queue-body">
+          <div class="task-card"><div class="t-title">Rà soát luồng phân quyền</div><div class="t-meta"><span class="t-status">queued</span><span>2h · QA</span></div><div class="assign-row"><select aria-label="Chọn agent"><option>Paul Scholes</option><option>Wayne Rooney</option></select><button class="btn primary" onclick="assignTask(this,'Rà soát luồng phân quyền')">Giao</button></div></div>
+          <div class="task-card"><div class="t-title">Review patch PL03-A7</div><div class="t-meta"><span class="t-status">queued</span><span>3h · Review</span></div><div class="assign-row"><select aria-label="Chọn agent"><option>Wayne Rooney</option><option>Agent Developer</option></select><button class="btn primary" onclick="assignTask(this,'Review patch PL03-A7')">Giao</button></div></div>
+          <div class="task-card assigned"><div class="t-title">Bóc REQ PL02 → 4 items</div><div class="t-meta"><span class="t-status">running</span><span>Patrice Evra · 2h/3h</span></div></div>
+        </div>
+      </div>
+      <div class="drawer" id="drawer-a">
+        <div class="drawer-head"><strong>Kế hoạch phân việc · Lô 1</strong><button class="icon-btn" onclick="closeDrawer('drawer-a')">✕</button></div>
+        <div class="drawer-body">
+          <div class="step"><i>1</i><span><b>delegate_batch</b> — gom task thành lô, không gọi LLM agent-to-agent.</span></div>
+          <div class="step"><i>2</i><span><b>Kế hoạch phân việc</b> — chọn đúng role/capability từ roster importable.</span></div>
+          <div class="step"><i>3</i><span><b>Chấp thuận kế hoạch</b> — mới chuyển sang <code>running</code>.</span></div>
+          <div class="field"><label>Nhiệm vụ</label><input value="Rà soát luồng phân quyền"></div>
+          <div class="field"><label>Giao cho</label><select><option>Paul Scholes — QA</option><option>Wayne Rooney — Code Review</option></select></div>
+          <div class="field"><label>Sản phẩm (bắt buộc)</label><textarea>File đưa vào folder nhóm. Báo cáo 3 mục: đã làm / rủi ro / bước tiếp.</textarea></div>
+          <button class="btn primary" onclick="submitAssign('Kế hoạch Lô 1')">Chấp thuận kế hoạch</button>
+        </div>
+      </div>
+    </div>
+    <div class="dock">
+      <div class="agent-chip" onclick="focusAgent(this,'Luka Modric')"><span class="mini-av" style="background:#c9e3f7">LM</span><span><b>Luka Modric</b><small>Leader · idle</small></span></div>
+      <div class="agent-chip" onclick="focusAgent(this,'Patrice Evra')"><span class="mini-av" style="background:#f7dfca">PE</span><span><b>Patrice Evra</b><small>BA · working</small></span></div>
+      <div class="agent-chip" onclick="focusAgent(this,'Nemanja Vidic')"><span class="mini-av" style="background:#d8e8cf">NV</span><span><b>Nemanja Vidic</b><small>Architect · working</small></span></div>
+      <div class="agent-chip" onclick="focusAgent(this,'Wayne Rooney')"><span class="mini-av" style="background:#e5d7ef">WR</span><span><b>Wayne Rooney</b><small>Review · walking</small></span></div>
+      <div class="agent-chip" onclick="focusAgent(this,'Paul Scholes')"><span class="mini-av" style="background:#f3e2c8">PS</span><span><b>Paul Scholes</b><small>QA · walking</small></span></div>
+      <span class="hint">Chọn agent → giao việc. Bubble chỉ decor, không LLM.</span>
+    </div>
+  </div></div>
+  <p class="caption">A — Văn phòng ấm, agent là hình người hoạt hình: LM/AD về chỗ (idle), PE/NV gõ bàn (working), PS/WR đi tới bàn (walking). Task queue phải mirror <code>delegate_batch → Kế hoạch phân việc → Chấp thuận kế hoạch</code>.</p>
+</div>
+
+<!-- ============================ VARIANT B ============================ -->
+<div id="variant-b" class="variant">
+  <div class="stage"><div class="app-window">
+    <div class="titlebar"><div class="dots"><i class="dot"></i><i class="dot"></i><i class="dot"></i></div><strong>AI Staff · Desk grid</strong><span class="muted">6 bàn / 6 vai trò · avatar đi lại giữa các khu</span><span class="grow"></span><span class="pill live">● 2 working · 2 walking · 2 idle</span><button class="icon-btn" onclick="openDrawer('drawer-b')">+ Giao việc</button></div>
+    <div class="scene">
+      <div class="b-layout">
+        <div class="b-sidebar">
+          <div class="b-side-title">Roster · importable</div>
+          <div class="b-slot" onclick="focusAgent(this,'Luka Modric')"><span class="mini-av" style="background:#c9e3f7">LM</span><span><b>Luka Modric</b><small>Leader · idle</small></span></div>
+          <div class="b-slot" onclick="focusAgent(this,'Patrice Evra')"><span class="mini-av" style="background:#f7dfca">PE</span><span><b>Patrice Evra</b><small>BA · working</small></span></div>
+          <div class="b-slot" onclick="focusAgent(this,'Nemanja Vidic')"><span class="mini-av" style="background:#d8e8cf">NV</span><span><b>Nemanja Vidic</b><small>Architect · working</small></span></div>
+          <div class="b-slot" onclick="focusAgent(this,'Wayne Rooney')"><span class="mini-av" style="background:#e5d7ef">WR</span><span><b>Wayne Rooney</b><small>Review · walking</small></span></div>
+          <div class="b-slot" onclick="focusAgent(this,'Paul Scholes')"><span class="mini-av" style="background:#f3e2c8">PS</span><span><b>Paul Scholes</b><small>QA · walking</small></span></div>
+          <div class="b-slot" onclick="focusAgent(this,'Agent Developer')"><span class="mini-av" style="background:#dcd8f8;font-size:13px">AD</span><span><b>Agent Developer</b><small>Dev · idle</small></span></div>
+          <div class="b-side-title" style="margin-top:8px">Luồng giao việc</div>
+          <div class="b-slot"><span class="step"><i>1</i><span>delegate_batch</span></span></div>
+          <div class="b-slot"><span class="step"><i>2</i><span>Kế hoạch phân việc</span></span></div>
+          <div class="b-slot"><span class="step"><i>3</i><span>Chấp thuận kế hoạch</span></span></div>
+        </div>
+        <div class="b-grid">
+          <div class="b-desk"><span class="b-desk-label">01 · Leadership</span><div class="walker" style="--shirt:#9578b0;--pants:#6d5a86"><button class="worker" data-state="walking" style="--shirt:#9578b0;--pants:#6d5a86" onclick="pickWorker(this,'Wayne Rooney')"><span class="avatar" style="background:#e5d7ef">WR</span><span class="body" style="background:#9578b0"></span><span class="limbs"><i class="arm l"></i><i class="arm r"></i><i class="leg l"></i><i class="leg r"></i></span><span class="state-tag">walking → QA</span><span class="worker-label"><strong>Wayne Rooney</strong><span>đi nhận việc</span></span></button></div></div>
+          <div class="b-desk"><span class="b-desk-label">02 · Business analysis</span><div class="walker" style="--shirt:#c4a160;--pants:#8d7449;--walk-dx:56px"><button class="worker" data-state="walking" style="--shirt:#c4a160;--pants:#8d7449" onclick="pickWorker(this,'Paul Scholes')"><span class="bubble right">Chờ case automation…</span><span class="avatar" style="background:#f3e2c8">PS</span><span class="body" style="background:#c4a160"></span><span class="limbs"><i class="arm l"></i><i class="arm r"></i><i class="leg l"></i><i class="leg r"></i></span><span class="state-tag">walking → BA</span><span class="worker-label"><strong>Paul Scholes</strong><span>đi nhận việc</span></span></button></div></div>
+          <div class="b-desk"><span class="b-desk-label">03 · Architecture</span><button class="worker" data-state="idle" style="--shirt:#5c7fb0;--pants:#5c6c83" onclick="pickWorker(this,'Luka Modric')"><span class="avatar" style="background:#c9e3f7">LM</span><span class="body" style="background:#5c7fb0"></span><span class="limbs"><i class="arm l"></i><i class="arm r"></i><i class="leg l"></i><i class="leg r"></i></span><span class="desk"></span><span class="state-tag">idle</span><span class="worker-label"><strong>Luka Modric</strong><span>về chỗ</span></span></button></div>
+          <div class="b-desk"><span class="b-desk-label">04 · Code review</span><button class="worker" data-state="working" style="--shirt:#d18f62;--pants:#9a6a48" onclick="pickWorker(this,'Patrice Evra')"><span class="avatar" style="background:#f7dfca">PE</span><span class="body" style="background:#d18f62"></span><span class="limbs"><i class="arm l"></i><i class="arm r"></i><i class="leg l"></i><i class="leg r"></i></span><span class="desk"></span><span class="state-tag">working</span><span class="worker-label"><strong>Patrice Evra</strong><span>2h / 3h</span></span></button></div>
+          <div class="b-desk"><span class="b-desk-label">05 · QA</span><button class="worker" data-state="working" style="--shirt:#71926b;--pants:#536d55" onclick="pickWorker(this,'Nemanja Vidic')"><span class="avatar" style="background:#d8e8cf">NV</span><span class="body" style="background:#71926b"></span><span class="limbs"><i class="arm l"></i><i class="arm r"></i><i class="leg l"></i><i class="leg r"></i></span><span class="desk"></span><span class="state-tag">working</span><span class="worker-label"><strong>Nemanja Vidic</strong><span>1h / 4h</span></span></button></div>
+          <div class="b-desk"><span class="b-desk-label">06 · Development</span><button class="worker" data-state="idle" style="--shirt:#7770b8;--pants:#5c578c" onclick="pickWorker(this,'Agent Developer')"><span class="avatar" style="background:#dcd8f8;font-size:13px">AD</span><span class="body" style="background:#7770b8"></span><span class="limbs"><i class="arm l"></i><i class="arm r"></i><i class="leg l"></i><i class="leg r"></i></span><span class="desk"></span><span class="state-tag">idle</span><span class="worker-label"><strong>Agent Developer</strong><span>về chỗ</span></span></button></div>
+          <div class="b-focus" id="focus-b"><div class="row"><strong>Chưa chọn agent</strong><span class="pill">Chọn bàn hoặc slot roster</span><span class="grow"></span><button class="btn primary" onclick="openDrawer('drawer-b')">Giao việc</button></div></div>
+        </div>
+      </div>
+      <div class="drawer" id="drawer-b">
+        <div class="drawer-head"><strong>Kế hoạch phân việc · Lô 1</strong><button class="icon-btn" onclick="closeDrawer('drawer-b')">✕</button></div>
+        <div class="drawer-body">
+          <div class="step"><i>1</i><span><b>delegate_batch</b> — gom task thành lô.</span></div>
+          <div class="step"><i>2</i><span>Xem năng lực/available của từng bàn.</span></div>
+          <div class="step"><i>3</i><span><b>Chấp thuận kế hoạch</b> — mới chạy.</span></div>
+          <div class="field"><label>Nhiệm vụ</label><input value="Rà soát luồng phân quyền"></div>
+          <div class="field"><label>Giao cho</label><select><option>Paul Scholes — QA</option><option>Wayne Rooney — Code Review</option></select></div>
+          <div class="field"><label>Sản phẩm</label><textarea>File vào folder nhóm + báo cáo 3 mục.</textarea></div>
+          <button class="btn primary" onclick="submitAssign('Kế hoạch Lô 1')">Chấp thuận kế hoạch</button>
+        </div>
+      </div>
+    </div>
+  </div></div>
+  <p class="caption">B — Grid bàn 2.5D: mỗi bàn là một vai trò, avatar đi lại giữa các khu. Giữ luồng giao việc giống A, tận dụng Ant Design Card/Select/Tag có sẵn khi implement thật.</p>
+</div>
+
+<!-- ============================ VARIANT C ============================ -->
+<div id="variant-c" class="variant">
+  <div class="stage"><div class="app-window">
+    <div class="titlebar"><div class="dots"><i class="dot"></i><i class="dot"></i><i class="dot"></i></div><strong>AI Staff · 3D room</strong><span class="muted">Camera xoay/zoom · humanoid walking/working/idle</span><span class="grow"></span><span class="pill live">● 2 working · 2 walking · 2 idle</span><button class="icon-btn" onclick="openDrawer('drawer-c')">+ Giao việc</button></div>
+    <div class="scene">
+      <div class="c-camera"><button class="btn active" data-cam="" onclick="camera('',this)">Reset</button><button class="btn" data-cam="tilt-left" onclick="camera('tilt-left',this)">↶ Xoay trái</button><button class="btn" data-cam="tilt-right" onclick="camera('tilt-right',this)">Xoay phải ↷</button><button class="btn" data-cam="zoom" onclick="camera('zoom',this)">Phóng to</button><span class="c-cam-mode" id="c-cam-mode">CAM 00° · 1.0×</span></div>
+      <div class="c-rig"><div class="c-room" id="c-room">
+        <div class="c-back-wall"></div><div class="c-side-wall l"></div><div class="c-side-wall r"></div><div class="c-floor"></div>
+        <div class="c-win" style="left:17%"></div><div class="c-board">Sprint board<br>• BA → Arch<br>• Dev → Review<br>• QA → done</div><div class="c-poster"></div>
+        <div class="c-station" style="left:13%"><div class="c-shadow"></div><div class="c-desk3d"></div><button class="worker" data-state="idle" style="--shirt:#5c7fb0;--pants:#5c6c83" onclick="pickWorker(this,'Luka Modric')"><span class="avatar" style="background:#c9e3f7">LM</span><span class="body" style="background:#5c7fb0"></span><span class="limbs"><i class="arm l"></i><i class="arm r"></i><i class="leg l"></i><i class="leg r"></i></span><span class="state-tag">idle</span><span class="worker-label"><strong>Luka Modric</strong><span>về chỗ · Leader</span></span></button></div>
+        <div class="c-station" style="left:30%"><div class="c-shadow"></div><div class="c-desk3d"></div><button class="worker" data-state="working" style="--shirt:#d18f62;--pants:#9a6a48" onclick="pickWorker(this,'Patrice Evra')"><span class="avatar" style="background:#f7dfca">PE</span><span class="body" style="background:#d18f62"></span><span class="limbs"><i class="arm l"></i><i class="arm r"></i><i class="leg l"></i><i class="leg r"></i></span><span class="state-tag">working</span><span class="worker-label"><strong>Patrice Evra</strong><span>bàn BA</span></span></button></div>
+        <div class="c-station" style="left:47%"><div class="c-shadow"></div><div class="c-desk3d"></div><button class="worker" data-state="working" style="--shirt:#71926b;--pants:#536d55" onclick="pickWorker(this,'Nemanja Vidic')"><span class="avatar" style="background:#d8e8cf">NV</span><span class="body" style="background:#71926b"></span><span class="limbs"><i class="arm l"></i><i class="arm r"></i><i class="leg l"></i><i class="leg r"></i></span><span class="state-tag">working</span><span class="worker-label"><strong>Nemanja Vidic</strong><span>bàn Arch</span></span></button></div>
+        <div class="c-station" style="left:64%"><div class="c-shadow"></div><div class="walker"><button class="worker" data-state="walking" style="--shirt:#c4a160;--pants:#8d7449" onclick="pickWorker(this,'Paul Scholes')"><span class="bubble right">Test case PL03-A7 đang chạy…</span><span class="avatar" style="background:#f3e2c8">PS</span><span class="body" style="background:#c4a160"></span><span class="limbs"><i class="arm l"></i><i class="arm r"></i><i class="leg l"></i><i class="leg r"></i></span><span class="state-tag">walking → QA</span><span class="worker-label"><strong>Paul Scholes</strong><span>đi giữa các khu</span></span></button></div></div>
+        <div class="c-station" style="left:81%"><div class="c-shadow"></div><div class="walker" style="--walk-dx:-52px;--walk-dur:5.5s"><button class="worker" data-state="walking" style="--shirt:#9578b0;--pants:#6d5a86" onclick="pickWorker(this,'Wayne Rooney')"><span class="avatar" style="background:#e5d7ef">WR</span><span class="body" style="background:#9578b0"></span><span class="limbs"><i class="arm l"></i><i class="arm r"></i><i class="leg l"></i><i class="leg r"></i></span><span class="state-tag">walking → review</span><span class="worker-label"><strong>Wayne Rooney</strong><span>đi tới bàn review</span></span></button></div></div>
+      </div></div>
+      <div class="c-note">Camera xoay/zoom minh hoạ · state lấy từ AI Office repo · 💬 bubble = decor, không LLM</div>
+      <div class="c-legend"><span class="pill live">● working</span><span class="pill">walking</span><span class="pill decor">idle</span></div>
+      <div class="drawer" id="drawer-c">
+        <div class="drawer-head"><strong>Kế hoạch phân việc · Lô 1</strong><button class="icon-btn" onclick="closeDrawer('drawer-c')">✕</button></div>
+        <div class="drawer-body">
+          <div class="step"><i>1</i><span><b>delegate_batch</b> — gom task thành lô.</span></div>
+          <div class="step"><i>2</i><span>Xem humanoid đi tới bàn phù hợp.</span></div>
+          <div class="step"><i>3</i><span><b>Chấp thuận kế hoạch</b> — mới chạy.</span></div>
+          <div class="field"><label>Nhiệm vụ</label><input value="Rà soát luồng phân quyền"></div>
+          <div class="field"><label>Giao cho</label><select><option>Paul Scholes — QA</option><option>Wayne Rooney — Code Review</option></select></div>
+          <div class="field"><label>Sản phẩm</label><textarea>File vào folder nhóm + báo cáo 3 mục.</textarea></div>
+          <button class="btn primary" onclick="submitAssign('Kế hoạch Lô 1')">Chấp thuận kế hoạch</button>
+        </div>
+      </div>
+    </div>
+  </div></div>
+  <p class="caption">C — Baseline: phòng 3D có camera xoay trái/phải + phóng to rõ. Humanoid cute đi lại giữa các bàn, gõ bàn khi working, về chỗ khi idle. Bubble chỉ decor; trạng thái thật lấy từ AI Office repo.</p>
+</div>
+
+<div id="sketch-tools">
+  <select id="theme-switcher" onchange="document.querySelector('link[href*=themes]').href='../themes/'+this.value+'.css'" aria-label="Theme"><option value="default">Light</option><option value="dark">Dark</option></select>
+  <button onclick="setWidth(375)">375</button><button onclick="setWidth(768)">768</button><button onclick="setWidth(1280)">1280</button>
+  <button id="annotate-btn" onclick="toggleAnnotate()">Annotate</button>
+</div>
+<div id="annotation-tip"></div><div id="toast"></div>
+<script>
+function showVariant(id,e){document.querySelectorAll('.variant').forEach(v=>v.classList.remove('active'));document.querySelectorAll('.variant-tab').forEach(t=>t.classList.remove('active'));document.getElementById('variant-'+id).classList.add('active');e.target.classList.add('active');}
+function setWidth(w){document.querySelectorAll('.stage,.caption').forEach(s=>s.style.maxWidth=w+'px');}
+function toast(t){const el=document.getElementById('toast');el.textContent=t;el.style.opacity='1';setTimeout(()=>el.style.opacity='0',1500);}
+function openDrawer(id){document.getElementById(id).classList.add('open');}
+function closeDrawer(id){document.getElementById(id).classList.remove('open');}
+function pickWorker(el,name){document.querySelectorAll('.worker.selected').forEach(w=>w.classList.remove('selected'));el.classList.add('selected');const hint=document.querySelector('#variant-a .hint');if(hint)hint.textContent='Đã chọn: '+name+' — bấm “+ Giao việc”.';toast('Đã chọn '+name);}
+function focusAgent(el,name){document.querySelectorAll('.agent-chip,.b-slot').forEach(c=>c.classList.remove('active'));el.classList.add('active');const f=document.getElementById('focus-b');if(f)f.innerHTML='<div class="row"><strong>'+name+'</strong><span class="pill">đã chọn · sẵn sàng nhận việc</span><span class="grow"></span><button class="btn primary" onclick="openDrawer(\'drawer-b\')">Giao việc</button></div>';toast('Focus: '+name);}
+function assignTask(btn,task){const card=btn.closest('.task-card');const sel=card?card.querySelector('select'):null;const who=sel?sel.value:'Wayne Rooney';card.classList.add('assigned');card.querySelector('.t-status').textContent='queued → plan';toast('Thêm '+task+' vào Kế hoạch phân việc · '+who);}
+function submitAssign(label){toast(label+' đã chấp thuận · trạng thái queued → running');closeDrawer('drawer-a');closeDrawer('drawer-b');closeDrawer('drawer-c');}
+function camera(mode,btn){const room=document.getElementById('c-room');room.classList.remove('tilt-left','tilt-right','zoom');if(mode)room.classList.add(mode);document.querySelectorAll('.c-camera .btn').forEach(b=>b.classList.toggle('active',b===btn));const label=document.getElementById('c-cam-mode');if(label)label.textContent=({ '':'CAM 00° · 1.0×','tilt-left':'CAM -12° · 1.0×','tilt-right':'CAM +12° · 1.0×','zoom':'CAM 00° · 1.2×'})[mode||''];}
+function toggleAnnotate(){document.body.classList.toggle('annotate');document.getElementById('annotate-btn').classList.toggle('on',document.body.classList.contains('annotate'));}
+document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('#variant-c .walker').forEach((el,i)=>{el.style.animationDelay=(-i*1.6)+'s';});});
+document.addEventListener('mousemove',e=>{const tip=document.getElementById('annotation-tip');if(!document.body.classList.contains('annotate')){tip.style.display='none';return;}const el=e.target.closest('.worker');if(!el){tip.style.display='none';return;}const label=el.querySelector('.worker-label strong');tip.textContent=(label?label.textContent:'worker')+' · '+(el.dataset.state||'idle');tip.style.display='block';tip.style.left=(e.clientX+12)+'px';tip.style.top=(e.clientY+12)+'px';});
+</script>
+</body>
+</html>

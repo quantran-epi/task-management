@@ -1,0 +1,7 @@
+fix(261128-ism): wrap long note titles in task insight Notes card
+
+- Notes card head wraps with gap; title spans reset AntD ellipsis so text wraps
+- note title span uses min-width:0 + overflow-wrap:anywhere; actions stay flex-start
+- regression test covers 120-char title, style contract, and enabled add button
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>

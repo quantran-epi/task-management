@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sketch 022 · Game chat &amp; flow review</title>
+<style>
+:root{--bg:#eef2f7;--surface:#fff;--soft:#f6f8fb;--border:#dde3ec;--text:#1d2430;--muted:#6b7483;--primary:#4668d8;--accent:#2aa5a0;--warn:#e08a2b;--shadow:0 12px 30px rgba(31,44,66,.12)}
+body[data-theme=dark]{--bg:#111318;--surface:#1b1e25;--soft:#252932;--border:#343a46;--text:#eef0f5;--muted:#a7adba;--primary:#6f9bff;--accent:#2dd4d4;--warn:#f0b23c;--shadow:0 12px 30px rgba(0,0,0,.38)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:13px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.app{max-width:1440px;margin:0 auto;padding:14px}
+header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+h1{font-size:16px;margin:0}
+.spacer{flex:1}
+.pill{border:1px solid var(--border);border-radius:999px;padding:5px 9px;background:var(--surface);font-size:10px;color:var(--muted)}
+.btn{border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);padding:7px 10px;font:700 11px/1 Inter,sans-serif;cursor:pointer}
+.btn.active{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn.warn{border-color:var(--warn);color:var(--warn)}
+.flow-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.flow{display:none}.flow.on{display:block}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px}
+.card{border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:var(--shadow);padding:12px}
+.stage{min-height:560px;position:relative;overflow:hidden;background:linear-gradient(160deg,#e7eef8,#dbe8f0);border-radius:14px}
+body[data-theme=dark] .stage{background:linear-gradient(160deg,#1a2230,#1a2a30)}
+.office{position:absolute;inset:0}
+.desk{position:absolute;width:108px;height:62px;border:1px solid #9aa8b6;border-radius:8px;background:#d9b887;box-shadow:inset 0 -8px 0 rgba(0,0,0,.06)}
+.monitor{position:absolute;width:46px;height:28px;border:3px solid #4d6079;border-radius:4px;background:#cfe3f0}
+.chair{position:absolute;width:42px;height:42px;border:3px solid #7d8ea2;border-radius:50%;background:#eef2f7}
+.plant{position:absolute;width:44px;height:60px;border-radius:50% 50% 14px 14px;background:#88bc8d;opacity:.8}
+.path{position:absolute;height:0;border-top:3px dashed var(--accent);transform-origin:0 0}
+.path::after{content:'▶';position:absolute;right:-5px;top:-14px;color:var(--accent);font-size:16px}
+.obstacle{position:absolute;width:70px;height:70px;border:2px dashed var(--warn);border-radius:12px;background:rgba(224,138,43,.12);color:var(--warn);font:800 10px/1 Inter,sans-serif;display:grid;place-items:center}
+.agent{position:absolute;width:38px;height:52px;border-radius:12px 12px 8px 8px;background:#8a76df;box-shadow:0 5px 12px rgba(0,0,0,.18);color:#fff;font:800 10px/52px Inter,sans-serif;text-align:center}
+.agent[data-role=working]{background:#2aa5a0}.agent[data-role=walking]{background:#e08a2b}.agent[data-role=idle]{background:#8a76df}
+.badge{position:absolute;border-radius:8px;border:1px solid var(--border);background:var(--surface);padding:4px 7px;font:800 9px/1.2 Inter,sans-serif;box-shadow:0 4px 10px rgba(0,0,0,.12);cursor:pointer}
+.badge small{display:block;font:600 8px/1.2 Inter,sans-serif;color:var(--muted)}
+.chat-panel{width:min(620px,100%);max-height:min(720px,88vh);display:flex;flex-direction:column;border:1px solid var(--border);border-radius:16px;background:var(--surface);box-shadow:var(--shadow);overflow:hidden;margin:78px auto 0}
+.chat-head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.avatar{width:26px;height:26px;flex:none;border-radius:9px;background:var(--primary);color:#fff;display:grid;place-items:center;font:800 10px/1 Inter,sans-serif}
+.chat-head b{font-size:12px}
+.chat-head small{display:block;font-size:9px;color:var(--muted)}
+.state-chip{border-radius:999px;border:1px solid var(--border);padding:4px 7px;font:800 9px/1 Inter,sans-serif;color:var(--muted)}
+.state-chip.run{background:#e4f7ef;color:#187457;border-color:#b8e5d1}
+.state-chip.queue{background:#fff2d9;color:#9a6818;border-color:#f1d59a}
+.context-chip{border-radius:999px;padding:4px 7px;background:rgba(70,104,216,.12);color:var(--primary);font:800 9px/1 Inter,sans-serif}
+.channel-bar{display:flex;gap:5px;padding:8px 12px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.channel-bar .btn{padding:6px 9px;font-size:10px}
+.chat-log{flex:1;min-height:300px;max-height:420px;overflow:auto;padding:12px;background:var(--soft);display:flex;flex-direction:column;gap:8px}
+.msg{max-width:84%;border:1px solid var(--border);border-radius:11px;padding:7px 9px;font-size:11px;background:var(--surface)}
+.msg.me{align-self:flex-end;border-color:rgba(70,104,216,.4)}
+.msg.agent{align-self:flex-start}
+.msg.system{align-self:center;background:rgba(70,104,216,.08);border-color:transparent;color:var(--primary);font:700 9px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;max-width:100%}
+.msg .who{display:flex;align-items:center;gap:5px;margin-bottom:4px}
+.msg .who .avatar{width:18px;height:18px;border-radius:6px;font-size:8px}
+.msg .who b{font-size:9px}
+.msg time{display:block;margin-top:4px;font:700 8px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
+.compose{border-top:1px solid var(--border);padding:9px 12px;display:flex;gap:8px}
+.compose textarea{flex:1;min-height:42px;resize:vertical;border:1px solid var(--border);border-radius:9px;background:var(--soft);color:var(--text);font-size:11px;padding:7px 8px;outline:none}
+.compose textarea:focus{border-color:var(--primary)}
+.compose button{border:0;border-radius:9px;background:var(--primary);color:#fff;padding:8px 12px;font:800 10px/1 Inter,sans-serif;cursor:pointer}
+.side h2,.side h3{margin:0 0 8px;font-size:12px}
+.side h3{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-top:12px}
+.task-row,.agent-row,.tl-row,.toast,.queue-chip,.track-card,.onboard,.banner,.npc-card{border:1px solid var(--border);border-radius:9px;background:var(--soft);padding:7px 8px;font-size:10px;margin-bottom:5px}
+.task-row b,.agent-row b{display:block;font-size:10px}
+.task-row small,.agent-row small{color:var(--muted)}
+.queue-chip{display:inline-block;margin:3px 3px 0 0;padding:3px 5px;color:var(--primary);font:800 9px/1 ui-monospace,SFMono-Regular,Menlo,monospace}
+.tl-row{display:flex;gap:7px;align-items:baseline}
+.tl-row time{font:800 9px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--primary)}
+.toast{border-radius:999px;background:var(--surface);box-shadow:var(--shadow);margin:4px 0}
+.toast.warn{border-color:var(--warn);color:var(--warn)}
+.toast.ok{border-color:var(--accent);color:var(--accent)}
+.npc-card{border-radius:12px;background:var(--surface);box-shadow:var(--shadow)}
+.npc-card .who{display:flex;gap:7px;align-items:center}
+.npc-card b{display:block;font-size:11px}
+.npc-card small{color:var(--muted)}
+.onboard{border-radius:12px;background:var(--surface);box-shadow:var(--shadow);position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(320px,calc(100% - 24px));z-index:4}
+.hint{color:var(--muted);font-size:10px}
+.banner{position:absolute;left:12px;top:12px;max-width:calc(100% - 24px);border-radius:12px;background:rgba(24,28,40,.86);color:#fff;border:0;font-size:11px}
+.banner strong{display:block}
+.banner small{color:#a9b8da}
+kbd{background:rgba(70,104,216,.14);border-radius:4px;padding:2px 4px;font:800 9px/1 ui-monospace,Menlo,monospace;color:var(--primary)}
+.review-box{border-left:3px solid var(--warn)}
+.review-box b{color:var(--warn)}
+.footer{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+@media(max-width:960px){.grid{grid-template-columns:1fr}.stage{min-height:480px}.side{max-height:none}}
+@media(max-width:560px){.app{padding:8px}.stage{min-height:400px}.banner{font-size:10px;max-width:calc(100% - 110px);white-space:normal;overflow-wrap:anywhere}.chat-log{max-height:340px}.onboard{top:56%}}
+</style>
+</head>
+<body data-theme="light">
+<div class="app">
+<header>
+<h1>Sketch 022 · Game chat &amp; flow review</h1>
+<span class="pill">mockup tương tác · không src · không commit</span>
+<span class="spacer"></span>
+<button class="btn" id="theme" onclick="document.body.dataset.theme=document.body.dataset.theme==='dark'?'light':'dark'">Dark/Light</button>
+</header>
+<div class="flow-tabs">
+<button class="btn" id="focusAgent" onclick="focusAgent()">🎯 Focus agent</button>
+<button class="btn" id="reopenPanel" onclick="reopenPanel()">Mở lại modal</button>
+<button class="btn active" data-flow="chat" onclick="go('chat')">1 · Chat game</button>
+<button class="btn" data-flow="broadcast" onclick="go('broadcast')">2 · Văn phòng</button>
+<button class="btn" data-flow="persist" onclick="go('persist')">3 · Bền modal</button>
+<button class="btn" data-flow="ux" onclick="go('ux')">4 · UX đã giao code</button>
+<button class="btn" data-flow="review" onclick="go('review')">5 · CẦN DUYỆT</button>
+</div>
+
+<section class="flow on" id="flow-chat">
+<div class="grid">
+  <div class="card stage" id="chatStage">
+    <div class="banner"><span>PHẦN 01 · GIAO VIỆC</span><strong id="chatBanner">Chọn agent → gửi tin trong modal game</strong><small id="chatBannerDetail">1 thread · context GLOBAL · Clear theo channel</small></div>
+    <div id="globalToasts" style="position:fixed;right:18px;bottom:18px;z-index:60"></div>
+    <div class="chat-panel" id="chatPanel" >
+      <div class="chat-head">
+        <span class="avatar" id="chatAvatar">LM</span>
+        <span><b id="chatTitle">Luka Modric · LM</b><small id="chatSub">Leader · conversation memory theo agent</small></span>
+        <span class="state-chip run" id="chatTaskChip">LEAD-12 · working</span>
+        <span class="context-chip" id="chatContextChip">GLOBAL</span>
+        <button class="btn" onclick="clearChannel()">Clear</button>
+        <button class="btn" onclick="toggleModal('chat')">✕</button>
+      </div>
+      <div class="channel-bar" id="channelBar"></div>
+      <div class="chat-log" id="chatLog"></div>
+      <div class="compose"><textarea id="chatInput" placeholder="Nhắn cho recipient hiện tại…"></textarea><button onclick="sendMsg()">Gửi</button></div>
+    </div>
+      </div>
+  <aside class="card side">
+    <h2>1 · Modal chat game</h2>
+    <p class="hint">Không tabs. Chỉ 1 thread theo recipient. Context khởi tạo GLOBAL; agent tự switch nếu nội dung khớp task/tool/role. Clear theo channel đang chọn. Không phải AI chat drawer stripe phải.</p>
+    <h3>Recipient / channel</h3><div id="recipientList"></div>
+    <h3>Gợi ý nhanh để thử</h3>
+    <div class="task-row" onclick="preset('global')"><b>GLOBAL</b><small>“task hôm nay thế nào?”</small></div>
+    <div class="task-row" onclick="preset('task')"><b>TASK</b><small>“review LEAD-12 giúp tôi” → agent tự switch</small></div>
+    <div class="task-row" onclick="preset('ssh')"><b>SSH</b><small>“đọc src/teamTools.ts” → switch SSH</small></div>
+    <h3>Trạng thái task</h3><div id="taskChipPanel"></div>
+  </aside>
+</div>
+</section>
+
+<section class="flow" id="flow-broadcast">
+<div class="grid">
+  <div class="card stage" id="broadcastStage">
+    <div class="banner"><span>PHẦN 02 · BROADCAST</span><strong>Văn phòng · 1 tin → 6 phản hồi có attribution</strong><small>Thread agent vẫn tách riêng; Clear chỉ channel đang chọn</small></div>
+    <div class="chat-panel" id="broadcastPanel" >
+      <div class="chat-head">
+        <span class="avatar" style="background:var(--accent)">VP</span>
+        <span><b>Văn phòng</b><small>broadcast · 6 agent nhận cùng lúc</small></span>
+        <span class="state-chip">channel: VĂN PHÒNG</span><span class="context-chip">GLOBAL</span>
+        <button class="btn" onclick="clearChannel()">Clear</button><button class="btn" onclick="toggleModal('broadcast')">✕</button>
+      </div>
+      <div class="channel-bar" id="broadcastBar"></div>
+      <div class="chat-log" id="broadcastLog"></div>
+      <div class="compose"><textarea id="broadcastInput" placeholder="Gửi tới toàn bộ Văn phòng…"></textarea><button onclick="sendBroadcast()">Broadcast</button></div>
+    </div>
+  </div>
+  <aside class="card side">
+    <h2>2 · Broadcast</h2>
+    <p class="hint">Một tin user hiển thị 1 lần. Mỗi agent reply riêng, có avatar + tên. Chuyển sang tab agent → chỉ thấy history của agent đó; quay lại Văn phòng → vẫn thấy broadcast.</p>
+    <h3>Attribution trong thread</h3><div id="attributionList"></div>
+    <h3>Clear theo channel</h3><p class="hint" id="clearHint">Đang chọn: Văn phòng. Clear chỉ xóa channel này.</p>
+  </aside>
+</div>
+</section>
+
+<section class="flow" id="flow-persist">
+<div class="grid">
+  <div class="card stage" id="persistStage">
+    <div style="position:absolute;right:12px;top:12px;z-index:6"><button class="btn" onclick="toggleModal('persist')">Mở/đóng modal</button></div>
+    <div class="banner"><span>PHẦN 03 · BỀN QUA ĐÓNG/MỞ</span><strong>Task vẫn chạy khi modal đóng</strong><small>Badge trên scene + track panel cập nhật độc lập với modal</small></div>
+    <div id="persistOffice" style="position:absolute;inset:54px 0 0 0"></div>
+    <div class="chat-panel" id="persistModal" >
+      <div class="chat-head"><span class="avatar">LM</span><span><b id="persistTitle">Luka Modric · LM</b><small id="persistSub">Leader · modal mở lại vẫn giữ history + task</small></span><span class="state-chip run" id="persistChip">LEAD-12 · working</span><button class="btn" id="persistToggle" onclick="toggleModal('persist')">Đóng</button></div>
+      <div class="channel-bar"><button class="btn active">LM</button><button class="btn" onclick="go('broadcast')">Văn phòng</button></div>
+      <div class="chat-log" id="persistLog"></div>
+      <div class="compose"><textarea id="persistInput" placeholder="Gửi thêm khi đang chạy…"></textarea><button onclick="sendPersist()">Gửi</button></div>
+    </div>
+  </div>
+  <aside class="card side">
+    <h2>3 · Bền qua modal</h2>
+    <p class="hint">Đóng modal không dừng task. Mở lại vẫn thấy task chạy/xong/queue ở header + track panel. Thử các bước:</p>
+    <div class="task-row" onclick="stepPersist(0);toggleModal('persist')"><b>Bước 1</b><small>Đóng modal → badge + track card vẫn thấy task chạy</small></div>
+    <div class="task-row" onclick="stepPersist(1);toggleModal('persist')"><b>Bước 2</b><small>Mở lại → history + chip done vẫn còn</small></div>
+    <div class="task-row" onclick="stepPersist(2);toggleModal('persist')"><b>Bước 3</b><small>Giao thêm task → queue chip #1 QA-31</small></div>
+    <h3>Track panel</h3><div id="persistTrack"></div>
+  </aside>
+</div>
+</section>
+
+<section class="flow" id="flow-ux">
+<div class="grid">
+  <div class="card stage" id="uxStage">
+    <div class="banner"><span>PHẦN 04 · UX ĐÃ GIAO CODE</span><strong id="uxBanner">Bản xem nhanh — các cải tiến đã áp</strong><small>Onboarding · Giao nhanh · Hover · Timeline · Toast · Queue · Focus · Keyboard · Path</small></div>
+    <div id="uxOffice" style="position:absolute;inset:54px 0 0 0"></div>
+    <div class="onboard" id="uxOnboard"><b>Chào mừng đến văn phòng AI staff</b><div class="hint">Kéo task → agent; badge mở chat; <kbd>A/D</kbd> xoay, <kbd>F</kbd> focus, <kbd>1/2/3</kbd> đổi tab.</div><button class="btn" style="width:100%;margin-top:8px" onclick="document.getElementById('uxOnboard').hidden=true">Bắt đầu chơi</button></div>
+    <div id="uxToasts" style="position:absolute;right:12px;top:60px;z-index:5"></div>
+  </div>
+  <aside class="card side">
+    <h2>4 · UX đã giao code</h2>
+    <p class="hint">Click vào từng item để hiện minh hoạ trên sàn. Phím <kbd>A/D</kbd> / <kbd>←/→</kbd>, <kbd>F</kbd> focus, <kbd>1/2/3</kbd> đổi flow, <kbd>Esc</kbd> đóng modal. Không phải bản thay code — chỉ để sếp duyệt cách trình bày.</p>
+    <div class="task-row" onclick="uxDemo('quick')"><b>⚡ Giao nhanh</b><small>một click → task + agent rảnh</small></div>
+    <div class="task-row" onclick="uxDemo('hover')"><b>Hover NPC card</b><small>role · state · tool · queue</small></div>
+    <div class="task-row" onclick="uxDemo('timeline')"><b>Timeline</b><small>6 sự kiện gần đây</small></div>
+    <div class="task-row" onclick="uxDemo('toast')"><b>Toast</b><small>xanh ok / vàng queue</small></div>
+    <div class="task-row" onclick="uxDemo('queue')"><b>Queue chip</b><small>#1 LEAD-12 · #2 QA-31</small></div>
+    <div class="task-row" onclick="uxDemo('path')"><b>Path tránh vật cản</b><small>arrow đi vòng quanh bàn/cây</small></div>
+    <div class="task-row" onclick="uxDemo('idle')"><b>Badge idleLine</b><small>“💬 uống cà phê ☕”</small></div>
+    <h3>Timeline gần đây</h3><div id="timelineList"></div>
+    <h3>Trạng thái demo</h3><div id="uxStatus" class="hint">Chưa chọn.</div><div id="uxNpc"></div>
+  </aside>
+</div>
+</section>
+
+<section class="flow" id="flow-review">
+<div class="grid">
+  <div class="card">
+    <h2>CẦN DUYỆT trước khi áp vào code game</h2>
+    <div class="review-box card"><b>1. Context GLOBAL mặc định</b><p class="hint">Chốt: mọi thread agent mở đầu GLOBAL. Agent tự switch sang TASK/SSH khi nội dung khớp. Cần duyệt: có hiện chip context switched trên header không, hay chỉ ghi system line trong log?</p></div>
+    <div class="review-box card"><b>2. Modal chat không tabs</b><p class="hint">Chốt: 1 thread + recipient switch. Cần duyệt: nút Clear đặt đầu header như mockup hay cuối compose? Tránh nhầm với AI chat drawer stripe phải.</p></div>
+    <div class="review-box card"><b>3. Broadcast attribution</b><p class="hint">Chốt: reply mỗi agent có avatar+tên, 1 tin user chỉ hiện 1 lần. Cần duyệt: có gom 6 reply vào accordion khi dài không, hay giữ tuyến tính như mockup?</p></div>
+    <div class="review-box card"><b>4. Clear theo channel</b><p class="hint">Chốt: Clear chỉ xóa channel đang chọn, không xóa task/result. Cần duyệt: có confirmation 2 bước giữ logic cũ không?</p></div>
+    <div class="review-box card"><b>5. Task bền qua modal</b><p class="hint">Chốt: state nằm ngoài modal, badge/header/track cùng đọc state đó. Cần duyệt: chip trên badge hiện `working · file_read` hay chỉ `working`?</p></div>
+    <div class="review-box card"><b>6. Path tránh vật cản</b><p class="hint">Chốt: minh hoạ bằng khung/arrow, không implement physics. Cần duyệt: ưu tiên path vòng qua bàn hay qua cây khi cả hai cùng chắn?</p></div>
+    <div class="review-box card"><b>7. Banner 375</b><p class="hint">Chốt: banner wrap chữ, không cắt. Cần duyệt: giữ 2 dòng như mockup mobile hay rút gọn còn 1 dòng?</p></div>
+    <div class="review-box card"><b>8. Draft khi đổi recipient</b><p class="hint">Chốt: lưu nháp riêng theo channel, restore khi quay lại. Cần duyệt: giữ nháp hay cảnh báo “nháp sẽ mất” như modal thường?</p></div>
+  </div>
+  <div class="card">
+    <h2>Tradeoff đã chọn</h2>
+    <p class="hint"><b>1 file HTML tương tác</b> thay vì nhiều file: dễ mở URL, dễ chuyển flow bằng nút, không phân tán state. Nhược: mỗi flow là mock độc lập, không phải game thật.</p>
+    <p class="hint"><b>CSS thuần + JS tối giản</b>: không dependency, không CDN, chạy file:// hoặc static server. Nhược: không có WebGL thật, chỉ minh hoạ path bằng arrow.</p>
+    <p class="hint"><b>Không PNG</b> theo chỉnh sửa mới nhất: sếp mở trực tiếp URL. Nhược: cần browser để xem; README ghi rõ từng bước.</p>
+    <p class="hint"><b>Không filter/search agent</b>: 6 agent cố định, recipient switch đủ. Nhược: khi mở rộng roster cần thêm search.</p>
+    <p class="hint"><b>GLOBAL→switch tự động</b>: an toàn với luồng game, không giả định context task ngay từ đầu. Nhược: người dùng có thể không nhận ra switched nếu không hiện chip rõ.</p>
+    <h3>Cách mở</h3>
+    <p class="hint">URL: <code>http://127.0.0.1:5188/index.html</code>. Dev server riêng cổng <code>5188</code>, không đụng 5173. Giữ server chạy để sếp UAT.</p>
+    <p class="hint">Chọn flow bằng 5 nút trên cùng: <b>1 · Chat game</b> (chọn recipient → preset GLOBAL/TASK/SSH → Gửi; Clear theo channel), <b>2 · Văn phòng</b> (Broadcast → 6 reply attribution), <b>3 · Bền modal</b> (3 bước đóng/mở + track card), <b>4 · UX đã giao code</b> (click item; phím <kbd>A/D</kbd>/<kbd>←/→</kbd>, <kbd>F</kbd>, <kbd>1/2/3</kbd>, <kbd>Esc</kbd>), <b>5 · CẦN DUYỆT</b> (7 quyết định + tradeoff). Nút <b>🎯 Focus agent</b> nhảy thẳng flow 4; <b>Mở lại modal</b> mở panel đang đóng.</p>
+  </div>
+</div>
+</section>
+</div>
+<script>
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const AGENTS=[
+ {id:'LM',name:'Luka Modric',role:'Leader',color:0x7766e8,task:'LEAD-12',state:'working'},
+ {id:'PE',name:'Patrice Evra',role:'BA',color:0x2f9f9c,task:'DOC-09',state:'working'},
+ {id:'NV',name:'Nemanja Vidic',role:'Architect',color:0x3f70bd,task:'ARCH-04',state:'working'},
+ {id:'AD',name:'Agent Developer',role:'Code generation',color:0xb85c8d,task:'PL03-A7',state:'working'},
+ {id:'WR',name:'Wayne Rooney',role:'Code Review',color:0xe07a39,task:'CR-214',state:'working'},
+ {id:'PS',name:'Paul Scholes',role:'QA',color:0x2f9e63,task:'QA-31',state:'working'}
+];
+const CHANNELS=[{id:'OFFICE',label:'Văn phòng',color:'#2aa5a0'},...AGENTS.map(a=>({id:a.id,label:a.name,color:'#'+a.color.toString(16).padStart(6,'0')}))];
+const now=()=>new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'});
+const newThread=()=>({OFFICE:[],GLOBAL:[{role:'system',text:'Context ban đầu: GLOBAL',who:'system',at:now()}],TASK:[],SSH:[]});
+const STORE={OFFICE:[]};AGENTS.forEach(a=>STORE[a.id]=newThread());
+const DRAFTS={OFFICE:'',LM:'',PE:'',NV:'',AD:'',WR:'',PS:''};
+let current='LM',flow='chat',persistStep=0,timeline=[];
+const $=id=>document.getElementById(id);
+const hex=n=>'#'+n.toString(16).padStart(6,'0');
+function go(name){flow=name;document.querySelectorAll('.flow').forEach(f=>f.classList.toggle('on',f.id==='flow-'+name));document.querySelectorAll('.flow-tabs .btn[data-flow]').forEach(b=>b.classList.toggle('active',b.dataset.flow===name));if(name==='broadcast')renderChannel('broadcast');if(name==='chat')renderChannel('chat');if(name==='persist')renderPersist();if(name==='ux')buildOffice('uxOffice');$('focusAgent').classList.toggle('active',name==='ux')}
+function threadLog(id){if(id==='OFFICE')return STORE.OFFICE.slice();return [...STORE[id].GLOBAL,...STORE[id].TASK,...STORE[id].SSH].sort((a,b)=>a.seq-b.seq)}
+function setChannel(id){DRAFTS[current]=$('chatInput').value;current=id;renderRecipients();renderChannel('chat');renderChannel('broadcast');renderHeader();renderTaskChipPanel();$('chatInput').value=DRAFTS[id]}
+function renderRecipients(){const box=$('recipientList');box.innerHTML='';CHANNELS.forEach(c=>{const row=document.createElement('div');row.className='agent-row';row.style.cursor='pointer';row.style.borderColor=c.id===current?'var(--primary)':'var(--border)';row.innerHTML=`<span class="avatar" style="background:${c.color}">${c.id==='OFFICE'?'VP':c.id}</span><b>${esc(c.label)}</b>`;row.onclick=()=>setChannel(c.id);box.appendChild(row)})}
+function msgHtml(m){if(m.role==='system')return `<div class="msg system">${esc(m.text)}</div>`;const a=AGENTS.find(x=>x.id===m.who);const attr=m.who?`<span class="who"><span class="avatar" style="background:${a?hex(a.color):'#4668d8'}">${esc(m.who)}</span><b>${esc(a?.name||m.who)}</b></span>`:'';return `<div class="msg ${m.role}">${attr}${esc(m.text)}<time>${esc(m.at)}</time></div>`}
+function renderChannel(prefix){const log=$(prefix+'Log');if(!log)return;const list=prefix==='broadcast'?STORE.OFFICE:threadLog(current);log.innerHTML=list.map(msgHtml).join('')||'<div class="msg system">Chưa có tin. Gửi thử một tin bên dưới.</div>';log.scrollTop=log.scrollHeight;if(prefix!=='broadcast'){const t=$('broadcastLog');if(t){t.innerHTML=STORE.OFFICE.map(msgHtml).join('');t.scrollTop=t.scrollHeight}}
+ const bar=$(prefix==='broadcast'?'broadcastBar':null);if(bar){bar.innerHTML='';CHANNELS.forEach(c=>{const b=document.createElement('button');b.className='btn'+(c.id==='OFFICE'?' active':'');b.textContent=c.id==='OFFICE'?'Văn phòng (6)':c.id;b.onclick=()=>setChannel(c.id);bar.appendChild(b)})}
+}
+function renderHeader(){const isOffice=current==='OFFICE';const a=AGENTS.find(x=>x.id===current);$('chatAvatar').textContent=isOffice?'VP':current;$('chatAvatar').style.background=isOffice?'var(--accent)':hex(a?.color||0x4668d8);$('chatTitle').textContent=isOffice?'Văn phòng':`${a.name} · ${a.id}`;$('chatSub').textContent=isOffice?'broadcast · 6 agent nhận cùng lúc':`${a.role} · conversation memory theo agent`;$('chatTaskChip').textContent=isOffice?'6 agent · broadcast':`${a.task} · ${a.state}`;$('chatContextChip').textContent=isOffice?'GLOBAL':(STORE[current].ctx||'GLOBAL');$('chatBannerDetail').textContent=isOffice?'1 tin → replies có attribution':`1 thread · context ${isOffice?'GLOBAL':STORE[current].ctx||'GLOBAL'} · Clear theo channel`;$('clearHint').textContent=`Đang chọn: ${isOffice?'Văn phòng':a.name}. Clear chỉ xóa channel này.`}
+function detectContext(text){if(/\bssh\b|src\/|\.ts\b|\.md\b|đọc file|đọc tệp|đọc source/i.test(text))return 'SSH';if(/\b(task|review|CR-|DOC-|QA-|LEAD-|PL03|ARCH-)\b/i.test(text))return 'TASK';return 'GLOBAL'}
+let seq=0;
+function push(thread,role,text,who,ctx){if(thread==='OFFICE'){STORE.OFFICE.push({role,text,who,at:now(),seq:++seq});return}STORE[thread][ctx].push({role,text,who,at:now(),seq:++seq});STORE[thread].ctx=ctx}
+function pushSystem(thread,text){STORE[thread].GLOBAL.push({role:'system',text,who:'system',at:now(),seq:++seq});STORE[thread].ctx=STORE[thread].ctx||'GLOBAL'}
+function sendMsg(){const el=$('chatInput');const text=el.value.trim();if(!text)return;const id=current;if(id==='OFFICE'){push('OFFICE','user',text,null);AGENTS.forEach(a=>push('OFFICE','agent',`đã nhận broadcast, đang xử lý ${a.task}.`,a.id,'GLOBAL'))}else{const a=AGENTS.find(x=>x.id===id);const ctx=detectContext(text);const old=STORE[id].ctx||'GLOBAL';push(id,'user',text,null,ctx);push(id,'agent',`Đã ghi nhận. ${a.task} vẫn chạy; tin này vào context hiện tại.`,a.id,ctx);if(ctx!==old)pushSystem(id,`Context đổi: ${old} → ${ctx}`);timeline.unshift({at:now(),text:`${id} · tin mới → ${ctx}`});timeline.length=Math.min(timeline.length,6)}el.value='';DRAFTS[id]='';renderChannel(id==='OFFICE'?'broadcast':'chat');renderHeader();renderTaskChipPanel();renderTimeline();toast(`Đã gửi tới ${id==='OFFICE'?'Văn phòng':id}`)}
+function sendBroadcast(){const el=$('broadcastInput');const text=el.value.trim();if(!text)return;push('OFFICE','user',text,null,'GLOBAL');AGENTS.forEach(a=>{push('OFFICE','agent',`đã nhận broadcast, đang xử lý ${a.task}.`,a.id,'GLOBAL');push(a.id,'agent',`Nhận broadcast từ Văn phòng: ${text}`,a.id,STORE[a.id].ctx||'GLOBAL')});el.value='';DRAFTS.OFFICE='';current='OFFICE';renderRecipients();renderChannel('broadcast');renderChannel('chat');renderHeader();toast('Broadcast tới 6 agent')}
+function sendPersist(){const el=$('persistInput');const text=el.value.trim();if(!text)return;const ctx=STORE.LM.ctx||'GLOBAL';push('LM','user',text,null,ctx);push('LM','agent','Đã nhận. LEAD-12 vẫn chạy; queue giữ nguyên qua đóng/mở modal.','LM',ctx);el.value='';renderPersist();toast('Tin đã lưu theo channel LM')}
+function clearChannel(){const id=current;if(id==='OFFICE')STORE.OFFICE=[];else STORE[id]=newThread();DRAFTS[id]='';$('chatInput').value='';$('broadcastInput').value='';renderChannel('chat');renderChannel('broadcast');renderPersist();renderHeader();toast(`Clear channel ${id} (task/result giữ nguyên)`,'warn')}
+function toggleModal(which){const el=which==='chat'?$('chatPanel'):which==='broadcast'?$('broadcastPanel'):$('persistModal');if(!el)return;el.hidden=!el.hidden;toast(`${which} · ${el.hidden?'đóng':'mở'} · task vẫn chạy`,'warn')}
+function reopenPanel(){const id=flow==='broadcast'?'broadcast':flow==='persist'?'persist':'chat';const el=id==='chat'?$('chatPanel'):id==='broadcast'?$('broadcastPanel'):$('persistModal');el.hidden=false;toast(`Mở lại modal ${id} · history + task giữ nguyên`)}
+function toast(msg,kind='ok'){const box=$('globalToasts');const el=document.createElement('div');el.className='toast '+kind;el.textContent=msg;box.appendChild(el);while(box.children.length>3)box.firstElementChild.remove();setTimeout(()=>el.remove(),3200)}
+function preset(kind){const el=$('chatInput');el.value=kind==='global'?'hôm nay thế nào?':kind==='task'?'review LEAD-12 giúp tôi':'đọc src/teamTools.ts';el.focus()}
+function renderTaskChipPanel(){const a=AGENTS.find(x=>x.id===current)||AGENTS[0];$('taskChipPanel').innerHTML=`<div class="track-card"><b>${esc(a.task)} · ${a.id}</b><span class="meta">${a.state} · file_read · 1 việc xếp hàng</span><span class="queue-chip">#1 QA-31</span></div>`}
+function renderAttribution(){$('attributionList').innerHTML=AGENTS.map(a=>`<div class="agent-row"><span class="avatar" style="background:${hex(a.color)}">${a.id}</span><b>${esc(a.name)}</b><small>${esc(a.role)}</small></div>`).join('')}
+function renderTimeline(){$('timelineList').innerHTML=timeline.map(t=>`<div class="tl-row"><time>${esc(t.at)}</time><span>${esc(t.text)}</span></div>`).join('')||'<div class="hint">Chưa có sự kiện.</div>'}
+function stepPersist(n){persistStep=n;renderPersist()}
+function renderPersist(){const chip=$('persistChip');const track=$('persistTrack');const log=$('persistLog');const steps=['LEAD-12 · working','LEAD-12 · done','LEAD-12 · done + QA-31 queue'];chip.textContent=steps[persistStep]||steps[0];chip.className='state-chip '+(persistStep===2?'queue':'run');track.innerHTML=`<div class="track-card"><b>LEAD-12 · LM</b><span class="meta">${persistStep>=1?'done · artifact lead-12-result.md':'working · file_read'}</span><div class="progress" style="height:5px;border-radius:99px;background:var(--border);overflow:hidden"><i style="display:block;height:100%;width:${persistStep>=1?100:62}%;background:var(--accent)"></i></div>${persistStep===2?'<span class="queue-chip">#1 QA-31</span>':''}</div>`;log.innerHTML=threadLog('LM').map(msgHtml).join('')||'<div class="msg system">Chưa có tin. Gửi thêm để thấy history bền qua modal.</div>'}
+function focusAgent(){const a=AGENTS.find(x=>x.id===current)||AGENTS[0];toast(`🎯 Focus ${a.id} · ${a.state} · ${a.task}`);if(flow!=='ux'){buildOffice('uxOffice');go('ux')}const agent=$('uxAgent'),card=$('uxCard');agent.dataset.role=a.state==='working'?'working':'idle';card.hidden=false;card.innerHTML=`<div class="who"><span class="avatar">${a.id}</span><span><b>${esc(a.name)}</b><small>${esc(a.role)} · ${a.state} · ${a.task}</small></span></div><span class="queue-chip">#1 QA-31</span>`;$('uxStatus').textContent=`Focus ${a.id} · ${a.state}`}
+function buildOffice(target){const el=$(target);if(!el||el.dataset.built)return;el.dataset.built='1';const ns=target==='uxOffice'?'ux':'ps';el.innerHTML=`<div class="office"><div class="desk" style="left:70px;top:220px"><div class="monitor" style="left:30px;top:12px"></div></div><div class="chair" style="left:120px;top:290px"></div><div class="desk" style="right:70px;top:120px"><div class="monitor" style="left:30px;top:12px"></div></div><div class="chair" style="right:120px;top:190px"></div><div class="plant" style="left:240px;top:60px"></div><div class="obstacle" id="${ns}Obstacle" style="left:230px;top:250px">vật cản (bàn/cây)</div><div class="path" id="${ns}Path" style="left:60px;top:400px;width:300px;transform:rotate(-16deg)" hidden></div><div class="agent" id="${ns}Agent" data-role="working" style="left:120px;top:250px">LM</div><div class="badge" id="${ns}Badge" style="left:105px;top:200px">LEAD-12<small>🛠 file_read</small></div><div class="npc-card" id="${ns}Card" style="left:180px;top:60px;width:210px" hidden></div></div>`}
+function uxDemo(kind){buildOffice('uxOffice');const p=$('uxPath'),card=$('uxCard'),badge=$('uxBadge'),agent=$('uxAgent');p.hidden=kind!=='path';card.hidden=kind!=='hover';$('uxStatus').textContent=kind;
+ if(kind==='quick'){agent.dataset.role='walking';badge.innerHTML='LEAD-12<small>🚶 mang tài liệu tới bàn</small>';timeline.unshift({at:now(),text:'LM nhận LEAD-12 · walking'});timeline.length=Math.min(timeline.length,6);renderTimeline();toast('Giao LEAD-12 → LM: walking');$('uxStatus').textContent='⚡ Giao nhanh: task LEAD-12 → LM · đang walking'}
+ if(kind==='timeline'){timeline.unshift({at:now(),text:'LM nhận LEAD-12'},{at:now(),text:'LM xong LEAD-12 · artifact'});timeline.length=Math.min(timeline.length,6);renderTimeline();$('uxStatus').textContent='Timeline: sự kiện gần nhất hiện bên phải'}
+ if(kind==='toast'){toast('✅ LEAD-12 · LM hoàn tất','ok');toast('LEAD-12 → PE: xếp hàng (1)','warn')}
+ if(kind==='queue'){badge.innerHTML='LEAD-12<small>#1 QA-31 · working</small>';$('uxStatus').textContent='Queue chip #1 QA-31'}
+ if(kind==='path'){p.hidden=false;let x=60,y=400;const steps=[[0,-90],[210,0],[120,90]];steps.forEach(([dx,dy],i)=>{const line=i===0?p:document.createElement('div');line.className='path';line.hidden=false;line.style.left=x+'px';line.style.top=y+'px';line.style.width=(Math.abs(dx)||2)+'px';line.style.transform=dy<0?'rotate(-90deg)':dy>0?'rotate(90deg)':'rotate(0deg)';if(i>0)p.parentElement.appendChild(line);x+=dx;y+=dy});agent.dataset.role='walking';$('uxStatus').textContent='Path: arrow đi vòng vật cản theo waypoint (không physics)'}
+ if(kind==='idle'){agent.dataset.role='idle';badge.innerHTML='LM<small>💬 uống cà phê ☕</small>';$('uxStatus').textContent='Badge idleLine: 💬 uống cà phê ☕'}
+ if(kind==='hover'){card.innerHTML=`<div class="who"><span class="avatar">LM</span><span><b>Luka Modric</b><small>Leader · working · LEAD-12</small></span></div><span class="queue-chip">#1 QA-31</span>`;$('uxStatus').textContent='Hover: role · state · tool · queue'}}
+renderRecipients();renderChannel('chat');renderChannel('broadcast');renderHeader();renderTaskChipPanel();renderAttribution();renderTimeline();renderPersist();buildOffice('persistOffice');buildOffice('uxOffice');
+document.addEventListener('mouseover',e=>{const t=e.target.closest('.badge,.agent');if(t&&flow==='ux'){const card=$('uxCard');card.hidden=false;card.innerHTML=`<div class="who"><span class="avatar">LM</span><span><b>Luka Modric</b><small>Leader · working · LEAD-12</small></span></div><span class="queue-chip">#1 QA-31</span>`;$('uxStatus').textContent='Hover: role · state · tool · queue'}});
+document.addEventListener('mouseout',e=>{if(e.target.closest('.badge,.agent')&&flow==='ux'&&!e.relatedTarget?.closest?.('.badge,.agent')){$('uxCard').hidden=true}});
+document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable)return;if(e.key==='Escape'){['chatPanel','broadcastPanel','persistModal'].forEach(id=>$(id).hidden=true);toast('Modal đóng · task vẫn chạy','warn')}else if(e.key==='f'||e.key==='F'){focusAgent()}else if(/^[123]$/.test(e.key)){go(['chat','broadcast','persist'][+e.key-1])}else if(['a','A','d','D','ArrowLeft','ArrowRight'].includes(e.key)){const p=$('uxAgent');if(p&&flow==='ux'){const x=parseInt(p.style.left)||120;p.style.left=Math.max(30,Math.min(360,x+(e.key==='a'||e.key==='A'||e.key==='ArrowLeft'?-24:24)))+'px';$('uxStatus').textContent=`Camera xoay ${e.key} (dot agent di chuyển trong khung)`}}});
+</script>
+</body>
+</html>

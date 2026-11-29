@@ -1,0 +1,5 @@
+ACTIVE AFTER INPUT uat-input true
+INPUT UNCHANGED true { cam: [ 0, 8, 7.147, 0, 1, 0 ], active: 'uat-input', typing: true } { cam: [ 0, 8, 7.147, 0, 1, 0 ], active: 'uat-input', typing: true }
+ACTIVE AFTER TEXTAREA chat-input true
+TEXTAREA UNCHANGED true { cam: [ 0, 8, 7.145, 0, 1, 0 ], active: 'chat-input', typing: true }
+ERRORS [] FPS 60.1

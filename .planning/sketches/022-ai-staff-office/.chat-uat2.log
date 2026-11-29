@@ -1,0 +1,22 @@
+OPEN {
+  open: true,
+  name: 'Luka Modric · LM',
+  count: '3/3 messages',
+  status: '3 messages trong history',
+  follow: 'Agent rảnh',
+  search: '',
+  phase: '01 · Giao việc'
+}
+SEARCH 2/3 messages 2
+SEND 6/6 messages 6 messages trong history
+SSH SEND 9/9 messages true
+COMPACT 7/7 messages Compacted · 7 messages giữ lại true
+CONTEXT OFF false
+CLEAR FIRST CLICK Xác nhận xóa? 7/7 messages
+CLEAR CONFIRMED 0/0 messages
+AFTER CLEAR SEND 3/3 messages
+CLOSED true PHASE 01 · Giao việc
+OPEN BUSY Đang chạy LEAD-12 · gửi thêm được (đọc ở vòng sau) 01 · Giao việc
+FOLLOWUP true ASSIGN true
+SINGLETON true false true PHASE 03 · Kết quả
+ERRORS [] FPS 55.4

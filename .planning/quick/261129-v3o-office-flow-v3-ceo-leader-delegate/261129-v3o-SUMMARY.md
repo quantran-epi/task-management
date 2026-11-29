@@ -1,0 +1,34 @@
+---
+phase: quick
+plan: 261129-v3o
+status: complete
+date: 2026-11-29
+---
+
+# Office flow v3 — CEO → Leader → Agent
+
+Bản chốt architect + UX cross-check SIGN-OFF v3. Implementation bám Hybrid C; KHÔNG rewrite backend, KHÔNG đụng layout 3D V14/sketch.
+
+## Thay đổi
+
+- `src/components/ai/aiOfficeGameModel.ts`: `deriveGameView` clamp deterministic về đúng 1 leader (createdAt+id), đưa `isLead/capability/skill` thật vào view; `pickQuickAssignment` chỉ target leader, không random idle, không fallback.
+- `src/components/ai/aiOfficeGameChat.ts`: tool game-owned `office_roster` (read-only) dùng `executeToolFn` của orchestrator; prompt nêu rõ leader duy nhất, skill/capability thật, không đọc ledger team.
+- `src/components/ai/aiOfficeGameFlow.ts` (mới): bridge `sendCeoCommand` — mọi command đi `coordinator.send()` qua `getOrCreateRun/peekRun`; `clearGameTeamTranscript` xoá CẢ `chatMessages` + `teamMessages` + cursor trong 1 transaction; `gameLeaderSkills` đọc skill thật.
+- `src/components/ai/AIOfficeGame.tsx` + CSS: HUD Hybrid C (`N staff · nổi bật trạng thái đáng chú ý`, concurrency limit từ scheduler), right rail compact nút "Ủy quyền cho Leader" / "chờ rationale + duyệt", toast "Đã gửi leader · chưa dispatch", NeedInput tray phản hồi follow-up (không resume step/tool), roster filter/collapse, Clear xoá 2 projection.
+- Test mới `aiOfficeGameFlowV3.test.ts`; cập nhật `aiOfficeGameUx.test.ts` theo rule leader-only.
+
+## Gate
+
+- Scoped Vitest: 6 file, 55/55 pass (KHÔNG chạy full suite).
+- `npx tsc --noEmit` exit 0.
+- `npx eslint` trên 6 file đổi: sạch. `npm run lint` toàn repo vẫn 1 lỗi pre-existing tại `CommandPaletteModal.test.tsx` (ngoài scope).
+- `npx vite build` exit 0 (chỉ chunk-size warning vốn có).
+- Chrome thật `channel:'chrome', headless:true`, preview tạm 4185, 1400×900: game mount, HUD + rail + delegate disabled khi chưa có leader, `overflow=0`, `fps=60`, `pageerror=[]`. Ảnh: `.planning/quick/261129-v3o-office-flow-v3-ceo-leader-delegate/v3o-1400.png` (UAT artifact, không commit code). Browser/context/port tạm đã đóng; không đụng 5173.
+
+## Deliberate ceiling
+
+- Scene vẫn render tối đa 6 agent; mở rộng seat/layout 7–10/20 thuộc V14 đang do sketch fix. Không copy layout có AABB overlap/`zoneDivider` chắn lối.
+- `replyToId` đã có trong `teamEventLog` + coordinator; follow-up NeedInput đi theo `coordinator.send`, không resume step/tool đã commit. Audit diff durable + NeedInput durable là phase riêng.
+- Không đụng `.planning/sketches/**`, `teamRunCoordinator.ts`, `teamTools.ts`, `aiOfficeRepo.ts`, `aiTeamRunRepo.ts`, DOCX/telegram worker files.
+
+## Self-Check: PASSED

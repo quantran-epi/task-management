@@ -1,0 +1,11 @@
+IDLE ROAM [ -3.97, 2.45 ] [ -0.09, 1.53 ] true
+WORKING STATIONARY [ -4.4, -0.48 ] [ -4.4, -0.48 ] true
+ACTIONS {
+  LM: 'idle:roam',
+  PE: 'working:typing',
+  NV: 'working:typing',
+  AD: 'working:typing',
+  WR: 'walking:walk',
+  PS: 'walking:wave'
+}
+ERRORS [] FPS 60
