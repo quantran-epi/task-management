@@ -667,12 +667,16 @@
 @media (max-width: 900px) {
   .ai-office-game__asg-list { max-height: 92px; }
   .ai-office-game__asg-targets { max-height: 112px; }
-  /* 768 side sits below the stage: give the board the whole side height, not the residue
-     after the always-visible CEO rail. The rail collapses to its heading + CTA here. */
-  /* Compact rail to a single action row in the assign phase. */
-  /* Assign phase collapses the decorative rail so targets/ledger stay inside the fold. */
-  .ai-office-game__side:has(.ai-office-game__asg) .ai-office-game__leader-rail,
+  /* 768 side sits below the stage: collapse decorative rail chrome, but NEVER hide
+     approval resolvers or clear-transcript — those are actions, not decoration. */
   .ai-office-game__side:has(.ai-office-game__asg) > .ai-office-game__footnote { display: none; }
+  .ai-office-game__side:has(.ai-office-game__asg) .ai-office-game__leader-rail { flex: 0 0 auto; max-height: 168px; overflow-y: auto; padding: 5px 7px; gap: 4px; }
+  .ai-office-game__side:has(.ai-office-game__asg) .ai-office-game__leader-head,
+  .ai-office-game__side:has(.ai-office-game__asg) .ai-office-game__leader-rail > small,
+  .ai-office-game__side:has(.ai-office-game__asg) .ai-office-game__delegate,
+  .ai-office-game__side:has(.ai-office-game__asg) .ai-office-game__quick { display: none; }
+  .ai-office-game__side:has(.ai-office-game__asg) .ai-office-game__chat-approval { padding: 5px; }
+  .ai-office-game__side:has(.ai-office-game__asg) .ai-office-game__clear-transcript { padding: 4px; }
   .ai-office-game__asg { gap: 5px; }
   .ai-office-game__asg-section { padding: 6px; gap: 4px; }
   .ai-office-game__asg-ledger { max-height: 72px; min-height: 32px; }

@@ -1,0 +1,134 @@
+{
+  "ts": "2026-11-29T23:42:44.356Z",
+  "results": [
+    {
+      "width": 768,
+      "rail": {
+        "top": 547,
+        "bottom": 580,
+        "h": 33,
+        "visible": true
+      },
+      "clear": {
+        "top": 553,
+        "bottom": 574,
+        "h": 21,
+        "visible": true
+      },
+      "cta": {
+        "top": 646,
+        "bottom": 671,
+        "h": 25,
+        "visible": true
+      },
+      "approvalButtons": 0,
+      "panel": {
+        "top": 580,
+        "bottom": 851,
+        "h": 272,
+        "visible": true
+      },
+      "targets": {
+        "top": 747,
+        "bottom": 782,
+        "h": 36,
+        "visible": true
+      },
+      "ledger": {
+        "top": 787,
+        "bottom": 895,
+        "h": 108,
+        "visible": true
+      },
+      "overflow": 0,
+      "errors": [],
+      "screenshot": "/Users/tranducquan/Working/Personal/task-management/.planning/quick/261129-t6u-production-audit-fixes/board-actions-768.png"
+    },
+    {
+      "width": 1280,
+      "rail": {
+        "top": 145,
+        "bottom": 334,
+        "h": 189,
+        "visible": true
+      },
+      "clear": {
+        "top": 281,
+        "bottom": 304,
+        "h": 23,
+        "visible": true
+      },
+      "cta": {
+        "top": 433,
+        "bottom": 458,
+        "h": 25,
+        "visible": true
+      },
+      "approvalButtons": 0,
+      "panel": {
+        "top": 334,
+        "bottom": 811,
+        "h": 477,
+        "visible": true
+      },
+      "targets": {
+        "top": 540,
+        "bottom": 582,
+        "h": 42,
+        "visible": true
+      },
+      "ledger": {
+        "top": 589,
+        "bottom": 752,
+        "h": 164,
+        "visible": true
+      },
+      "overflow": 0,
+      "errors": [],
+      "screenshot": "/Users/tranducquan/Working/Personal/task-management/.planning/quick/261129-t6u-production-audit-fixes/board-actions-1280.png"
+    },
+    {
+      "width": 1600,
+      "rail": {
+        "top": 145,
+        "bottom": 334,
+        "h": 189,
+        "visible": true
+      },
+      "clear": {
+        "top": 281,
+        "bottom": 304,
+        "h": 23,
+        "visible": true
+      },
+      "cta": {
+        "top": 433,
+        "bottom": 458,
+        "h": 25,
+        "visible": true
+      },
+      "approvalButtons": 0,
+      "panel": {
+        "top": 334,
+        "bottom": 811,
+        "h": 477,
+        "visible": true
+      },
+      "targets": {
+        "top": 540,
+        "bottom": 582,
+        "h": 42,
+        "visible": true
+      },
+      "ledger": {
+        "top": 589,
+        "bottom": 752,
+        "h": 164,
+        "visible": true
+      },
+      "overflow": 0,
+      "errors": [],
+      "screenshot": "/Users/tranducquan/Working/Personal/task-management/.planning/quick/261129-t6u-production-audit-fixes/board-actions-1600.png"
+    }
+  ]
+}

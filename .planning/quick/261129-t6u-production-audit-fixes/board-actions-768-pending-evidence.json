@@ -1,0 +1,51 @@
+{
+  "mode": "fake-model-local-only",
+  "keyLabel": "local-uat-fake-key",
+  "endpointIntercepted": true,
+  "externalCalls": [],
+  "calls": [
+    {
+      "n": 0,
+      "isLead": true,
+      "auth": "Bearer local-uat-fake-key",
+      "lastUser": "CEO → Leader: hãy báo cáo trạng thái công việc và đề xuất bước tiếp theo.",
+      "toolText": "",
+      "toolName": "create_task"
+    }
+  ],
+  "metrics": {
+    "rail": {
+      "top": 547,
+      "bottom": 846,
+      "height": 300,
+      "visible": true
+    },
+    "approval": {
+      "top": 683,
+      "bottom": 774,
+      "height": 92,
+      "visible": true
+    },
+    "approve": {
+      "top": 737,
+      "bottom": 765,
+      "height": 28,
+      "visible": true
+    },
+    "reject": {
+      "top": 737,
+      "bottom": 765,
+      "height": 28,
+      "visible": true
+    },
+    "clear": {
+      "top": 780,
+      "bottom": 803,
+      "height": 23,
+      "visible": true
+    },
+    "board": null
+  },
+  "errors": [],
+  "screenshot": "/Users/tranducquan/Working/Personal/task-management/.planning/quick/261129-t6u-production-audit-fixes/board-actions-768-pending.png"
+}

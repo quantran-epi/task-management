@@ -60,7 +60,7 @@ describe('sketch 024 A — assignment board', () => {
   it('768: phase board chiếm side, targets/ledger nằm trong viewport', () => {
     const css = readFileSync('src/components/ai/aiOfficeGame.css', 'utf8');
     expect(css).toContain('@media (max-width: 900px)');
-    expect(css).toContain('.ai-office-game__side:has(.ai-office-game__asg) .ai-office-game__leader-rail,');
+    expect(css).not.toContain('.ai-office-game__side:has(.ai-office-game__asg) .ai-office-game__leader-rail,\n  .ai-office-game__side:has(.ai-office-game__asg) > .ai-office-game__footnote { display: none; }');
     expect(css).toContain('.ai-office-game__asg-list { max-height: 92px; }');
     const evidence = JSON.parse(readFileSync('.planning/quick/261129-t6u-production-audit-fixes/assignment-board-768-evidence.json', 'utf8'));
     for (const row of evidence.results) {
@@ -68,6 +68,17 @@ describe('sketch 024 A — assignment board', () => {
       expect(row.overflow).toBe(0);
       expect(row.errors).toEqual([]);
     }
+    const src = readFileSync('src/components/ai/AIOfficeGame.tsx', 'utf8');
+    expect(src).toContain('resolveApproval(false, entry.agentId)');
+    expect(src).toContain('resolveApproval(true, entry.agentId)');
+    expect(src).toContain('className="ai-office-game__clear-transcript"');
+    const approvalEvidence = JSON.parse(readFileSync('.planning/quick/261129-t6u-production-audit-fixes/board-actions-768-pending-evidence.json', 'utf8'));
+    expect(approvalEvidence.metrics.rail.visible).toBe(true);
+    expect(approvalEvidence.metrics.approval.visible).toBe(true);
+    expect(approvalEvidence.metrics.approve.visible).toBe(true);
+    expect(approvalEvidence.metrics.reject.visible).toBe(true);
+    expect(approvalEvidence.metrics.clear.visible).toBe(true);
+    expect(approvalEvidence.errors).toEqual([]);
   });
 
   it('F1/F2: draft giữ khi blocked/refused; guard synchronous chặn same-tick', () => {
