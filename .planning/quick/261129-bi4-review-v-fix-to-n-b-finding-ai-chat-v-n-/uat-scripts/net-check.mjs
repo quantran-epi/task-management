@@ -1,0 +1,10 @@
+import { chromium } from 'playwright';
+const browser = await chromium.connectOverCDP('http://127.0.0.1:9333');
+const ctx = browser.contexts()[0];
+const page = ctx.pages().find(p => p.url().includes('ai-popout'));
+page.on('requestfailed', req => console.log('FAILED', req.url(), req.failure()?.errorText));
+const nav = Date.now();
+await page.goto(`http://localhost:5199/task-management/?net=${nav}#/ai-popout?bi4=1`, { waitUntil: 'load' });
+await page.waitForTimeout(3000);
+console.log('done', page.url());
+await browser.close();
