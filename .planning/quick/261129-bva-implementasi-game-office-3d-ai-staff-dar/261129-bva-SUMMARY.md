@@ -345,9 +345,22 @@ Tab game sẵn sàng dùng; rủi ro còn lại: roster thật đang rỗng trê
 
 Commit code: `178b62af`. Scoped tests 59/59 (4 file), `tsc --noEmit` sạch, `vite build` exit 0. Chrome thật channel=chrome, headless, không GPU flag: FPS 60, state walking/idle, pageerror rỗng. Console error duy nhất: `localhost:20128/v1/models` connection refused (LLM provider local không chạy, ngoài scope game). Preview tạm 4174, browser/context/port/temp đã đóng và xoá; không đụng dev server 5173 hay worker khác.
 
+## UI V4 — object pass + camera pan (sếp duyệt)
+
+| Item | Trạng thái | Evidence |
+|------|------------|----------|
+| Ghế xoay liền mạch | DONE | đệm 2 lớp bo, tựa lưng 2 đoạn + thành đỡ, tay vịn, trụ/cần nâng, đế 5 cánh + bánh xe, vệt tiếp xúc mờ; ghế khách 4 chân quanh bàn họp; seat logic cũ giữ nguyên |
+| Object V2–V4 | DONE | bàn phụ, tủ thấp + 3 hộp, vali tay kéo/bánh xe, chậu cây, lịch bàn, đèn trần + chùm + vệt sáng, tranh, bể cá + 4 cá + 4 bọt + máy sục/ống/thức ăn/đèn nắp, cây lá thật, monitor nội dung, printer dây/ổ/nút/khe giấy, thảm/rèm/dây cáp/ổ cắm; static furniture merge theo material, culling cá khi camera xa >22 |
+| 5 bàn theo role | DONE | Leader sổ/bút/đèn, BA sticky/ghi chú/giấy, Architect thước/blueprint/bút, Dev monitor phụ/chuột/giấy, QA sổ kiểm tra/tai nghe; audit chân đồ chạm sàn, dây monitor sau bàn không cắt bàn phím |
+| Camera PAN | DONE | `mouseButtons.MIDDLE = THREE.MOUSE.PAN`, Shift+Arrow pan, `clampPanTarget` x[-7.2,7.2] z[-4.8,4.8], preset/F clamp, A/D + ←/→ vẫn xoay, mũi tên đơn không pan; hint/onboarding cập nhật |
+| Obstacle / zone | DONE | +4 obstacle cho object mới, IDLE_ZONES 9 zone (thêm góc đọc/bể cá), route tới zone mới mọi segment clear; cache nav occupied giữ nguyên |
+| Features cũ | GIỮ NGUYÊN | auto compact, modal chat 1 thread/Clear/Switch/global/attribution, session bền, badge idleLine, cache occupied — scoped 64/64 |
+
+Commit code: `d57caa2e`. Pure test mới: `aiOfficeGameV4.test.ts` (5 test). Scoped tests 64/64 (5 file), `tsc --noEmit` sạch, `vite build` exit 0. `npm run lint`: 1 lỗi pre-existing tại `CommandPaletteModal.test.tsx` (import `antd` bị restrict, ngoài scope game). Chrome thật 1400/768, FPS 60, overflow 0, middle-drag đổi target, Shift+Arrow đạt clamp `[7.2, 4.8]`, phím `d` chỉ đổi camera/target giữ nguyên, object visible, pageerror rỗng; console error duy nhất là LLM provider local `localhost:20128` ngoài scope. Preview tạm 4174, browser/context/port/temp/ảnh UAT đã đóng/xoá; không đụng 5173 hay worker khác.
+
 ## Self-Check: PASSED
 
-- 5 file created/updated tồn tại trên disk.
-- 6 commit hash tồn tại trong git history (thêm `6edc65f2`, `178b62af`).
-- Scoped test 59/59, tsc sạch, build exit 0, isolation diff trống.
+- 6 file created/updated tồn tại trên disk.
+- 7 commit hash tồn tại trong git history (thêm `6edc65f2`, `178b62af`, `d57caa2e`).
+- Scoped test 64/64, tsc sạch, build exit 0, isolation diff trống.
 - Chrome thật FPS 60, pageerror rỗng; console error duy nhất là LLM provider local `localhost:20128` ngoài scope.
