@@ -372,13 +372,13 @@ Commit code gộp: `fcce3ff0`. Scoped tests `aiOfficeGameNav.test.ts` + `aiOffic
 
 | Item | Trạng thái | Evidence |
 |------|------------|----------|
-| Time-of-day | DONE | `TIME_STOPS=[9,18,21]`, `timePhase/timeLabel/clockLabel` pure; nút `🌗 Giờ` + pill `🕘 hh:mm · phase`; fog/background, hemisphere/sun intensity + colour + sun position đổi theo giờ; `setHour` override không bị tick 60s ghi đè |
+| Time-of-day | DONE | `TIME_STOPS=[9,18,21]`, `timePhase/timeLabel/clockLabel` pure; nút `🌗 Giờ` + pill `🕘 hh:mm · phase`; fog/background, hemisphere/sun intensity + colour + sun position đổi theo giờ; `setHour` override không bị tick 60s ghi đè; night dùng nền `0x101a2e`, fog `13→31`, hemi `0.52`, sun `0.16+`, 3 đèn ấm cục bộ |
 | Ambience + expression | DONE | 4 lá + 8 bụi culling theo camera/giờ, tắt khi reduced motion; chớp mắt, mày, miệng dùng scale/position/mouthOpen, không asset/morph |
 | Object V5 | DONE | thư viện thấp sát tường, bảng KPI 4 ô `x=-1.8`, vách QA hẹp, quầy cà phê `z=1.9`, cây QA; tất cả `staticAdd`/merge material; `OFFICE_OBSTACLES` thêm 3 rim (19 tổng) |
 | Camera + nav | DONE | preset `KPI` tuyệt đối `[-1.8,3.8,3.5] → [-1.8,3.35,-4.7]`, `screenSpacePanning=false`, `zoomSpeed=.85`, `rotateSpeed=.7`; middle-drag/Shift+Arrow/A/D/F/1-3 giữ nguyên; cache edge invalidate theo khoảng cách agent, không recompute toàn bộ |
-| Features cũ | GIỮ NGUYÊN | ghế V4, bể cá obstacle, route CRITICAL occupied, chat modal/auto compact/session bền/idle zones — scoped 71/71 |
+| Features cũ | GIỮ NGUYÊN | ghế V4, bể cá obstacle, route CRITICAL occupied, chat modal/auto compact/session bền/idle zones — scoped 73/73 |
 
-Commit code: `29394738`. Pure test mới: `aiOfficeGameV5.test.ts` (5 test). Scoped tests 6 file: 71/71; `tsc --noEmit` exit 0; `vite build` exit 0; `npm run lint`: 1 lỗi pre-existing tại `CommandPaletteModal.test.tsx` (ngoài scope). Chrome thật `chromium.launch({ channel:'chrome', headless:true })`, 1400×768 + 768×900: FPS 60, `pageerror=[]`, overflow 0, `timeStates` = `09:00 Ban ngày / 18:00 Hoàng hôn / 21:00 Ban đêm`, `kpiCam=[-1.8,3.8,3.5,-1.8,3.35,-4.7]` chính xác; console error duy nhất là provider LLM local `localhost:20128` (ngoài scope). Preview 4174, browser/context/temp/log đã đóng/xoá; không đụng 5173 hay worker khác. Fresh preview không có employee/lead nên `positions()` rỗng — path không xuyên được assert bằng pure test V5, không phải lỗi runtime.
+Commit code: `29394738` (V5), `70b13df1` (fix night reviewer 1). Pure test mới: `aiOfficeGameV5.test.ts` (7 test). Scoped tests 6 file: 73/73; `tsc --noEmit` exit 0; `vite build` exit 0; `npm run lint`: 1 lỗi pre-existing tại `CommandPaletteModal.test.tsx` (ngoài scope). Chrome thật `chromium.launch({ channel:'chrome', headless:true })`, 1400×768 + 768×900: FPS 60 cả 3 phase, `pageerror=[]`, overflow 0, `timeStates` = `09:00 Ban ngày / 18:00 Hoàng hôn / 21:00 Ban đêm`, `kpiCam=[-1.8,3.8,3.5,-1.8,3.35,-4.7]` chính xác; screenshot night nền xanh đậm rõ, vệt sáng ấm quanh bàn, vẫn đọc được bàn/ghế; day/dusk không regression; console error duy nhất là provider LLM local `localhost:20128` (ngoài scope). Preview 4174, browser/context/temp/log đã đóng/xoá; không đụng 5173 hay worker khác. Fresh preview không có employee/lead nên `positions()` rỗng — path không xuyên được assert bằng pure test V5, không phải lỗi runtime.
 
 ### Auto-fixed Issues
 
@@ -392,15 +392,22 @@ Commit code: `29394738`. Pure test mới: `aiOfficeGameV5.test.ts` (5 test). Sco
 **2. [Rule 1 - Bug] debug `setHour` chỉ đổi scene, pill không đổi**
 - **Found during:** Chrome UAT V5
 - **Issue:** `window.__aiOfficeGame.setHour` gọi thẳng scene API, React state giữ giờ cũ
-- **Fix:** expose handler React qua `window.__aiOfficeGame.setHour`, gọi `apiRef.current.setHour`; manual override vẫn chặn tick
-- **Files modified:** `AIOfficeGame.tsx`
-- **Commit:** `29394738`
+- **Fix:** scene dispatch event `ai-office-hour`, React listener set `manualHour`/`envHour`; đồng thời bỏ timer 5s ghi đè giờ manual (nguyên nhân pill nhảy về 14:00)
+- **Files modified:** `AIOfficeGame.tsx`, `aiOfficeGameV5.test.ts`
+- **Commit:** `29394738`, `70b13df1`
 
-STATE.md có thay đổi từ worker khác nên không cập nhật trong tác vụ này; chỉ báo điều phối.
+**3. [Rule 1 - Bug] Reviewer 1 V5: ban đêm phẳng như daylight filter**
+- **Found during:** reviewer 1 re-review V5
+- **Issue:** hemi/sun nền quá sáng, fog mỏng, không có nguồn sáng cục bộ nên night chỉ là tint xanh của daylight
+- **Fix:** đổi palette night tối hơn, fog `13→31`, hemi `0.52`, sun `0.16+sunlight*0.06`, thêm 3 `PointLight` ấm chỉ bật night; hoisted `Vector3` ambience; `cycleTime` nhảy stop kế tiếp thay vì reset 9
+- **Files modified:** `AIOfficeGame.tsx`, `aiOfficeGameV5.test.ts`
+- **Commit:** `70b13df1`
+
+STATE.md có thay đổi từ worker khác nên không cập nhật trong tác vụ này; chỉ báo điều phối. V6 (weather/tên/appearance) xếp hàng sau khi V5 chốt.
 
 ## Self-Check: PASSED
 
 - 11 file created/updated tồn tại trên disk.
-- 9 commit hash tồn tại trong git history (thêm `29394738`).
-- Scoped test 71/71 sau V5, tsc sạch, build exit 0, isolation diff chỉ game + SUMMARY.
+- 10 commit hash tồn tại trong git history (thêm `29394738`, `70b13df1`).
+- Scoped test 73/73 sau fix night, tsc sạch, build exit 0, isolation diff chỉ game + SUMMARY.
 - Chrome thật FPS 60, pageerror rỗng; console error duy nhất là LLM provider local `localhost:20128` ngoài scope.
