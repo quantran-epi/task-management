@@ -336,9 +336,14 @@ export async function getDocumentPublishStatuses(
     .toArray();
   const publishingSetIds = new Set(publishingAttempts.map((a) => a.setId));
 
+  // One IDB round-trip for all bodies; the previous per-doc get issued N requests
+  // on every publish-status recompute after a single note autosave.
+  const notes = await db.notes.bulkGet(documentIds);
+  const notesById = new Map(notes.filter((n): n is Note => Boolean(n)).map((n) => [n.id, n]));
+
   await Promise.all(
     documentIds.map(async (docId) => {
-      const note = await db.notes.get(docId);
+      const note = notesById.get(docId);
       const containingSets = allSets.filter((s) => s.documentIds.includes(docId));
 
       if (containingSets.length === 0) {
