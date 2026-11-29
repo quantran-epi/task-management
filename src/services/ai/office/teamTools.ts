@@ -556,6 +556,7 @@ function teamWorkSnapshot(ctx: TeamToolContext): string {
     id: agent.id,
     name: wrapUntrusted('TÊN AGENT', agent.name),
     role: wrapUntrusted('VAI TRÒ', agent.role),
+    // machine enum: wrapUntrusted would corrupt 'running' into prompt-injection marker text.
     status: agent.status,
     capability: wrapUntrusted('NĂNG LỰC', agent.capability),
     skill: agent.skill === null ? null : wrapUntrusted('KỸ NĂNG', agent.skill),

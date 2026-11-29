@@ -1630,8 +1630,8 @@ export function createTeamRunCoordinator(
   async function employeeTools(agentId?: string): Promise<AiToolDefinition[]> {
     // WR-05: advertise the write tool to the stable developer id, not the mutable name.
     const isDeveloper = agentId !== undefined && agentId === developerAgentId();
-    // T6S: full DB payload like the lead; `mutationPolicy:'read-only'` is the employee's
-    // structural refusal and the role gate still rejects every lead-only team tool.
+    // T6S: full DB payload like the lead; `mutationPolicy:'approve'` sends mutations through
+    // the shared approval card. Lead-only handlers still refuse employees; MCP stays read-only.
     return [
       ...AI_DATABASE_TOOLS,
       ...TEAM_TOOL_DEFINITIONS.filter((tool) =>
