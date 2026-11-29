@@ -890,6 +890,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       return;
     }
     const command = assignmentCommand(selectedDraft, selectedAssignmentTarget, rationale);
+    setAssignmentConfirmOpen(false);
     const outcome = await sendAssignmentCommand(command);
     setAssignmentDrafts((old) => old.filter((draft) => draft.draftId !== selectedDraft.draftId));
     if (outcome === 'blocked' || outcome === 'refused') {
@@ -898,7 +899,6 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     }
     setSelectedDraftId(null);
     setAssignmentTargetId(null);
-    setAssignmentConfirmOpen(false);
     setStatus({ text: `Đã gửi assignment qua coordinator.send · ${isLeader ? 'chờ leader rationale + approve' : `mention ${selectedAssignmentTarget.name}`} · draftId xoá.`, blocked: false });
     pushToast('success', `Đã giao assignment cho ${selectedAssignmentTarget.name}`);
   };
