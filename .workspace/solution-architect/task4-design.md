@@ -1,5 +1,15 @@
 # Task 4 — Design thi công: bọc scheduler (zero behavior change)
 
+## Rev 2 — sau review `3f544009`
+
+| Finding | Sửa |
+|---|---|
+| HIGH-1 guard trong render body = crash trắng | Dời xuống send path `AIChatDrawer.tsx:1591`, `appMessage.error` + `return`, trước `registry.submit` (§1.2) |
+| HIGH-2 ALLOWED có file ma | ALLOWED = **9**; `conversationRuntimeRegistry.ts` không tự import (grep 0); lọc `__tests__`; thêm case d1b nêu file thừa (§5.2) |
+| MEDIUM-1 "không có đường nào" sai | §0 reword: không có **UI**, nhưng hash popout + localStorage chạm tới được ⇒ guard có giá trị thật |
+| LOW-1 d3 là lưới thô | Ghi rõ bất biến thật ở d1/d2 (§5.2) |
+| LOW-2 c2 so index trên source thô | `stripComments` trước khi so (§5.3) |
+
 Ngày: 2026-12-01. Hướng đã chốt: **BỌC** ([task4-direction.md](task4-direction.md)).
 Phạm vi: design-only. Không sửa `src/`.
 
@@ -7,18 +17,31 @@ Phạm vi: design-only. Không sửa `src/`.
 
 ## 0. Phát hiện quyết định phạm vi (đọc trước khi thi công)
 
-**Hôm nay KHÔNG có đường nào đưa một team turn vào `ConversationRuntimeRegistry`.** Đã kiểm:
+> **Rev 2 — sửa sau review.** Bản Rev 1 viết "không có đường nào". Sai: không có **UI** nào mở team
+> scope, **nhưng hai nguồn không validate chạm tới được** — xem đoạn dưới. Guard có giá trị thật và
+> phải đặt ở send path.
 
-- `registry.submit(` chỉ có **3** call site production: `AIChatDrawer.tsx:1831` (drawer tab),
-  `AIOfficeGame.tsx:1156` (game thread), `useChatTurn.ts:174` (0 caller production — chỉ test).
-- Không `openChat({type:'team'})` nào tồn tại. `chatScopeForAgent` (`aiOfficeGameModel.ts:398-404`)
-  trả `{type:'team'}` nhưng **0 caller production**.
+**Không có UI nào mở team scope, nhưng 2 nguồn không validate đưa được `type:'team'` vào drawer:**
+
+- `src/views/AIPopoutView.tsx:62` — `decodeURIComponent(matchType[1]) as ChatScopeType`: hash
+  `#...&scopeType=team&scopeId=<teamId>` đi thẳng vào `activeScope`, **không kiểm tra**.
+- `src/context/AIChatContext.tsx:65` — `JSON.parse(localStorage[AI_CHAT_SCOPE_KEY]) as ActiveScope`,
+  chỉ check `typeof parsed.type === 'string'`; `{"type":"team","id":"<teamId>"}` hợp lệ.
+
+⇒ Guard **KHÔNG dead**. Ngược lại nó là thứ duy nhất chặn hai nguồn này tạo một team turn qua
+conversation registry. Sửa/validate hai nguồn đó là việc **khác**, không làm trong Task 4 (§6.6).
+
+**Phần vẫn đúng của Rev 1:** không có đường *hợp lệ* nào, và không có lưu lượng để định tuyến:
+
+- `registry.submit(` chỉ có **3** call site production: `AIChatDrawer.tsx:1831`, `AIOfficeGame.tsx:1156`,
+  `useChatTurn.ts:174` (0 caller production — chỉ test).
+- Không `openChat({type:'team'})` nào tồn tại; `chatScopeForAgent` (`aiOfficeGameModel.ts:398-404`) trả
+  `{type:'team'}` nhưng **0 caller production**.
 - `TeamWorkspace.tsx` không render `AIChatDrawer`; nó gọi thẳng `coordinator.send` (`:721`).
 - `src/services/ai/office/` **không import** `conversationRuntimeRegistry` (grep 0 hit).
 
-⇒ "Facade ~50 dòng định tuyến" **không có lưu lượng để định tuyến**. Viết router bây giờ là code
-chết. Cái thật sự cần — và rẻ — là **khoá cấu trúc**: chứng minh không ai mở được cửa thứ hai, và
-không ai "dọn" mất cặp Stop. Đó là nội dung §1–§5 dưới đây.
+⇒ Facade router ~50 dòng vẫn là code chết (§6.2). Cái cần là **guard ở send path** (§1.2) + **khoá cấu
+trúc** (§5): chứng minh không ai mở cửa thứ hai, không ai "dọn" mất cặp Stop.
 
 ---
 
@@ -30,13 +53,19 @@ không ai "dọn" mất cặp Stop. Đó là nội dung §1–§5 dưới đây.
 |---|---|---|
 | `src/components/ai/runtime/turnOwner.ts` | **~25** | Leaf thuần: ánh xạ `ChatScopeType → TurnOwner`, guard `assertConversationScope`. Không import registry, không import office. |
 
-### 1.2 Điểm sửa (3 chỗ, mỗi chỗ 1–3 dòng)
+### 1.2 Điểm sửa (3 chỗ, mỗi chỗ 1–7 dòng)
 
 | File:line | Việc |
 |---|---|
-| `src/components/ai/AIChatDrawer.tsx:652` (`currentScope`) | Ngay sau khi có `currentScope`, gọi guard; ném ra lỗi người dùng thấy được thay vì submit (lý do: hiện không tồn tại, xem §6.2). |
-| `src/components/ai/AIOfficeGame.tsx:1156` | Không đổi — game thread là `scopeType:'game'`, owner là conversation. Ghi comment một dòng trỏ `turnOwner.ts` để lần sau không ai "unify" nhầm. |
+| `src/components/ai/AIChatDrawer.tsx:1591` (`const effectiveScope = overrideScope ?? currentScope;` trong `handleSendTurn`) | **Đặt guard Ở ĐÂY** — đầu send path, trước mọi thứ khác đã tạo queue entry. `assertConversationScope(effectiveScope.type)` trong `try/catch` → `appMessage.error('Phạm vi này do team coordinator sở hữu, không gửi từ khung chat được.')` rồi `return`. |
+| `src/components/ai/AIOfficeGame.tsx:1156` | Không đổi — game thread là `scopeType:'game'`, owner là conversation. Ghi comment một dòng trỏ `turnOwner.ts`. |
 | `src/components/ai/runtime/useChatTurn.ts:73,174` | Tham số optional `scopeType?: ChatScopeType`; nếu có thì assert trước `submit`. Không đổi chữ ký bắt buộc (0 caller production). |
+
+**HIGH-1 (Rev 2): KHÔNG đặt guard ở `AIChatDrawer.tsx:652`.** Chỗ đó là **render body**
+(`currentScope` kéo từ state xuống tới `return`) — `throw` ở đó = crash trắng cả drawer, không phải
+lỗi người dùng thấy. Guard phải ở **send path**, và **trước** `registry.submit` (`:1831`) chứ không
+sau, để không bao giờ tạo queue entry rồi mới từ chối. `:1591` đúng vị trí vì đó là nơi
+`overrideScope ?? currentScope` được chốt thành scope thật của turn.
 
 ### 1.3 TUYỆT ĐỐI không chạm (đã chốt)
 
@@ -120,7 +149,7 @@ export function assertConversationScope(type: ChatScopeType): void {
   type; bắt buộc truyền type tường minh.
 - `Record<...>` chứ không `switch` + `default: 'conversation'`: TS bắt buộc thêm khoá khi union lớn
   lên. Đây là bất biến biên dịch, không phải comment.
-- **Ai truyền cờ:** `AIChatDrawer` (đã có `currentScope` ở `:652`); `useChatTurn` caller truyền
+- **Ai truyền cờ:** `AIChatDrawer` ở send path (`:1591`, `effectiveScope`); `useChatTurn` caller truyền
   `scopeType` optional. `AIOfficeGame` không cần (game ≠ team).
 - Không có `router`, không có interface trừu tượng: chỉ 1 hàm thuần + 1 guard.
 
@@ -192,26 +221,38 @@ Cơ chế: **đọc source**, không import — cùng idiom đã có và đã đ
 
 ```ts
 const REGISTRY_IMPORT = /from\s+['"][^'"]*conversationRuntimeRegistry['"]/;
+/** 9 file — grep `src/` ra 10, trừ `src/components/ai/__tests__/aiOfficeGameChat.test.ts`. */
 const ALLOWED = [
-  'src/components/ai/runtime/conversationRuntimeRegistry.ts', // tự nó
-  'src/components/ai/runtime/useChatTurn.ts',
-  'src/components/ai/runtime/tabRuntimes.ts',
-  'src/components/ai/runtime/turnAdapter.ts',
-  'src/components/ai/runtime/requestRegistry.ts',
   'src/components/ai/AIChatDrawer.tsx',
   'src/components/ai/AIOfficeGame.tsx',
   'src/components/ai/ActiveAiTurnIndicator.tsx',
   'src/components/ai/aiOfficeGameChat.ts',
+  'src/components/ai/runtime/requestRegistry.ts',
+  'src/components/ai/runtime/tabRuntimes.ts',
+  'src/components/ai/runtime/turnAdapter.ts',
+  'src/components/ai/runtime/useChatTurn.ts',
   'src/hooks/useTeamRunTeardown.ts',
 ];
 ```
 
+**HIGH-2 (Rev 2): ALLOWED = 9, không phải 10.** `conversationRuntimeRegistry.ts` **không tự import
+chính nó** (`grep -c` = 0) — entry "tự nó" ở Rev 1 là file ma. Ngược lại `grep -rln` trên `src/` ra
+**10**, trong đó 1 là `__tests__/aiOfficeGameChat.test.ts` ⇒ lọc `__tests__` trong
+`filesImportingRegistry()` (cùng idiom `chatDlp.structure.test.ts:63`
+`if (file.includes('__tests__')) continue;`) rồi mới so.**
+
 | Case | Assert |
 |---|---|
-| (d1) allowlist chính xác | `expect(filesImportingRegistry().sort()).toEqual(ALLOWED.sort())` — thêm consumer mới ⇒ đỏ ⇒ phải review |
+| (d1) allowlist chính xác | `expect(filesImportingRegistry().sort()).toEqual([...ALLOWED].sort())` — thêm consumer mới ⇒ đỏ ⇒ phải review |
+| (d1b) message nêu file thừa | `const extra = actual.filter(f => !ALLOWED.includes(f))` → `expect(extra, 'file import registry nhưng không có trong ALLOWED: ' + extra.join(', ')).toEqual([])`. `toEqual([])` một mình in diff khó đọc; custom message nói thẳng file nào để sửa nhanh. |
 | (d2) tầng team không chạm registry | `expect(filesImportingRegistry().filter(f => f.startsWith('src/services/ai/office/'))).toEqual([])` |
-| (d3) không ai bọc team key | quét `conversationKeyOf(` / `conversationKeyForTab(` với literal chứa `team:` ⇒ 0 hit (bắt được `conversationKeyOf({conversationId: 'team:...'})` nếu ai đó viết sau này) |
-| (d4) scheduler vẫn là owner duy nhất | `readFileSync('src/services/ai/office/teamRunCoordinator.ts')` chứa `createTeamRunScheduler(` **và** không chứa `conversationRuntimeRegistry` — khoá chống "unify" |
+| (d3) không ai bọc team key | quét `conversationKeyOf(` / `conversationKeyForTab(` với literal chứa `team:` ⇒ 0 hit |
+| (d4) scheduler vẫn là owner duy nhất | `readFileSync('src/services/ai/office/teamRunCoordinator.ts')` chứa `createTeamRunScheduler(` **và** không chứa `conversationRuntimeRegistry` |
+
+**LOW-1 (Rev 2): d3 là lưới thô, không phải bất biến.** Nó bỏ sót dạng nội suy
+(`const k = 'team:' + id; conversationKeyOf({conversationId: k})`). Bất biến thật nằm ở **d1/d2**
+(allowlist file + tầng office không import) — d3 chỉ bắt được ca viết thẳng, giá trị là cảnh báo sớm.
+Ghi rõ trong test để người sau không tin d3 quá mức.
 
 ### 5.3 (c) `abortAll` chạm cả hai tập — pin cấu trúc
 
@@ -220,8 +261,13 @@ Thêm vào `tests/ai/turnOwner.structure.test.ts`:
 | Case | Assert |
 |---|---|
 | (c1) nút Dừng tất cả gọi cả hai | source `src/components/ai/ActiveAiTurnIndicator.tsx` chứa **cả** `abortAllChatTurns(` **và** `aiTurnManager.abortAll()` |
-| (c2) app exit gọi cả hai, đúng thứ tự | source `src/hooks/useTeamRunTeardown.ts`: index của `abortAllChatTurns(` **<** index của `disposeAllRuns(` |
+| (c2) app exit gọi cả hai, đúng thứ tự | source `src/hooks/useTeamRunTeardown.ts` **sau `stripComments`**: index của `abortAllChatTurns(` **<** index của `disposeAllRuns(` |
 | (c3) hành vi thật (đã có, không viết lại) | `tests/ai/chatTurnTeardown.test.tsx:13` + `useTeamRunTeardown.test.ts:44` |
+
+**LOW-2 (Rev 2): c2 phải `stripComments` trước khi so index.** `useTeamRunTeardown.ts:8-9` có doc
+comment nhắc `abortAllChatTurns('app-exit')`; so index trên source thô sẽ khớp comment trước cả code
+thật và cho pass giả (hoặc fail giả nếu thứ tự comment khác). Dùng lại `stripComments` từ
+`chatDlp.structure.test.ts:31-35`.
 
 Lý do pin bằng source: cặp call này **không thể** để một owner thứ ba "dọn" — comment hiện tại
 (`ActiveAiTurnIndicator.tsx:304-309`) nói bằng văn xuôi, và văn xuôi đã từng bị xoá. Test thì không.
@@ -238,15 +284,20 @@ Lý do pin bằng source: cặp call này **không thể** để một owner th�
 
 ## 6. Điều kiện dừng (đọc trước khi code)
 
-### 6.1 Điểm BỌC KHÔNG zero-behavior-change → không có, nhưng có 1 chỗ phải nói rõ
+### 6.1 Điểm BỌC KHÔNG zero-behavior-change
 
-Việc duy nhất đổi hành vi là **từ chối** một scope `'team'` nếu có ai đó mở drawer với scope đó.
-Đường đó **hôm nay không tồn tại** (§0), nên zero behavior change giữ đúng. Nếu implement-worker
-phát hiện một đường như vậy ⇒ **dừng, báo coordinator**, vì khi đó cần quyết định sản phẩm (§6.3).
+Hai nguồn không validate (`AIPopoutView.tsx:62`, `AIChatContext.tsx:65`) **có thể** đưa
+`type:'team'` vào drawer. Guard ở send path biến ca đó từ "tạo team turn qua conversation registry"
+thành **một toast tiếng Việt + không gửi**. Đây là thay đổi hành vi **có chủ đích và duy nhất**:
+đường đó hiện không có UI nào tạo ra, nên không ai đang dùng nó — nhưng nếu có, họ thấy lỗi rõ ràng
+thay vì turn chạy sai owner.
+
+Nếu implement-worker phát hiện đường **hợp lệ** nào phát sinh `type:'team'` tới `handleSendTurn` ⇒
+**dừng, báo coordinator** (cần quyết định sản phẩm: drawer phải render turn do coordinator sở hữu).
 
 ### 6.2 Hoãn: router/facade định tuyến đầy đủ
 
-Không viết. Không có lưu lượng. Thêm khi — và chỉ khi — có đường thật mở team chat trong drawer
+Không viết. Không có lưu lượng hợp lệ. Thêm khi — và chỉ khi — có đường thật mở team chat trong drawer
 (`openChat({type:'team'})`), lúc đó mới cần map `ActiveScope → coordinator` + UI trạng thái team turn
 trong drawer. Ghi `ponytail:` trong `turnOwner.ts`: *"chưa có shell team; thêm router khi tồn tại
 đường mở team chat trong drawer"*.
@@ -268,6 +319,14 @@ Không làm trong Task 4. Ghi backlog.
 `telegramChatTurn.ts:148` tự gọi `runAiOrchestratorLoop`, không registry, không coordinator. Đây là
 shell thứ ba **đúng theo thiết kế hiện tại** (security shell riêng). Không "unify" nó trong Task 4.
 
+### 6.6 Backlog (Rev 2): validate 2 nguồn scope không kiểm tra
+
+`AIPopoutView.tsx:57-68` (hash query → `as ChatScopeType`) và `AIChatContext.tsx:62-66`
+(localStorage → `typeof parsed.type === 'string'`) đều nhận bất kỳ chuỗi nào. Đúng ra phải là
+`ChatScopeTypeSchema.safeParse(...)` (zod) trong `src/validation/`. **Không làm trong Task 4** — đó
+là hardening độc lập, và guard send path đã chặn hậu quả nguy hiểm nhất (team turn rơi vào owner
+sai). Ghi backlog; làm cùng lúc với validator thì mở task riêng.
+
 ---
 
 ## 7. Thứ tự thi công
@@ -275,6 +334,6 @@ shell thứ ba **đúng theo thiết kế hiện tại** (security shell riêng)
 1. `turnOwner.ts` + `tests/ai/turnOwner.test.ts` → xanh.
 2. `tests/ai/turnOwner.structure.test.ts` (d1–d4, c1–c2) → **phải xanh trước khi sửa `src`** để
    chứng minh trạng thái hiện tại đã đúng bất biến.
-3. Guard ở `AIChatDrawer.tsx:652` + `scopeType?` ở `useChatTurn.ts` → chạy lại §4.
+3. Guard ở `AIChatDrawer.tsx:1591` (send path) + `scopeType?` ở `useChatTurn.ts` → chạy lại §4.
 4. Comment pin ở `ActiveAiTurnIndicator.tsx:310` (§5.3).
 5. `npx tsc --noEmit` + eslint scoped + danh sách §4 (scoped, KHÔNG full suite).
