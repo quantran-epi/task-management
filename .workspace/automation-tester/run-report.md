@@ -103,3 +103,5 @@ Chờ hash cuối để chạy default 3× suite + 2× regression rồi UAT 8/8.
 - t0 có 10 console warning duplicate key `modal-holder` — antd internals, pre-existing ở 4 wave trước, không phải pageerror.
 - Ghi Mốc 4 vào TEST-REPORT + sửa dòng model stale (`cc-low` → `cc-high`), bổ sung mốc thời gian remap vào §4.
 - Flake lịch sử: `5eea0fa5` run 4 fail `falls back to local tools`; reg run 2 fail `renders debug button`; riêng suite 0/5 → flake do gộp. `89400fd4` 9 run sạch; `e211f5c4` 6 run sạch.
+
+**Quy tắc runner (giữ nguyên):** `run-q5y-suites.sh` **không** đặt `asyncUtilTimeout` global trong `test:` config — mỗi file tự khai báo (`configure({ asyncUtilTimeout: 5000 })` ở `AIChatDrawerGroundedWiring.test.tsx` và `AIChatDrawer.test.tsx`). Đặt global sẽ **che flake** và làm kết quả "sạch" không đáng tin (đã tự bắt lỗi này ở lần dry-run đầu).

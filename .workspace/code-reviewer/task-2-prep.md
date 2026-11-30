@@ -35,9 +35,32 @@ Cách capture đề nghị: snapshot `systemMessages` (mảng `{role:'content'}`
 
 Lỗ hổng thứ tự DESIGN Rev 5: P1 đòi thread tồn tại + assert `game:<teamId>`, nhưng thread game chỉ tạo ở §5.2 (Task D). Coordinator giao architect chốt Rev 6 theo hướng A — **Task A chỉ drawer; game port sang adapter trong cùng commit Task D**.
 
+Rev 6 đã land trong `3e8d1cd8` (Task 1 accepted/pushed), doc: `.planning/quick/261201-t2a-unified-engine-task2-adapter-tool-parity/DESIGN.md`. ARCHITECT xác nhận **nguyên nhân gốc** thay vì chỉ đổi lịch: thread game `'ai-office-game'` không phải UUID, `saveMessage` no-op, `scopeType:'game'` chưa có trong enum backup (`backupSchemas.ts:184`) ⇒ nếu tạo thread `'game'` ở Task A thì export/validate của app tự vỡ. Task D làm trọn gói.
+
 Khi có Rev 6 + commit đầu, rà đúng 2 điểm:
 - (a) Task A **không** chạm `AIOfficeGame.tsx` / `aiOfficeGameChat.ts` (diff phải rỗng cho 2 file này).
 - (b) Mọi assert scope so **sau cùng một hàm dựng chuỗi** (`conversationKeyOf` / `buildScopeKey`), không so raw từ hai nguồn.
 
 Giữ 2 chuẩn đã chốt: đếm `raiseIfCancelled()` (baseline 7) trước/sau; golden capture `systemMessages` dạng mảng `{role,content}`.
+
+Bổ sung từ Rev 6 (rà kèm, ngoài 4 mục gốc):
+- P1 phải assert **per-tab** `thread.scopeKey === input.scopeKey || thread.scopeKey.startsWith(input.scopeKey + ':chat:')`; cấm literal bằng-nhau.
+- Rev 5 bỏ `TurnSlot.signal` ⇒ Task A **không** sửa `conversationRuntimeRegistry.ts`; chỉ P3 compaction nhận `input.signal`. Diff chạm file đó ⇒ finding.
+- Dead grounded surface được phép xoá chỉ `executeGroundedTurn` + `setGroundedTurnTestHooks` + nhánh `routedScopeByTab`/`clarifyByTab`; **render path** `GroundedAnswerCard`/`EvidenceOnlyCard`/`SeedEntityCard` + synthesize handler phải KEEP (đã có test pin ở `AIChatDrawerGroundedWiring`).
+- Allowlist "một cửa ghi" = **9 writer / 14 entry**; test fail nếu xuất hiện writer thứ 10 chưa khai.
+
+### Task A Files theo §2 (Rev 6)
+Mới: `runtime/turnAdapter.ts`, `runtime/turnPrompt.ts`; sửa `AIChatDrawer.tsx`. Test mới: `turnAdapter.{golden,test,guard,roster,prelude,abortSignal}.test.ts`, `__fixtures__/drawerPrompt.golden.ts` + `capture-drawer-prompt.mjs`.
+**Vắng mặt bắt buộc**: `AIOfficeGame.tsx`, `aiOfficeGameChat.ts`, `runtime/gamePrompt.ts`, `gamePrompt.golden.ts`, `turnAdapter.gameContexts.test.ts` — có trong diff Task A ⇒ BLOCKER (dời Task D theo Rev 6).
+Lưu ý §12 line 406 ghi `turnAdapter.gameContexts.test.ts … (mới, Task A)` — mâu thuẫn với Rev 6; khi rà chỉ cần file vắng mặt, đây là doc inconsistency LOW.
+
+### Mốc rà Task A (checklist chạy được)
+1. `git diff --stat <TaskA>^..<TaskA>` → không chứa 5 file ở trên.
+2. `grep -c raiseIfCancelled src/components/ai/runtime/turnAdapter.ts` ≥ 7 checkpoint (P1–P7 mỗi bước §1 line 130 nói "sau mỗi bước P1–P7").
+3. Mọi `await` DB trong drawer path: `grep -n "await " src/components/ai/runtime/turnAdapter.ts` — không có `db.`/`getNineRouter`/`compactThreadContext` **ngoài** thân `prepare(slot)`.
+4. Golden: chạy `tests/ai/turnAdapter.golden.test.ts` trên source **trước** Task A (`git archive`), fixture phải khớp ⇒ fixture capture thật, không capture từ code mới.
+5. `git diff` không chứa `dayjs(`/`getTodayDateString`/`loadMultiRepoConventions`/`getGraphitiSkillSegment` trong `turnAdapter.ts`/`turnPrompt.ts` (R2-H1).
+6. Guard test: `THREAD_MISSING`, `THREAD_SCOPE_MISMATCH`, apiKey thiếu, `slot.isCancelled()` mỗi bước.
+7. Prelude test: turn2 không chạy prelude khi turn1 còn treo (spy count).
+
 
