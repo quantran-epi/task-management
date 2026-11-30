@@ -114,6 +114,12 @@ describe('AIChatDrawer retry reuses the original user row (D-14)', () => {
   };
 
   beforeEach(async () => {
+    // These suites exercise the drawer, not the network. groundedTurn's intent router may
+    // still reach `completeJson` -> fetch; a real DNS/TLS round-trip (90s timeout) races the
+    // assertions and makes the suite flaky. Fail fast instead — no test here depends on fetch.
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      throw new Error('network disabled in AIChatDrawer tests');
+    }));
     dispatches = [];
     failNext = 2;
     db = new TaskPlannerDatabase(`retry-${Date.now()}-${Math.random()}`);
@@ -153,6 +159,7 @@ describe('AIChatDrawer retry reuses the original user row (D-14)', () => {
   afterEach(async () => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     db.close();
   });

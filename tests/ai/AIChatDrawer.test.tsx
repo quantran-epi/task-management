@@ -94,6 +94,12 @@ describe('AIChatDrawer', () => {
   let db: TaskPlannerDatabase;
 
   beforeEach(async () => {
+    // These suites exercise the drawer, not the network. groundedTurn's intent router may
+    // still reach `completeJson` -> fetch; a real DNS/TLS round-trip (90s timeout) races the
+    // assertions and makes the suite flaky. Fail fast instead — no test here depends on fetch.
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      throw new Error('network disabled in AIChatDrawer tests');
+    }));
     vi.clearAllMocks();
     localStorage.clear();
     clearGroundedTurnTestHooks();
@@ -123,6 +129,7 @@ describe('AIChatDrawer', () => {
   afterEach(() => {
     cleanup();
     clearGroundedTurnTestHooks();
+    vi.unstubAllGlobals();
   });
 
   it('maps tool-limit to idle with debug-only metadata and no persisted partial answer', async () => {
