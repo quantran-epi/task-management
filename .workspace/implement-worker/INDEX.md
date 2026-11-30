@@ -132,3 +132,16 @@ trong `beforeEach` + `vi.unstubAllGlobals()` trong `afterEach`, chỉ trong 2 fi
 
 LOW còn ghi nhận: R2-L1 `--danger` light `#d1484f` = 4.42:1 (token toàn app, ngoài wave);
 R2-L3 chỉ game chạy thì chưa có indicator (Task 2); R2-L4 `indexOf` thừa (đã bỏ khi R2-M2 rewrite).
+
+## Task 2 — D + E + FIX (261201-t2a), lịch sử commit
+
+| Commit | Nội dung | Test |
+|---|---|---|
+| `22352dd8` | D: thread `game:<teamId>`, DLP một cửa (`chatDlp`), backup v16 + `SCHEMA_TOO_NEW/OLD`, clear/cascade theo scope, port game sang `buildTurn`, module lá `gameRoster/gameCapability/gamePrompt`, `AIOfficeGame` thread-first + Clear disabled | adapter 49/49 · DLP/game/backup 123/123 · toolPayload 16/16 · validateBackup 44/44 · drawer 6 suite 77/77 |
+| `43ab0466` | E: history/search thread-scoped cho game, queue case (1 chạy + 1 queued, Stop xoá queue), xoá `gameToolsForTurn` (đường payload thứ hai) | E suites 43/43 (mutation: phá queue ⇒ 5 case đỏ) |
+| `a9395804` | FIX UAT đợt 2: PAN span không nuốt separator ⇒ `411111••••••1111và` thành `… 1111 và` | DLP 30/30 (mutation: revert ⇒ 3 case mới đỏ) |
+| `33f2d23b` | docs: checkpoint Task 1 ACCEPTED/pushed `3e8d1cd8`, Task 2 CODE XONG | — |
+
+Chưa commit (foreign): `src/components/ui/form.tsx`, sha1 `88b24935188ff465722f87457ced8c79d51769f0`.
+
+Đang chờ: `task-2d-review.md`, `task-2e-review.md` (code-reviewer) + UAT đợt 2 trên `22352dd8`.
