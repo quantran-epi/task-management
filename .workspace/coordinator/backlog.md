@@ -389,6 +389,7 @@ Descriptions `column={1}` + Table `scroll={{x:'max-content'}}`. Hai thuộc tín
 - `3e8d1cd8` (Task 1 accepted, TRƯỚC Task 2): **19 failed | 673 passed (692)**
 - `c8497be8` (Task 2 pushed): **19 failed | 677 passed (696)**
 - `a5424a6d` (rev cuối): **19 failed | 677 passed (696)**
+- `44702411` (TRƯỚC cả Task 2 wave): **19 failed | 673 passed (692)**
 Danh sách fail giống hệt nhau ở cả 3. Vậy không phải regression của Task 2/Task 3.
 Ba nhóm nguyên nhân:
 1. `teamTools.test.ts` pin `twelve team tool definitions` nhưng thực tế 14 tool (test pin stale).
