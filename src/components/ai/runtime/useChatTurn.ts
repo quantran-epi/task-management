@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useSyncExternalStore } from 'react';
 import {
-  createChatTurnRuntime,
   type ChatTurnApprovalInfo,
   type ChatTurnOutcome,
   type ChatTurnRequest,
@@ -9,7 +8,13 @@ import {
   type ChatTurnStatus,
 } from './chatTurnRuntime';
 import { aiTurnManager, ACTIVE_AI_STATUSES } from '../../../services/ai/aiTurnManager';
-import { conversationKeyOf } from './conversationRuntimeRegistry';
+import {
+  EMPTY_VIEW_STATE,
+  acquireSharedRegistry,
+  conversationKeyOf,
+  isTurnAbortedError,
+  type ConversationRuntimeRegistry,
+} from './conversationRuntimeRegistry';
 
 export interface UseChatTurnOptions {
   scopeKey: string;
@@ -49,11 +54,6 @@ export function stageLabelFor(status: ChatTurnStatus): string | null {
   }
 }
 
-// Module-level registry for background runtimes
-const globalScopeTurnRuntimes = new Map<string, ChatTurnRuntime>();
-/** Conversation-keyed so two surfaces sharing a conversation share one runtime. */
-const globalConversationRuntimes = new Map<string, ChatTurnRuntime>();
-
 export function conversationScopeKey(request: Pick<ChatTurnRequest, 'scopeKey' | 'threadId'>): string {
   return conversationKeyOf({
     conversationId: request.scopeKey,
@@ -61,142 +61,99 @@ export function conversationScopeKey(request: Pick<ChatTurnRequest, 'scopeKey' |
   });
 }
 
+/** An aborted turn keeps the old public shape so hosts need no new branch. */
+const ABORTED_OUTCOME: ChatTurnOutcome = { phase: 'aborted', requestId: '', userMessageId: null };
+
 /**
- * One turn runtime per `scopeKey`. Hosts that own exactly one conversation use
- * this; multi-conversation hosts must keep a runtime per tab instead, so a
- * background tab's turn is never aborted by switching tabs.
+ * One turn per conversation, owned by the shared conversation-keyed registry.
+ * Unmount / scope change only releases the view alias: the turn lives until an explicit
+ * Stop or app exit. Deps are dereferenced through a ref at call time, so a host that
+ * rebuilds callbacks every render keeps them live.
  */
 export function useChatTurn({ scopeKey, deps, background = false }: UseChatTurnOptions): UseChatTurnResult {
   const depsRef = useRef(deps);
   depsRef.current = deps;
 
-  const existingTurn = background ? aiTurnManager.getTurn(scopeKey) : undefined;
-  const isExistingActive = existingTurn && ACTIVE_AI_STATUSES.includes(existingTurn.status);
-  const [status, setStatus] = useState<ChatTurnStatus>(() => (isExistingActive ? existingTurn.status : 'idle'));
-  const [streamingText, setStreamingText] = useState<string>(() => (isExistingActive ? existingTurn.streamingText : ''));
-  const [pendingApproval, setPendingApproval] = useState<ChatTurnApprovalInfo | null>(null);
+  // R4-MEDIUM-1: no `getInstalled() ??` short-circuit — acquire() adopts by db identity.
+  const registry = useMemo<ConversationRuntimeRegistry>(
+    () => acquireSharedRegistry(depsRef.current.db),
+    [deps.db]
+  );
+  const registryRef = useRef(registry);
+  registryRef.current = registry;
 
-  const setStatusRef = useRef(setStatus);
-  setStatusRef.current = setStatus;
-  const setStreamingTextRef = useRef(setStreamingText);
-  setStreamingTextRef.current = setStreamingText;
+  const viewId = useId();
+  const key = conversationScopeKey({ scopeKey, threadId: '' });
 
-  const runtime = useMemo(() => {
-    if (background) {
-      const cached = globalScopeTurnRuntimes.get(scopeKey);
-      if (cached) return cached;
-    }
-
-    const created = createChatTurnRuntime({
-      runLoop: depsRef.current.runLoop,
-      saveMessage: depsRef.current.saveMessage,
-      describeMutation: depsRef.current.describeMutation,
-      ...(depsRef.current.preparePatch ? { preparePatch: depsRef.current.preparePatch } : {}),
-      db: depsRef.current.db,
-      onStatus: (next) => {
-        setStatusRef.current(next);
-        if (next === 'tool-limit') setStreamingTextRef.current('');
-        if (next !== 'awaiting-approval') setPendingApproval(null);
-
-        if (background) {
-          if (ACTIVE_AI_STATUSES.includes(next)) {
-            aiTurnManager.registerTurn({
-              id: scopeKey,
-              scopeKey,
-              title: scopeKey,
-              status: next,
-              streamingStatusLabel: stageLabelFor(next),
-              streamingText: '',
-              abort: () => created.abort(),
-            });
-          } else {
-            aiTurnManager.finishTurn(scopeKey, next);
-          }
+  const buildDeps = useCallback((): ChatTurnRuntimeDeps => {
+    const live = () => depsRef.current;
+    return {
+      ...live(),
+      runLoop: (options) => live().runLoop(options),
+      saveMessage: (...args) => live().saveMessage(...args),
+      describeMutation: (...args) => live().describeMutation(...args),
+      ...(live().preparePatch
+        ? { preparePatch: (...a: Parameters<NonNullable<ChatTurnRuntimeDeps['preparePatch']>>) => live().preparePatch!(...a) }
+        : {}),
+      ...(live().enforceRequest ? { enforceRequest: (r) => live().enforceRequest!(r) } : {}),
+      onStatus: (status) => {
+        if (!background) return;
+        if (ACTIVE_AI_STATUSES.includes(status)) {
+          aiTurnManager.registerTurn({
+            id: scopeKey,
+            scopeKey,
+            title: scopeKey,
+            status,
+            streamingStatusLabel: stageLabelFor(status),
+            streamingText: '',
+            abort: () => registryRef.current.abort(key, 'user-stop'),
+          });
+        } else {
+          aiTurnManager.finishTurn(scopeKey, status);
         }
       },
-      onDelta: (text) => {
-        setStreamingTextRef.current((prev) => {
-          const nextText = prev + text;
-          if (background) {
-            aiTurnManager.updateTurn(scopeKey, { streamingText: nextText });
-          }
-          return nextText;
+      onDelta: (delta) => {
+        if (!background) return;
+        void delta;
+        aiTurnManager.updateTurn(scopeKey, {
+          streamingText: registryRef.current.getViewState(key)?.streamingText ?? '',
         });
       },
-      onToolEvent: (event) => {
-        depsRef.current.onToolEvent?.(event);
-        if (background) {
-          const turn = aiTurnManager.getTurn(scopeKey);
-          if (turn) {
-            aiTurnManager.updateTurn(scopeKey, {
-              toolEvents: [...turn.toolEvents, event],
-            });
-          }
-        }
-      },
-      onAwaitingApproval: (info) => {
-        setPendingApproval(info);
-        depsRef.current.onAwaitingApproval?.(info);
-      },
+      onToolEvent: (event) => live().onToolEvent?.(event),
+      onAwaitingApproval: (info) => live().onAwaitingApproval?.(info),
       onCompleted: (message) => {
-        depsRef.current.onCompleted?.(message);
+        live().onCompleted?.(message);
         if (background) aiTurnManager.finishTurn(scopeKey, 'complete');
       },
       onError: (error) => {
-        setStatusRef.current('error');
-        depsRef.current.onError?.(error);
+        live().onError?.(error);
         if (background) aiTurnManager.finishTurn(scopeKey, 'error');
       },
-    });
-
-    if (background) {
-      globalScopeTurnRuntimes.set(scopeKey, created);
-    }
-    return created;
-  }, [scopeKey, background]);
-
-  // Sync state whenever scopeKey changes (e.g. switching chat scopes)
-  useEffect(() => {
-    const turn = aiTurnManager.getTurn(scopeKey);
-    if (background && turn && ACTIVE_AI_STATUSES.includes(turn.status)) {
-      setStatus(turn.status);
-      setStreamingText(turn.streamingText);
-    } else {
-      setStatus('idle');
-      setStreamingText('');
-      setPendingApproval(null);
-    }
-  }, [scopeKey, background]);
-
-  // Sync with background turn manager while running
-  useEffect(() => {
-    if (!background) return undefined;
-    const syncState = () => {
-      const turn = aiTurnManager.getTurn(scopeKey);
-      if (turn && ACTIVE_AI_STATUSES.includes(turn.status)) {
-        setStatus(turn.status);
-        setStreamingText(turn.streamingText);
-      } else {
-        const runtimeStatus = runtime.isRunning() ? runtime.getStatus() : 'idle';
-        if (!ACTIVE_AI_STATUSES.includes(runtimeStatus)) {
-          setStatus(runtimeStatus === 'complete' ? 'idle' : runtimeStatus);
-          setStreamingText('');
-        }
-      }
     };
-    return aiTurnManager.subscribe(syncState);
-  }, [background, scopeKey, runtime]);
+  }, [background, key, scopeKey]);
 
-  // PHASE2-TASK1: unmount only releases the view handle. The turn lives in the
-  // conversation-keyed registry until an explicit Stop or app exit aborts it.
-  useEffect(() => () => {
-    globalConversationRuntimes.delete(conversationScopeKey({ scopeKey, threadId: '' }));
-  }, [scopeKey]);
+  const runtime = useMemo(
+    () => registry.get(key, viewId, buildDeps),
+    [registry, key, viewId, buildDeps]
+  );
+
+  const viewState = useSyncExternalStore(
+    useCallback((cb) => registry.subscribeView(key, viewId, cb), [registry, key, viewId]),
+    () => registry.getViewState(key) ?? EMPTY_VIEW_STATE,
+    () => EMPTY_VIEW_STATE
+  );
+
+  // Unmount / scope change: release the view alias only. The turn keeps running.
+  useEffect(
+    () => () => {
+      registry.releaseView(key, viewId);
+    },
+    [registry, key, viewId]
+  );
 
   const start = useCallback(
-    async (request: ChatTurnRequest) => {
-      setStreamingText('');
-      setPendingApproval(null);
+    async (request: ChatTurnRequest): Promise<ChatTurnOutcome> => {
+      const clientTurnId = request.clientTurnId ?? crypto.randomUUID();
       if (background) {
         aiTurnManager.registerTurn({
           id: scopeKey,
@@ -205,40 +162,46 @@ export function useChatTurn({ scopeKey, deps, background = false }: UseChatTurnO
           status: 'preparing',
           streamingStatusLabel: stageLabelFor('preparing'),
           streamingText: '',
-          abort: () => runtime.abort(),
+          abort: () => registryRef.current.abort(key, 'user-stop'),
         });
       }
-      return runtime.start(request);
+      try {
+        return await registry.submit(key, { ...request, clientTurnId }, { viewId, clientTurnId });
+      } catch (error) {
+        if (isTurnAbortedError(error)) return { ...ABORTED_OUTCOME };
+        throw error;
+      }
     },
-    [runtime, background, scopeKey]
+    [background, key, registry, scopeKey, viewId]
   );
 
-  const retry = useCallback(async () => {
-    setStreamingText('');
-    setPendingApproval(null);
-    return runtime.retry();
-  }, [runtime]);
+  const retry = useCallback(async (): Promise<ChatTurnOutcome> => {
+    try {
+      return await registry.retry(key, { viewId });
+    } catch (error) {
+      if (isTurnAbortedError(error)) return { ...ABORTED_OUTCOME };
+      throw error;
+    }
+  }, [key, registry, viewId]);
+
+  const abort = useCallback(() => {
+    registry.abort(key, 'user-stop');
+    if (background) aiTurnManager.abortTurn(scopeKey);
+  }, [background, key, registry, scopeKey]);
 
   const resolveApproval = useCallback(
     (approved: boolean) => {
-      setPendingApproval(null);
-      runtime.resolveApproval(approved);
+      registry.peek(key)?.resolveApproval(approved);
     },
-    [runtime]
+    [key, registry]
   );
 
-  const abort = useCallback(() => {
-    runtime.abort();
-    if (background) {
-      aiTurnManager.abortTurn(scopeKey);
-    }
-  }, [runtime, background, scopeKey]);
-
   return {
-    status,
-    streamingText,
-    streamingStatusLabel: stageLabelFor(status),
-    pendingApproval,
+    status: viewState.status,
+    // Terminal tool-limit keeps partial evidence out of the transcript surface (D-19).
+    streamingText: viewState.status === 'tool-limit' ? '' : viewState.streamingText,
+    streamingStatusLabel: stageLabelFor(viewState.status),
+    pendingApproval: viewState.pendingApproval,
     start,
     retry,
     abort,
