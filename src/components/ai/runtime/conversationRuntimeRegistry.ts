@@ -1,8 +1,13 @@
+import type { TaskPlannerDatabase } from '../../../db';
+import { capToolEvents } from './toolTaskStore';
 import {
   createChatTurnRuntime,
+  type ChatTurnApprovalInfo,
   type ChatTurnRuntime,
   type ChatTurnRuntimeDeps,
   type ChatTurnRequest,
+  type ChatTurnStatus,
+  type ChatTurnToolEvent,
 } from './chatTurnRuntime';
 
 /** Stable conversation identity shared by drawer tabs, team and game modal. */
@@ -18,42 +23,158 @@ export function conversationKeyOf(ids: {
   return `conversation:${id}`;
 }
 
-type Outcome = Awaited<ReturnType<ChatTurnRuntime['start']>>;
-type DepsFactory = (key: ConversationKey, viewId: string) => ChatTurnRuntimeDeps;
+/** Thrown when a hosted turn (or a queued one) was cancelled by Stop / app exit. */
+export class TurnAbortedError extends Error {
+  readonly reason: 'user-stop' | 'app-exit';
+  constructor(reason: 'user-stop' | 'app-exit' = 'user-stop') {
+    super(`TURN_ABORTED:${reason}`);
+    this.name = 'TurnAbortedError';
+    this.reason = reason;
+  }
+}
+
+export function isTurnAbortedError(value: unknown): value is TurnAbortedError {
+  return (
+    value instanceof TurnAbortedError ||
+    (typeof value === 'object' &&
+      value !== null &&
+      (value as { name?: unknown }).name === 'TurnAbortedError')
+  );
+}
+
+export const RUNTIME_DEPS_UNRESOLVED = 'RUNTIME_DEPS_UNRESOLVED';
+
+export type Outcome = Awaited<ReturnType<ChatTurnRuntime['start']>>;
+
+/** Host only reads this shape. Registry writes it inside `notify`. */
+export type ConversationPhase = 'idle' | 'queued' | 'preparing' | 'running';
+
+export interface ConversationViewState {
+  status: ChatTurnStatus;
+  phase: ConversationPhase;
+  running: boolean;
+  queuedCount: number;
+  streamingText: string;
+  toolEvents: ChatTurnToolEvent[];
+  pendingApproval: ChatTurnApprovalInfo | null;
+}
+
+/** Module-level constant so `useSyncExternalStore` fallbacks keep one stable reference. */
+export const EMPTY_VIEW_STATE: ConversationViewState = {
+  status: 'idle',
+  phase: 'idle',
+  running: false,
+  queuedCount: 0,
+  streamingText: '',
+  toolEvents: [],
+  pendingApproval: null,
+};
+
+/** Preparer checkpoint handle. `abort` marks this flag synchronously, even mid-await. */
+export interface TurnSlot {
+  isCancelled(): boolean;
+}
 
 interface PendingTurn {
-  request: ChatTurnRequest;
+  /** 'submit' = run the preparer; 'retry' = the engine's own lastRequest. */
+  kind: 'submit' | 'retry';
+  prepare?: (slot: TurnSlot) => Promise<ChatTurnRequest>;
   resolve: (outcome: Outcome) => void;
   reject: (error: unknown) => void;
+  cancelled: boolean;
 }
 
 interface Entry {
-  runtime: ChatTurnRuntime;
-  /** View aliases only; dropping one never touches the turn. */
+  runtime: ChatTurnRuntime | null;
+  deps: ChatTurnRuntimeDeps | null;
   views: Set<string>;
+  listeners: Set<() => void>;
   queue: PendingTurn[];
-  active: { promise: Promise<unknown>; pending: PendingTurn } | null;
+  /** The exact pending currently in the slot; `abort` flips its flag. */
+  activePending: PendingTurn | null;
+  phase: ConversationPhase;
   dedupe: Map<string, Promise<Outcome>>;
+  /** One live retry at a time so a double-click never queues two. */
+  retryInFlight: Promise<Outcome> | null;
+  status: ChatTurnStatus;
+  streamingText: string;
+  toolEvents: ChatTurnToolEvent[];
+  pendingApproval: ChatTurnApprovalInfo | null;
+  /** Stable object identity for `useSyncExternalStore`. */
+  viewStateCache: ConversationViewState;
 }
 
+export interface SubmitOptions {
+  /** Materializes the entry's deps (and runtime) if this is the first turn on the key. */
+  createDeps?: () => ChatTurnRuntimeDeps;
+  viewId?: string;
+  clientTurnId?: string;
+}
+
+export type PreparedRequest = ChatTurnRequest | ((slot: TurnSlot) => Promise<ChatTurnRequest>);
+
+type DepsFactory = (key: ConversationKey, viewId: string) => ChatTurnRuntimeDeps;
+
 export interface ConversationRuntimeRegistry {
-  /** Attach a view alias to the one runtime for this conversation. */
-  get(
-    key: ConversationKey,
-    viewId: string,
-    createDeps?: () => ChatTurnRuntimeDeps
-  ): ChatTurnRuntime;
+  /** Attach a view alias and get this conversation's one runtime. Throws if no deps resolve. */
+  get(key: ConversationKey, viewId: string, createDeps?: () => ChatTurnRuntimeDeps): ChatTurnRuntime;
+  /** Never ensures or materializes; `undefined` means this conversation never had a turn. */
   peek(key: ConversationKey): ChatTurnRuntime | undefined;
-  /** Submit through the single active turn; a busy conversation queues FIFO. */
-  submit(key: ConversationKey, request: ChatTurnRequest): Promise<Outcome>;
+  /** One active turn per conversation; a busy conversation queues FIFO. */
+  submit(key: ConversationKey, prepared: PreparedRequest, options?: SubmitOptions): Promise<Outcome>;
+  /** Retry rides the queue as a normal turn so a following submit cannot hit TURN_IN_PROGRESS. */
+  retry(key: ConversationKey, options?: { viewId?: string }): Promise<Outcome>;
+  subscribeView(key: ConversationKey, viewId: string, listener: () => void): () => void;
+  getViewState(key: ConversationKey): ConversationViewState | undefined;
+  viewsOf(key: ConversationKey): readonly string[];
   /** UI unmount/close/thread switch: detach a view alias, never abort. */
   releaseView(key: ConversationKey, viewId: string): void;
   /** Explicit Stop by user; only this conversation is aborted. */
   abort(key: ConversationKey, reason?: 'user-stop' | 'app-exit'): void;
   /** App exit / global Stop only. */
   abortAll(reason?: 'user-stop' | 'app-exit'): void;
+  /** Only conversations that have materialized a runtime. */
   getSnapshot(): Readonly<Record<ConversationKey, ChatTurnRuntime>>;
+  /** Await every in-flight assistant-row write (db swap / teardown). */
+  drainAllPersistence(): Promise<void>;
 }
+
+const derivePhase = (entry: Entry): ConversationPhase =>
+  entry.phase === 'running'
+    ? 'running'
+    : entry.activePending
+      ? 'preparing'
+      : entry.queue.length > 0
+        ? 'queued'
+        : 'idle';
+
+/** Single writer of view state. Rebuilds the cached object only when a field changed. */
+const notify = (entry: Entry): void => {
+  const phase = derivePhase(entry);
+  const cached = entry.viewStateCache;
+  if (
+    cached.status === entry.status &&
+    cached.phase === phase &&
+    cached.queuedCount === entry.queue.length &&
+    cached.streamingText === entry.streamingText &&
+    cached.toolEvents === entry.toolEvents &&
+    cached.pendingApproval === entry.pendingApproval
+  ) {
+    entry.phase = phase;
+    return;
+  }
+  entry.phase = phase;
+  entry.viewStateCache = {
+    status: entry.status,
+    phase,
+    running: phase === 'running',
+    queuedCount: entry.queue.length,
+    streamingText: entry.streamingText,
+    toolEvents: entry.toolEvents,
+    pendingApproval: entry.pendingApproval,
+  };
+  entry.listeners.forEach((listener) => listener());
+};
 
 /**
  * One active turn + FIFO queue per conversation. Runtime ownership is independent of
@@ -65,20 +186,24 @@ export function createConversationRuntimeRegistry(
 ): ConversationRuntimeRegistry {
   const entries = new Map<ConversationKey, Entry>();
 
-  const ensure = (
-    key: ConversationKey,
-    viewId: string,
-    createDeps?: () => ChatTurnRuntimeDeps
-  ): Entry => {
+  const ensure = (key: ConversationKey, viewId: string): Entry => {
     let entry = entries.get(key);
     if (!entry) {
-      const deps = createDeps?.() ?? factory?.(key, viewId) ?? ({} as ChatTurnRuntimeDeps);
       entry = {
-        runtime: createChatTurnRuntime(deps),
+        runtime: null,
+        deps: null,
         views: new Set(),
+        listeners: new Set(),
         queue: [],
-        active: null,
+        activePending: null,
+        phase: 'idle',
         dedupe: new Map(),
+        retryInFlight: null,
+        status: 'idle',
+        streamingText: '',
+        toolEvents: [],
+        pendingApproval: null,
+        viewStateCache: EMPTY_VIEW_STATE,
       };
       entries.set(key, entry);
     }
@@ -86,37 +211,114 @@ export function createConversationRuntimeRegistry(
     return entry;
   };
 
-  const pump = (entry: Entry): void => {
-    if (entry.active || entry.queue.length === 0) return;
-    const next = entry.queue.shift()!;
-    const active = {
-      pending: next,
-      // start() publishes 'preparing' before its first await (and may reject before
-      // calling runLoop), so mark the slot synchronously rather than after a microtask.
-      promise: (async () => {
-        try {
-          const outcome = await entry.runtime.start(next.request);
-          next.resolve(outcome);
-        } catch (error: unknown) {
-          next.reject(error);
-        } finally {
-          entry.active = null;
-          pump(entry);
-        }
-      })(),
-    };
-    entry.active = active;
+  const createEntryRuntime = (entry: Entry, deps: ChatTurnRuntimeDeps): ChatTurnRuntime =>
+    createChatTurnRuntime({
+      ...deps,
+      onStatus: (status) => {
+        entry.status = status;
+        if (status === 'preparing') entry.streamingText = '';
+        if (status !== 'awaiting-approval') entry.pendingApproval = null;
+        deps.onStatus?.(status);
+        notify(entry);
+      },
+      onDelta: (text) => {
+        entry.streamingText += text;
+        deps.onDelta?.(text);
+        notify(entry);
+      },
+      onToolEvent: (event) => {
+        entry.toolEvents = capToolEvents(entry.toolEvents, event);
+        deps.onToolEvent?.(event);
+        notify(entry);
+      },
+      onAwaitingApproval: (info) => {
+        entry.pendingApproval = info;
+        deps.onAwaitingApproval?.(info);
+        notify(entry);
+      },
+    });
+
+  const materialize = (
+    entry: Entry,
+    key: ConversationKey,
+    viewId: string,
+    createDeps?: () => ChatTurnRuntimeDeps
+  ): ChatTurnRuntime => {
+    if (entry.runtime) return entry.runtime;
+    const deps = createDeps?.() ?? entry.deps ?? (factory ? factory(key, viewId) : null);
+    if (!deps) throw new Error(RUNTIME_DEPS_UNRESOLVED);
+    entry.deps = deps;
+    entry.runtime = createEntryRuntime(entry, deps);
+    return entry.runtime;
   };
 
-  const enqueue = (key: ConversationKey, request: ChatTurnRequest): Promise<Outcome> => {
-    const entry = ensure(key, request.scopeKey || request.threadId);
-    const clientTurnId = request.clientTurnId;
-    if (clientTurnId) {
-      const existing = entry.dedupe.get(clientTurnId);
-      if (existing) return existing;
+  const pump = (entry: Entry): void => {
+    if (entry.activePending || entry.queue.length === 0) {
+      notify(entry);
+      return;
     }
+    const next = entry.queue.shift()!;
+    entry.activePending = next;
+    entry.phase = 'preparing';
+    notify(entry);
+    void (async () => {
+      const slot: TurnSlot = { isCancelled: () => next.cancelled };
+      try {
+        let outcome: Outcome;
+        if (next.kind === 'retry') {
+          if (next.cancelled) throw new TurnAbortedError('user-stop');
+          entry.phase = 'running';
+          notify(entry);
+          outcome = await entry.runtime!.retry();
+        } else {
+          const request = next.cancelled ? null : await next.prepare!(slot);
+          // No await between this check and start(): Stop cannot slip in between.
+          if (!request || next.cancelled) throw new TurnAbortedError('user-stop');
+          entry.phase = 'running';
+          notify(entry);
+          outcome = await entry.runtime!.start(request);
+        }
+        next.resolve(outcome);
+      } catch (error) {
+        next.reject(error);
+      } finally {
+        entry.activePending = null;
+        entry.phase = 'idle';
+        notify(entry);
+        pump(entry);
+      }
+    })();
+  };
+
+  const enqueue = (
+    key: ConversationKey,
+    prepared: PreparedRequest,
+    options: SubmitOptions
+  ): Promise<Outcome> => {
+    const viewId = options.viewId ?? 'submit';
+    // Fail-fast at the call site: a turn with no deps must never reach the queue.
+    const existingEntry = entries.get(key);
+    const clientTurnId =
+      options.clientTurnId ??
+      (typeof prepared === 'function' ? undefined : prepared.clientTurnId);
+    if (existingEntry && clientTurnId) {
+      const existing = existingEntry.dedupe.get(clientTurnId);
+      if (existing) {
+        existingEntry.views.add(viewId);
+        return existing;
+      }
+    }
+    const entry = ensure(key, viewId);
+    materialize(entry, key, viewId, options.createDeps);
+
     const promise = new Promise<Outcome>((resolve, reject) => {
-      entry.queue.push({ request, resolve, reject });
+      entry.queue.push({
+        kind: 'submit',
+        prepare: typeof prepared === 'function' ? prepared : async () => prepared,
+        resolve,
+        reject,
+        cancelled: false,
+      });
     });
     if (clientTurnId) {
       entry.dedupe.set(clientTurnId, promise);
@@ -130,34 +332,142 @@ export function createConversationRuntimeRegistry(
     return promise;
   };
 
+  const abortEntry = (key: ConversationKey, reason: 'user-stop' | 'app-exit'): void => {
+    const entry = entries.get(key);
+    if (!entry) return;
+    // Idempotent and non-blocking: a preparing turn stays in the slot until pump's
+    // finally releases it, so a second Stop only re-flags the same object.
+    if (entry.activePending) entry.activePending.cancelled = true;
+    for (const pending of entry.queue.splice(0)) {
+      pending.cancelled = true;
+      pending.reject(new TurnAbortedError(reason));
+    }
+    entry.dedupe.clear();
+    entry.retryInFlight = null;
+    entry.runtime?.abort();
+    notify(entry);
+  };
+
   return {
     get(key, viewId, createDeps) {
-      return ensure(key, viewId, createDeps).runtime;
+      return materialize(ensure(key, viewId), key, viewId, createDeps);
     },
     peek(key) {
-      return entries.get(key)?.runtime;
+      return entries.get(key)?.runtime ?? undefined;
     },
-    submit: enqueue,
+    submit(key, prepared, options = {}) {
+      return enqueue(key, prepared, options);
+    },
+    retry(key, options = {}) {
+      const entry = entries.get(key);
+      if (!entry?.runtime) return Promise.reject(new Error(RUNTIME_DEPS_UNRESOLVED));
+      if (entry.retryInFlight) return entry.retryInFlight;
+      entry.views.add(options.viewId ?? 'retry');
+      const promise = new Promise<Outcome>((resolve, reject) => {
+        entry.queue.push({ kind: 'retry', resolve, reject, cancelled: false });
+      });
+      entry.retryInFlight = promise;
+      void promise
+        .finally(() => {
+          if (entry.retryInFlight === promise) entry.retryInFlight = null;
+        })
+        .catch(() => {});
+      pump(entry);
+      return promise;
+    },
+    subscribeView(key, viewId, listener) {
+      const entry = ensure(key, viewId);
+      entry.listeners.add(listener);
+      return () => {
+        entry.listeners.delete(listener);
+      };
+    },
+    getViewState(key) {
+      return entries.get(key)?.viewStateCache;
+    },
+    viewsOf(key) {
+      return [...(entries.get(key)?.views ?? [])];
+    },
     releaseView(key, viewId) {
       entries.get(key)?.views.delete(viewId);
       // The entry stays alive: an in-flight turn must survive every view unmount.
+      // ponytail: no eviction while a view is gone; add when memory is measured —
+      // evict only when views.size===0 && !activePending && queue.length===0 && phase==='idle'.
     },
     abort(key, reason = 'user-stop') {
       if (reason !== 'user-stop' && reason !== 'app-exit') return;
-      const entry = entries.get(key);
-      if (!entry) return;
-      for (const pending of entry.queue.splice(0)) {
-        pending.reject(new Error(`TURN_ABORTED:${reason}`));
-      }
-      entry.dedupe.clear();
-      entry.runtime.abort();
+      abortEntry(key, reason);
     },
     abortAll(reason = 'app-exit') {
       if (reason !== 'user-stop' && reason !== 'app-exit') return;
-      for (const key of entries.keys()) this.abort(key, reason);
+      for (const key of [...entries.keys()]) abortEntry(key, reason);
     },
     getSnapshot() {
-      return Object.fromEntries([...entries].map(([key, entry]) => [key, entry.runtime]));
+      const snapshot: Record<ConversationKey, ChatTurnRuntime> = {};
+      for (const [key, entry] of entries) {
+        if (entry.runtime) snapshot[key] = entry.runtime;
+      }
+      return snapshot;
+    },
+    async drainAllPersistence() {
+      await Promise.all(
+        [...entries.values()].map((entry) => entry.runtime?.drainPersistence())
+      );
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// Shared registry: exactly one live registry per db. Every call site goes
+// through `acquireSharedRegistry(db)`; the installer is not exported so the
+// "one registry" invariant is enforced in one place.
+// ---------------------------------------------------------------------------
+
+let installed: { registry: ConversationRuntimeRegistry; db: TaskPlannerDatabase } | null = null;
+let retiring: Promise<void> = Promise.resolve();
+
+/**
+ * Return the single live registry for `db`.
+ * - none → create + install
+ * - same db → adopt the instance
+ * - different db → install a fresh registry, then retire the old one on a microtask
+ *   (abort must never publish host callbacks inside render).
+ */
+export function acquireSharedRegistry(db: TaskPlannerDatabase): ConversationRuntimeRegistry {
+  if (installed && installed.db === db) return installed.registry;
+  const next = createConversationRuntimeRegistry();
+  const previous = installed;
+  installed = { registry: next, db };
+  if (previous) {
+    retiring = retiring
+      .then(async () => {
+        previous.registry.abortAll('app-exit');
+        await previous.registry.drainAllPersistence();
+      })
+      .catch(() => {});
+  }
+  return next;
+}
+
+/** Await every registry already scheduled for retirement (tests / teardown). */
+export function awaitRetiredRegistries(): Promise<void> {
+  return retiring;
+}
+
+export function getInstalledRuntimeRegistry(): ConversationRuntimeRegistry | null {
+  return installed?.registry ?? null;
+}
+
+/** App exit / global Stop. No-op when nothing is installed yet. */
+export function abortAllChatTurns(reason: 'user-stop' | 'app-exit' = 'app-exit'): void {
+  installed?.registry.abortAll(reason);
+}
+
+/** Test / app teardown only: abort and drop the reference. */
+export function resetSharedRegistry(reason: 'user-stop' | 'app-exit' = 'app-exit'): void {
+  const current = installed;
+  if (!current) return;
+  installed = null;
+  current.registry.abortAll(reason);
+  retiring = retiring.then(() => current.registry.drainAllPersistence()).catch(() => {});
 }

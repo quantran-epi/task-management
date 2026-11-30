@@ -19,30 +19,7 @@ export type TabTurnRegistry = ConversationRuntimeRegistry;
 export function createTabTurnRegistry(
   createDeps: (key: string, viewId: string) => ChatTurnRuntimeDeps
 ): TabTurnRegistry {
-  const registry = createConversationRuntimeRegistry((key, viewId) => createDeps(key, viewId));
-  return {
-    get(key, viewId, deps) {
-      return registry.get(key, viewId, deps);
-    },
-    peek(key) {
-      return registry.peek(key);
-    },
-    submit(key, request) {
-      return registry.submit(key, request);
-    },
-    releaseView(key, viewId) {
-      registry.releaseView(key, viewId);
-    },
-    abort(key, reason) {
-      registry.abort(key, reason);
-    },
-    abortAll(reason) {
-      registry.abortAll(reason);
-    },
-    getSnapshot() {
-      return registry.getSnapshot();
-    },
-  };
+  return createConversationRuntimeRegistry((key, viewId) => createDeps(key, viewId));
 }
 
 /** Resolve a conversation key from a legacy tab id (view alias). */
