@@ -1,6 +1,6 @@
 # Báo cáo đêm 2026-12-01 — Unified AI Engine (Phase 2)
 
-Branch `pre-v1.6-baseline`. HEAD `beba714c` (+ docs), đã push tới `origin`.
+Branch `pre-v1.6-baseline`. Code HEAD `beba714c` (+ các commit docs sau đó), đã push tới `origin`.
 Sếp đọc phần "Cần sếp quyết" trước.
 
 Đã push đêm nay: Task 3 (8 commit `d8eef052..c8459f79`) + dọn nợ test (`2e5a558a`, `beba714c`).
