@@ -1,19 +1,21 @@
 ---
-gsd_state_version: 1.0
+gsd_state_version: "1.0"
 milestone: v1.5
 milestone_name: Design System & UI Consistency
+current_phase: 51
+current_phase_name: taskmate-chat-standalone
 status: verifying
 stopped_at: context exhaustion at 100% (2026-11-29)
-last_updated: "2026-11-29T10:45:27.711Z"
-last_activity: "2026-11-29 - Completed quick task 261129-h3z: media pipeline DOCX/PPTX/xlsx perfect — phân biệt SVG thật với sample code, đồng bộ caption, chặn bare-SVG quét fence (582671a0). Scoped 75/75, tsc sạch. Trước đó: 261129-gql fix regression DOCX sau 7ebc0e31 — non-doc export giữ content gốc, chữ ký db, fence Mermaid/SVG không tag, webp reject rõ reason (0ba3b5cb, c03b0a27, 2a48b1c4). Scoped 60/60, tsc sạch. Trước đó: 261129-grd Telegram bridge gửi ảnh thật qua outbox sendPhoto multipart, allowlist path + MIME/size 10MB, fallback caption plain (55f72b1b). Scoped 29/29 pass. Trước đó: 261129-bva UI V4 (d57caa2e, 881917ca): ghế xoay/ghế khách, object V2–V4, bàn theo role, camera pan clamp, 9 zone; tsc sạch, scoped 64/64, Chrome FPS 60, errors []. Trước đó: 261129-bva CRITICAL cache occupied (178b62af, 21c50dc6), 59/59; vòng cuối (4fab32d3, cd297dc5) 54/54; review v4 (4c0d6d01, a3a45735) 51/51. Trước đó: 8258c34d, 11e07937, 611099ef, 2fc10bb7, 6edc65f2, 973f3ece, 7df2fd73, 6076127c, 02ecc5ea, 24ff1264, 78de11c5, d77ba214, 57011da1, ebef42e3, ed6bc7e3, 23b09b23, bd820a47, 82174349."
+last_updated: "2026-11-30T04:51:23.590Z"
+last_activity: 2026-11-29
+last_activity_desc: "Completed quick task 261129-h3z: media pipeline DOCX/PPTX/xlsx perfect — phân biệt SVG thật với sample code, đồng bộ caption, chặn bare-SVG quét fence (582671a0). Scoped 75/75, tsc sạch. Trước đó: 261129-gql fix regression DOCX sau 7ebc0e31 — non-doc export giữ content gốc, chữ ký db, fence Mermaid/SVG không tag, webp reject rõ reason (0ba3b5cb, c03b0a27, 2a48b1c4). Scoped 60/60, tsc sạch. Trước đó: 261129-grd Telegram bridge gửi ảnh thật qua outbox sendPhoto multipart, allowlist path + MIME/size 10MB, fallback caption plain (55f72b1b). Scoped 29/29 pass. Trước đó: 261129-bva UI V4 (d57caa2e, 881917ca): ghế xoay/ghế khách, object V2–V4, bàn theo role, camera pan clamp, 9 zone; tsc sạch, scoped 64/64, Chrome FPS 60, errors []. Trước đó: 261129-bva CRITICAL cache occupied (178b62af, 21c50dc6), 59/59; vòng cuối (4fab32d3, cd297dc5) 54/54; review v4 (4c0d6d01, a3a45735) 51/51. Trước đó: 8258c34d, 11e07937, 611099ef, 2fc10bb7, 6edc65f2, 973f3ece, 7df2fd73, 6076127c, 02ecc5ea, 24ff1264, 78de11c5, d77ba214, 57011da1, ebef42e3, ed6bc7e3, 23b09b23, bd820a47, 82174349."
+state_head: 2cf9090281afcc88e0234e81ad2239fb9262c703
 progress:
   total_phases: 2
   completed_phases: 2
   total_plans: 18
   completed_plans: 18
   percent: 100
-current_phase: 51
-current_phase_name: taskmate-chat-standalone
 ---
 
 # Project State: TaskMate — Milestone v1.5
@@ -28,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-21)
 Phase: 52 (cr-milestones-t-ng-m-c-tri-n-khai-gi-a-cr-v-task-milestoneid) — COMPLETE
 Plan: 5 of 5 — complete
 Status: Verification passed (11/11 must-haves, `52-VERIFICATION.md`)
-Last activity: 2026-11-29 - Completed quick task 261129-h3z: media pipeline DOCX/PPTX/xlsx perfect — phân biệt SVG thật với sample code, đồng bộ caption, chặn bare-SVG quét fence (582671a0). Scoped 75/75, tsc sạch. Trước đó: 261129-gql fix regression DOCX sau 7ebc0e31 — non-doc export giữ content gốc, chữ ký db, fence Mermaid/SVG không tag, webp reject rõ reason (0ba3b5cb, c03b0a27, 2a48b1c4). Scoped 60/60, tsc sạch. Trước đó: 261129-grd Telegram bridge gửi ảnh thật qua outbox sendPhoto multipart, allowlist path + MIME/size 10MB, fallback caption plain (55f72b1b). Scoped 29/29 pass. Trước đó: 261129-bva UI V4 (d57caa2e, 881917ca): ghế xoay/ghế khách, object V2–V4, bàn theo role, camera pan clamp, 9 zone; tsc sạch, scoped 64/64, Chrome FPS 60, errors []. Trước đó: 261129-bva CRITICAL cache occupied (178b62af, 21c50dc6), 59/59; vòng cuối (4fab32d3, cd297dc5) 54/54; review v4 (4c0d6d01, a3a45735) 51/51. Trước đó: 8258c34d, 11e07937, 611099ef, 2fc10bb7, 6edc65f2, 973f3ece, 7df2fd73, 6076127c, 02ecc5ea, 24ff1264, 78de11c5, d77ba214, 57011da1, ebef42e3, ed6bc7e3, 23b09b23, bd820a47, 82174349.
+Last activity: 2026-11-30 - Completed quick task 261130-feg: right-panel redesign theo 3 ảnh chốt — list gọn 1 nút Giao, detail 4 block trong aside, secondary surfaces dời ra ngoài luồng chính, fix toàn bộ review findings; commits 3e00d4d9/2e869e37/2cf90902, targeted 45/45, tsc sạch, Chrome 1280/768/375 light/dark sạch. Trước đó: 2026-11-29 - Completed quick task 261129-h3z: media pipeline DOCX/PPTX/xlsx perfect — phân biệt SVG thật với sample code, đồng bộ caption, chặn bare-SVG quét fence (582671a0). Scoped 75/75, tsc sạch. Trước đó: 261129-gql fix regression DOCX sau 7ebc0e31 — non-doc export giữ content gốc, chữ ký db, fence Mermaid/SVG không tag, webp reject rõ reason (0ba3b5cb, c03b0a27, 2a48b1c4). Scoped 60/60, tsc sạch. Trước đó: 261129-grd Telegram bridge gửi ảnh thật qua outbox sendPhoto multipart, allowlist path + MIME/size 10MB, fallback caption plain (55f72b1b). Scoped 29/29 pass. Trước đó: 261129-bva UI V4 (d57caa2e, 881917ca): ghế xoay/ghế khách, object V2–V4, bàn theo role, camera pan clamp, 9 zone; tsc sạch, scoped 64/64, Chrome FPS 60, errors []. Trước đó: 261129-bva CRITICAL cache occupied (178b62af, 21c50dc6), 59/59; vòng cuối (4fab32d3, cd297dc5) 54/54; review v4 (4c0d6d01, a3a45735) 51/51. Trước đó: 8258c34d, 11e07937, 611099ef, 2fc10bb7, 6edc65f2, 973f3ece, 7df2fd73, 6076127c, 02ecc5ea, 24ff1264, 78de11c5, d77ba214, 57011da1, ebef42e3, ed6bc7e3, 23b09b23, bd820a47, 82174349.
 Last activity: 2026-11-29 - Completed quick task 261129-bi4: review + fix 6 finding standalone AI chat, chrome bar 34px, theme/settings trong office, radio accessible, no gate (83159035, cbc3c6b6). Chrome 1280/768/375 light/dark 6/6, scoped 10/10.
 Last activity: 2026-11-29 - Completed quick task 261129-1fd: landing copy xưng "bạn", zero "sếp", product copy tiếng Anh tự nhiên (1528821c). Chrome 375/1280 light/dark verified.
 Last activity: 2026-11-28 - Completed quick task 261129-101: refresh landing page AI-first Tauri workbench (82bb0c47). Chrome 375/768/1280 + dark verified.
@@ -250,6 +252,7 @@ Progress: [██████████] 100%
 | 261129-grd | Telegram bridge outbox hỗ trợ gửi ảnh thật qua sendPhoto multipart, allowlist path + MIME/size, fallback caption | 2026-11-29 | 55f72b1b | 29/29 scoped tests pass (node --test scripts/telegram-bridge.test.mjs); text-only không đổi | [261129-grd-telegram-bridge-h-tr-g-i-nh-qua-outbox](./quick/261129-grd-telegram-bridge-h-tr-g-i-nh-qua-outbox/) |
 | 261129-gql | Fix regression DOCX sau 7ebc0e31: non-doc export giữ content gốc, chữ ký db, fence Mermaid/SVG không tag, webp reject rõ reason | 2026-11-29 | 0ba3b5cb, c03b0a27, 2a48b1c4 | 60/60 scoped tests, tsc sạch | [261129-gql-fix-regression-docx-sau-7ebc0e31](./quick/261129-gql-fix-regression-docx-sau-7ebc0e31/) |
 | 261129-h3z | Làm media pipeline DOCX/PPTX/xlsx perfect: phân biệt SVG thật với sample code, đồng bộ caption, chặn bare-SVG quét fence | 2026-11-29 | 582671a0 | 75/75 scoped tests, tsc sạch | [261129-h3z-lam-media-docx-pptx-xlsx-perfect-phan-bi](./quick/261129-h3z-lam-media-docx-pptx-xlsx-perfect-phan-bi/) |
+| 261130-feg | Implement approved right-panel redesign from 3 sketches in .planning/sketches/023-ceo-transcript-panel; sources src/components/ai/AIOfficeGame.tsx and src/components/ai/aiOfficeGame.css. Scope per coordinator message. No push. | 2026-11-30 | 2cf90902 | — | [261130-feg-implement-approved-right-panel-redesign-](./quick/261130-feg-implement-approved-right-panel-redesign-/) |
 
 ## Accumulated Context
 
