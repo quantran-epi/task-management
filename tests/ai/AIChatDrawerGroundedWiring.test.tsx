@@ -345,9 +345,9 @@ describe('AIChatDrawer grounded rendering and turn ownership', () => {
       // read, config, compaction, intent route, tools) — measured ~70ms with a mutation that
       // called handleSendTurn. A single macrotask flushed too early and passed falsely, so give
       // the assertion a bounded window instead of a fixed tick.
-      // ponytail: 1.5s ceiling; raise it if the prelude grows (it is a negative assert, so a
-      // too-small window silently weakens the test).
-      const deadline = Date.now() + 1500;
+      // ponytail: 500ms ceiling ≈ 7× the measured prelude; raise it if the prelude grows (it is
+      // a negative assert, so a too-small window silently weakens the test).
+      const deadline = Date.now() + 500;
       while (Date.now() < deadline && run.mock.calls.length === 0) {
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
