@@ -48,7 +48,7 @@ Verify: coordinator 211/211; backup/runtime/dual-write 113/113; transcript 33/33
 
 ## Phase 2 — unify runtime (ĐANG LÀM)
 
-Task 1 — foundation code xong, vòng review code+UI đã sạch, chờ Mốc 4 (UAT thật) trên `e211f5c4`:
+Task 1 — **ACCEPTED, pushed** `3e8d1cd8` (Mốc 4 xong: 92/92 × nhiều run, regression 111/111, UAT). Lịch sử commit:
 
 - Commits: `e812ded7` (registry), `436e26ab` (useChatTurn), `6a2e6d8c` (drawer), `d0519911` (game), `ac40083a` (app-exit/copy), `d822a6a5` (review fix A/B), `e7213ef3` (review C/D/E + UIUX), `1deefe17` (signal pin), `a4b0e437` (R2 fix), `19f21cfb` (flaky fetch), `abac68b4` (UIUX R3), `a4fcf012` (bug onFreshLookup + GroundedWiring), `36674aac` (stale test expectations), `4c1d7ba2` (Bubble export), `6fc95b55` (R4-L4 header wrap), `5abe2eba` (R4-L4 tag row co giãn), `5eea0fa5` (khôi phục 2 case chip sống + `asyncUtilTimeout: 5000`), `8e61df0d` (plan Task 2), `4e766b8a` (chốt định nghĩa 6-suite), `d6569db5` (R5-L1: cửa sổ bounded cho case refinement), `89400fd4` (R5-L1: live region sr-only), `4926e1fd` (R6-L1: siết cửa sổ về 500ms), `e211f5c4` (R6-flake: `asyncUtilTimeout` file-scope cho `AIChatDrawer.test.tsx`).
 - Kết quả: 8 finding gốc đóng hết; registry là owner duy nhất của turn lifecycle; unmount = releaseView; queue qua submit; game giữ state + Stop riêng; app-exit abortAll; DLP-shared refusal copy.
@@ -59,7 +59,14 @@ Task 1 — foundation code xong, vòng review code+UI đã sạch, chờ Mốc 4
 - Đang chờ Mốc 4 trên `e211f5c4` (automation-tester): 6 suite gộp ×3–6 + regression 111 ×2 + UAT 8/8. Đã có: code-reviewer **Round 7 = ZERO**, uiux-reviewer **Round 6 = ZERO**; automation-tester 5 run suite trên `e211f5c4` đều 92/92; coordinator tự chạy 6 suite = 92/92, regression = 111/111, tsc chỉ lỗi `form.tsx` (foreign), eslint scoped sạch, `git diff --check` sạch.
 - LOW đã-biết-và-chấp-nhận (code-reviewer Round 7): cửa sổ poll 500ms của case refinement là negative assert phụ thuộc thời gian — nếu prelude vượt 500ms sau này thì test yếu đi; trần đã ghi `ponytail:` trong test. Chi phí test, không chặn push.
 
-Task 2 — adapter 3 shell: DESIGN khoá Rev 5, verdict APPROVE IMPLEMENT (0 HIGH / 0 MEDIUM / 3 LOW doc-only đã amend). Plan thực thi A→E ở `.workspace/implement-worker/task2-plan.md` (commit `8e61df0d`). Khởi công sau khi Task 1 accepted.
+Task 2 — adapter 3 shell (A→E): **CODE XONG**, chờ 2 verdict review (D, E) + UAT đợt 2.
+
+- Rev 9c (amend trong lúc thi công: DLP stub `scanOutboundUserText`, `OutboundFieldType` đóng, conn-string rule chưa có, import cycle khi port game).
+- Commit: A `6db3a8e4` (adapter drawer + golden 5 tổ hợp), B `32bc557e` + follow-up `51929b55` (tool payload parity; va chạm tên base ⇒ throw, chống hijack dispatch), C `16737906` (compaction engine-owned), D `22352dd8` (thread `game:<teamId>`, DLP một cửa, backup v16, clear/cascade, port game sang adapter, module lá `gameRoster/gameCapability/gamePrompt`), E `43ab0466` (history/search thread-scoped + queue cho game, xoá `gameToolsForTurn` = đường payload thứ hai).
+- Tests: adapter 49/49, DLP/game/backup 123/123, toolPayload 16/16, validateBackup 44/44, E 43/43; `tsc` chỉ `form.tsx` (foreign WIP); eslint scoped 0 lỗi.
+- UAT đợt 1 PASS trên `51929b55` (6/6, pageErrors []). Đợt 2 (DLP canary, backup v16, persistence reload, clear/cascade) đang chạy trên `22352dd8`.
+- Known pre-existing: `schemaV27/V31Migration` pin 30/31 vs LATEST 33; flake `keeps a composer draft per tab` ~1/10 (có từ `e211f5c4`).
+- Backlog: dead grounded surface, `compactChatHistory`/`gameToolsForTurn` (đã xoá gameToolsForTurn), 6 import cycle cũ, `--danger` contrast, `telegram chatId` bridge log.
 Task 3 (team → registry) / Task 4: chưa bắt đầu.
 
 ## Phase 3 — routing/history/UAT (CHƯA LÀM)
