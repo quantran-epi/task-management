@@ -522,7 +522,21 @@
 .ai-office-game__chat-title b, .ai-office-game__chat-title small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-office-game__chat-title small { color: var(--fg-muted, #6b7483); font-size: 9px; }
 .ai-office-game__chat-head > .ai-office-game__chat-switch { grid-area: switch; }
-@media (max-width: 560px) { .ai-office-game__chat-clear { display: none; } }
+@media (max-width: 560px) {
+  /* 5 → 3 tracks, name gets its own row. At 375 the docked pane leaves the header ~154px;
+     one row cannot fit a 28px close + avatar + switch + a readable name, and the empty
+     `clear` track still took space. Two rows let the name use the full width. */
+  .ai-office-game__chat-head {
+    grid-template-columns: 28px 28px minmax(0, 1fr);
+    grid-template-areas:
+      'close avatar switch'
+      'name  name  name';
+    row-gap: 4px;
+  }
+  /* The button is display:none here; it must ALSO be excluded from the template or it
+     lands in an implicit cell (the bug this fixes). */
+  .ai-office-game__chat-clear { display: none; }
+}
 .ai-office-game__chat-switch { border: 1px solid var(--border, #dde3ec); border-radius: 6px; padding: 5px 7px; font-size: 10px; }
 .ai-office-game__chat-switch summary { cursor: pointer; font-weight: 700; color: var(--accent, #4668d8); }
 .ai-office-game__chat-switch select { width: 100%; margin-top: 6px; border: 1px solid var(--border, #dde3ec); border-radius: 6px; background: var(--bg-island, #fff); color: inherit; font-size: 11px; padding: 5px; }
