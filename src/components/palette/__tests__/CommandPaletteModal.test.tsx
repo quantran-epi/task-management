@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { ConfigProvider } from 'antd';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ThemeAppHolder } from '../../ui';
+import { ThemeAppHolder, ThemeConfigProvider } from '../../ui';
 import { CommandPaletteModal } from '../CommandPaletteModal';
 import { TaskPlannerDatabase } from '../../../db';
 import type { Task } from '../../../types/models';
@@ -31,7 +30,7 @@ describe('CommandPaletteModal results', () => {
 
   const renderModal = (overrides: Partial<React.ComponentProps<typeof CommandPaletteModal>> = {}) =>
     render(
-      <ConfigProvider>
+      <ThemeConfigProvider>
         <ThemeAppHolder>
           <CommandPaletteModal
             open
@@ -41,7 +40,7 @@ describe('CommandPaletteModal results', () => {
             {...overrides}
           />
         </ThemeAppHolder>
-      </ConfigProvider>
+      </ThemeConfigProvider>
     );
 
   beforeEach(() => {
