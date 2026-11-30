@@ -13,6 +13,25 @@ Fix đêm nay chỉ đóng leak *về sau*. Muốn làm sạch dữ liệu cũ t
 Giới hạn regex gốc. **Đừng** sửa bằng "trượt mọi cửa sổ Luhn": Luhn pass ~10%/cửa sổ ⇒ mask oan
 64–97% ID 16–20 số. Muốn làm phải kèm bảng IIN prefix.
 
+## Canary 14 bước trên `c8459f79` — PASS TOÀN BỘ
+
+`allPass: true`, `failures: []`, `pageErrors: []`, ~9 phút, Chrome thật + IndexedDB thật.
+
+| Bước | Kết quả đo |
+|---|---|
+| 9 | `"số thẻ 1 4111111111111111"` → `"số thẻ 1 411111••••••1111"` |
+| 10 | `"v1 4111111111111111"` → `"v1 411111••••••1111"` |
+| 11 | `"mã đơn 14111111111111113"` → **byte-identical** (đúng: không cửa sổ Luhn nào) |
+| 12 | `"mã tham chiếu 4111111111110000"` → **byte-identical** (đúng: Luhn-invalid) |
+| 13 | `chat.content === log.content` cùng chuỗi `"gửi thẻ 411111••••••1111 cho tôi"` |
+| 14 | 3 lớp mask: `content`, `generatedFiles[].content`, `grounding`; `documentId` nguyên vẹn |
+| 2 | 5 nhánh loại trừ đúng: sạch/999/5/app sai/`exportedAt:'hello'` → `hasNA:true`, `invalidDate:false` |
+
+Card render sau reload thật: `"Quy trình CYTP1002 xác thực thẻ 411111••••••1111 qua OTP [1]"`, React key không vỡ.
+
+**6 fail ở run trước đều là lỗi harness của tester**, không phải app (seed raw IDB gây treo 30 phút; thiếu
+`from`/`to`; assert sai field; đọc sai thread; fixture dùng `name` thay `filename`). Tester không sửa app lần nào.
+
 ## Đã giao
 
 ### Task 2 — adapter 3 shell (A→E) — XONG, đã push `c8497be8`
@@ -64,9 +83,8 @@ Việc "team → registry" tách thành Task 4, **cố ý không làm đêm** �
 - UI: uiux đo bằng số trên Chrome thật — Task 3.2/3.3 ZERO findings; Task 3.4 4/4 PASS
   (contrast light 16.58:1 / dark 13.22:1, ba trạng thái loại trừ, envelope không "N/A"); Task 3.5 ZERO
   findings (alert TOO_OLD mới 184 ký tự, không tràn ở 375/900/1440, chiều cao không đổi so câu cũ).
-- **Nhóm `tests/services/ai/office` có 19 fail — PRE-EXISTING**: đo giống hệt ở `44702411` (trước cả
-  Task 2), `3e8d1cd8`, `c8497be8`, `a5424a6d`. Ba nguyên nhân: pin `twelve tool` (thực tế 14), assert chuỗi
-  wrap cũ thay vì delimiter, sort trùng giây phụ thuộc môi trường.
+- **Nhóm `tests/services/ai/office` 19 fail — ĐÃ DỌN** (`2e5a558a`, xem mục "Dọn nợ test").
+  Đo giống hệt ở `44702411` (trước cả Task 2), `3e8d1cd8`, `c8497be8`, `a5424a6d` ⇒ pre-existing.
 
 ## Không chặn, đã backlog
 
@@ -99,25 +117,6 @@ Chi tiết + mutation proof: `.workspace/coordinator/backlog.md`.
 1. **Task 4** — chỉ sau khi chốt *scheduler bị registry THAY hay BỌC* (handoff đã viết).
 2. Phase 3 — routing hai chiều, history view, seen/cursor, background lifecycle, UAT với LLM thật + Oracle thật.
 3. Quyết định về việc quét row raw cũ (mục "Cần sếp quyết" #1).
-
-## Canary 14 bước trên `c8459f79` — PASS TOÀN BỘ
-
-`allPass: true`, `failures: []`, `pageErrors: []`, ~9 phút, Chrome thật + IndexedDB thật.
-
-| Bước | Kết quả đo |
-|---|---|
-| 9 | `"số thẻ 1 4111111111111111"` → `"số thẻ 1 411111••••••1111"` |
-| 10 | `"v1 4111111111111111"` → `"v1 411111••••••1111"` |
-| 11 | `"mã đơn 14111111111111113"` → **byte-identical** (đúng: không cửa sổ Luhn nào) |
-| 12 | `"mã tham chiếu 4111111111110000"` → **byte-identical** (đúng: Luhn-invalid) |
-| 13 | `chat.content === log.content` cùng chuỗi `"gửi thẻ 411111••••••1111 cho tôi"` |
-| 14 | 3 lớp mask: `content`, `generatedFiles[].content`, `grounding`; `documentId` nguyên vẹn |
-| 2 | 5 nhánh loại trừ đúng: sạch/999/5/app sai/`exportedAt:'hello'` → `hasNA:true`, `invalidDate:false` |
-
-Card render sau reload thật: `"Quy trình CYTP1002 xác thực thẻ 411111••••••1111 qua OTP [1]"`, React key không vỡ.
-
-**6 fail ở run trước đều là lỗi harness của tester**, không phải app (seed raw IDB gây treo 30 phút; thiếu
-`from`/`to`; assert sai field; đọc sai thread; fixture dùng `name` thay `filename`). Tester không sửa app lần nào.
 
 ## Bổ sung sau khi chạy thêm 3 gate
 
