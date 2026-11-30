@@ -353,7 +353,11 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
         >
           {scope.label}
         </Typography.Text>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap-8)', flexShrink: 0 }}>
+        <div
+          style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap-8)', flexShrink: 0 }}
+          role="status"
+          aria-live="polite"
+        >
           {turn.status === 'tool-limit' && (
             <Tag color="default" icon={<StopOutlined />} style={{ margin: 0, fontSize: 'var(--font-size-small)' }}>
               Đã dừng thu thập bằng chứng
@@ -364,7 +368,7 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
               Chờ phê duyệt
             </Tag>
           )}
-          {!turn.pendingApproval && (turn.queuedCount ?? 0) > 0 && (
+          {(turn.queuedCount ?? 0) > 0 && (
             <Tag color="default" style={{ margin: 0, fontSize: 'var(--font-size-small)' }}>
               {`Đang xếp hàng · ${turn.queuedCount} lượt`}
             </Tag>
@@ -376,6 +380,20 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
           )}
         </div>
       </div>
+      )}
+
+      {turn.pendingApproval && (turn.queuedCount ?? 0) > 0 && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            margin: '0 0 var(--gap-8)',
+            fontSize: 'var(--font-size-small)',
+            color: token.colorTextSecondary,
+          }}
+        >
+          Đang chờ phê duyệt — tin sẽ gửi sau khi bạn xử lý card.
+        </div>
       )}
 
       <ChatTabToolbox

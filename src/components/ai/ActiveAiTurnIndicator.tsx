@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Badge, Button, Dropdown, Popconfirm, Tooltip, Typography, useAntdToken } from '../ui';
+import { Badge, Button, Dropdown, Popconfirm, Tooltip, Typography, useAntdToken, useTaskMateModal } from '../ui';
 import type { MenuProps } from 'antd';
 import { SyncOutlined, StopOutlined, CloseCircleOutlined, TeamOutlined } from '../ui/icon';
 import { aiTurnManager, useActiveAiTurns, type ActiveAiTurn } from '../../services/ai/aiTurnManager';
@@ -27,6 +27,7 @@ export interface ActiveAiTurnIndicatorProps {
 
 export const ActiveAiTurnIndicator: React.FC<ActiveAiTurnIndicatorProps> = ({ compact = false }) => {
   const { token } = useAntdToken();
+  const { modal, contextHolder } = useTaskMateModal();
   const activeTurns = useActiveAiTurns();
   const { openChat, openChatAtTab } = useAIChat();
 
@@ -290,16 +291,28 @@ export const ActiveAiTurnIndicator: React.FC<ActiveAiTurnIndicatorProps> = ({ co
     {
       key: 'abort-all',
       danger: true,
-      label: (
-        <div
-          style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap-8)', justifyContent: 'center', padding: '2px 0' }}
-          onClick={() => {
-            // The registry owns every chat turn — including game chat, which never registers
-            // with aiTurnManager — so "Dừng tất cả" must go through it first.
+      // Item-level onClick so Enter/Space activate it (a div inside the label is mouse-only).
+      onClick: () =>
+        modal.confirm({
+          title: 'Dừng tất cả tiến trình AI?',
+          content:
+            'Mọi lượt đang chạy hoặc đang xếp hàng (drawer, game chat, nhóm) sẽ dừng ngay. Việc đã làm được giữ nguyên trong transcript.',
+          okText: 'Dừng tất cả',
+          okButtonProps: { danger: true },
+          cancelText: 'Giữ chạy',
+          onOk: () => {
+            // Two owners, both required (E-M1):
+            // - registry: drawer tabs, game modal, useChatTurn conversations.
+            // - aiTurnManager: team runs (teamRunRegistry creates its own engine per agent and
+            //   does not register a conversation) plus the drawer's indicator rows.
+            // Dropping either call silently skips a surface. When team turns move into the
+            // registry (Task 2, out of this wave) the manager call becomes redundant only then.
             abortAllChatTurns('user-stop');
             aiTurnManager.abortAll();
-          }}
-        >
+          },
+        }),
+      label: (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap-8)', justifyContent: 'center', padding: '2px 0' }}>
           <CloseCircleOutlined />
           <span>Dừng tất cả tiến trình AI</span>
         </div>
@@ -308,6 +321,8 @@ export const ActiveAiTurnIndicator: React.FC<ActiveAiTurnIndicatorProps> = ({ co
   ];
 
   return (
+    <>
+      {contextHolder}
     <Dropdown menu={{ items: menuItems }} placement="topRight" trigger={['click']}>
       <div
         data-testid="active-ai-turns-multi-capsule"
@@ -344,6 +359,7 @@ export const ActiveAiTurnIndicator: React.FC<ActiveAiTurnIndicatorProps> = ({ co
         <SyncOutlined spin style={{ fontSize: compact ? 10 : 12, color: token.colorPrimary }} />
       </div>
     </Dropdown>
+    </>
   );
 };
 

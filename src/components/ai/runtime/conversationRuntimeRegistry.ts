@@ -60,6 +60,27 @@ export interface ConversationViewState {
 }
 
 /** Module-level constant so `useSyncExternalStore` fallbacks keep one stable reference. */
+/**
+ * The subset of view state that drives layout/controls (badge, phase, chip, card). Streaming
+ * text is deliberately excluded: a drawer subscribing to full view state would re-render on
+ * every token and lose the 50ms coalescing of its tab store.
+ */
+export interface ConversationUiSignal {
+  status: ChatTurnStatus;
+  phase: ConversationPhase;
+  running: boolean;
+  queuedCount: number;
+  pendingApproval: ChatTurnApprovalInfo | null;
+}
+
+export const EMPTY_UI_SIGNAL: ConversationUiSignal = {
+  status: 'idle',
+  phase: 'idle',
+  running: false,
+  queuedCount: 0,
+  pendingApproval: null,
+};
+
 export const EMPTY_VIEW_STATE: ConversationViewState = {
   status: 'idle',
   phase: 'idle',
@@ -102,6 +123,9 @@ interface Entry {
   pendingApproval: ChatTurnApprovalInfo | null;
   /** Stable object identity for `useSyncExternalStore`. */
   viewStateCache: ConversationViewState;
+  /** UI-signal listeners: fire only when status/phase/queue/approval change. */
+  signalListeners: Set<() => void>;
+  signalCache: ConversationUiSignal;
 }
 
 export interface SubmitOptions {
@@ -125,6 +149,9 @@ export interface ConversationRuntimeRegistry {
   /** Retry rides the queue as a normal turn so a following submit cannot hit TURN_IN_PROGRESS. */
   retry(key: ConversationKey, options?: { viewId?: string }): Promise<Outcome>;
   subscribeView(key: ConversationKey, viewId: string, listener: () => void): () => void;
+  /** Like `subscribeView` but never fires for streaming-text-only updates (C-M1). */
+  subscribeUiSignal(key: ConversationKey, viewId: string, listener: () => void): () => void;
+  getUiSignal(key: ConversationKey): ConversationUiSignal | undefined;
   getViewState(key: ConversationKey): ConversationViewState | undefined;
   viewsOf(key: ConversationKey): readonly string[];
   /** UI unmount/close/thread switch: detach a view alias, never abort. */
@@ -174,6 +201,25 @@ const notify = (entry: Entry): void => {
     pendingApproval: entry.pendingApproval,
   };
   entry.listeners.forEach((listener) => listener());
+
+  // UI-signal listeners only wake on a layout/control change, never on a text delta.
+  const signal = entry.signalCache;
+  if (
+    signal.status === entry.status &&
+    signal.phase === phase &&
+    signal.queuedCount === entry.queue.length &&
+    signal.pendingApproval === entry.pendingApproval
+  ) {
+    return;
+  }
+  entry.signalCache = {
+    status: entry.status,
+    phase,
+    running: phase === 'running',
+    queuedCount: entry.queue.length,
+    pendingApproval: entry.pendingApproval,
+  };
+  entry.signalListeners.forEach((listener) => listener());
 };
 
 /**
@@ -204,6 +250,8 @@ export function createConversationRuntimeRegistry(
         toolEvents: [],
         pendingApproval: null,
         viewStateCache: EMPTY_VIEW_STATE,
+        signalListeners: new Set(),
+        signalCache: EMPTY_UI_SIGNAL,
       };
       entries.set(key, entry);
     }
@@ -398,6 +446,16 @@ export function createConversationRuntimeRegistry(
       return () => {
         entry.listeners.delete(listener);
       };
+    },
+    subscribeUiSignal(key, viewId, listener) {
+      const entry = ensure(key, viewId);
+      entry.signalListeners.add(listener);
+      return () => {
+        entry.signalListeners.delete(listener);
+      };
+    },
+    getUiSignal(key) {
+      return entries.get(key)?.signalCache;
     },
     getViewState(key) {
       return entries.get(key)?.viewStateCache;

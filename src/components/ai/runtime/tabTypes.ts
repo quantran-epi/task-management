@@ -69,7 +69,6 @@ export interface TabRuntime {
   promptOptions: Record<string, unknown>;
   tokenUsage: ChatTokenUsage | undefined;
   requestController?: AbortController | undefined;
-  confirmationResolver?: ((confirmed: boolean) => void) | undefined;
   pendingConfirmation: {
     toolName: string;
     summary: string;

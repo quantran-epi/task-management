@@ -22,7 +22,7 @@ import {
 } from './runtime/conversationRuntimeRegistry';
 import { APPROVAL_CONFLICT_COPY, isApprovalAlreadyPending } from './runtime/approvalConflict';
 import type { TeamRunSnapshot } from '../../services/ai/office/teamRunCoordinator';
-import { Button, Tooltip } from '../ui';
+import { Alert, Button, Tooltip } from '../ui';
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
   NOTIFICATION_SETTINGS_KEY,
@@ -364,6 +364,24 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     () => registry.getViewState(GAME_CHAT_KEY) ?? EMPTY_VIEW_STATE,
     () => EMPTY_VIEW_STATE
   );
+
+  // H2: the modal must show what the turn is doing (drawer parity). Status/tool come from the
+  // shared view state, so closing and reopening the modal paints the same live line.
+  const liveToolName =
+    viewState.status === 'tool' ? viewState.toolEvents.at(-1)?.name ?? 'tool' : null;
+  const chatLiveLabel =
+    viewState.status === 'idle' || viewState.pendingApproval
+      ? null
+      : [
+          liveToolName ? `Đang gọi tool: ${liveToolName}` : null,
+          viewState.status === 'streaming' ? 'Đang trả lời…' : null,
+          viewState.status === 'preparing' ? 'Đang chuẩn bị lượt…' : null,
+          viewState.status === 'synthesizing' ? 'Đang tổng hợp…' : null,
+          viewState.status === 'error' ? 'Lượt lỗi — xem thông báo bên dưới.' : null,
+          viewState.queuedCount > 0 ? `${viewState.queuedCount} lượt đang chờ` : null,
+        ]
+          .filter((part): part is string => part !== null)
+          .join(' · ') || null;
   const [, setUiTick] = useState(0);
   const [envHour, setEnvHour] = useState(() => new Date().getHours());
   const [manualHour, setManualHour] = useState<number | null>(null);
@@ -945,9 +963,11 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     pushToast('success', `Phản hồi ${assignmentId} đã gửi`);
   }, [db, data.assignments, data.memberships, flowContext.teamId, pushToast, view.agents]);
 
-  // A new turn clears the previous refusal banner; registry phase is the single trigger.
+  // A new turn clears the previous banners; registry phase is the single trigger (D-L1).
   useEffect(() => {
-    if (viewState.phase === 'preparing') setConflictNotice(false);
+    if (viewState.phase !== 'preparing') return;
+    setConflictNotice(false);
+    setChatError('');
   }, [viewState.phase]);
 
   const clearTranscript = useCallback(async () => {
@@ -967,7 +987,6 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     const channel = chatChannel;
     const roster = view.agents;
     const recipients = channel === 'broadcast' ? roster : roster.filter((agent) => agent.id === channel);
-    setChatError('');
     const history = compactChatHistory(chatHistoryRef.current[channel] ?? []) as Array<{
       role: 'user' | 'agent'; text: string; agentId?: string | undefined;
     }>;
@@ -2674,10 +2693,13 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
               );
             })}
           </div>
-          {chatError && <p className="ai-office-game__status blocked">{chatError}</p>}
-          {conflictNotice && (
-            <p className="ai-office-game__status blocked" role="alert">{APPROVAL_CONFLICT_COPY}</p>
+          {chatLiveLabel && (
+            <p className="ai-office-game__chat-live" role="status" aria-live="polite">
+              {chatLiveLabel}
+            </p>
           )}
+          {chatError && <p className="ai-office-game__status blocked">{chatError}</p>}
+          {conflictNotice && <Alert type="warning" showIcon message={APPROVAL_CONFLICT_COPY} />}
           {viewState.pendingApproval && (
             <div className="ai-office-game__chat-approval" role="status" aria-label="Xác nhận thay đổi dữ liệu">
               <b>{viewState.pendingApproval.toolName}</b>
@@ -2700,7 +2722,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
               <span>{entry.info.summary}</span>
               <div className="ai-office-game__chat-head-actions">
                 <Button danger onClick={() => runtimeCoordinator?.resolveApproval(false, entry.agentId)}>Từ chối</Button>
-                <Button variant="primary" onClick={() => runtimeCoordinator?.resolveApproval(true, entry.agentId)}>Chấp thuận</Button>
+                <Button type="primary" onClick={() => runtimeCoordinator?.resolveApproval(true, entry.agentId)}>Chấp thuận</Button>
               </div>
             </div>
           ))}
@@ -2710,7 +2732,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
               <span>{coordinatorPlan.assignments.map((row) => `${row.agentName}: ${row.task}`).join(' · ').slice(0, 400)}</span>
               <div className="ai-office-game__chat-head-actions">
                 <Button danger onClick={() => runtimeCoordinator?.resolvePlan(false)}>Từ chối kế hoạch</Button>
-                <Button variant="primary" onClick={() => runtimeCoordinator?.resolvePlan(true)}>Chấp thuận kế hoạch</Button>
+                <Button type="primary" onClick={() => runtimeCoordinator?.resolvePlan(true)}>Chấp thuận kế hoạch</Button>
               </div>
             </div>
           )}
@@ -2749,16 +2771,21 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
               placeholder="Nhắn cho agent hoặc Broadcast..."
             />
             <div className="ai-office-game__chat-actions">
-              <span className="ai-office-game__chat-hint">Nháp giữ lại khi đổi kênh hoặc đóng/mở.</span>
+              <span className="ai-office-game__chat-hint">
+                {viewState.pendingApproval && viewState.queuedCount > 0
+                  ? 'Đang chờ phê duyệt — tin sẽ gửi sau khi bạn xử lý card.'
+                  : 'Nháp giữ lại khi đổi kênh hoặc đóng/mở.'}
+              </span>
               {viewState.phase !== 'idle' || viewState.queuedCount > 0 ? (
                 <button
                   type="button"
                   className="ai-office-game__chat-stop"
+                  title="Dừng lượt đang chạy và bỏ mọi tin đang xếp hàng"
                   onClick={() => registry.abort(GAME_CHAT_KEY, 'user-stop')}
                 >Dừng</button>
               ) : null}
               {viewState.queuedCount > 0 ? (
-                <span className="ai-office-game__chat-hint">{`Đang xếp hàng · ${viewState.queuedCount} lượt`}</span>
+                <span className="ai-office-game__chat-hint" role="status" aria-live="polite">{`Đang xếp hàng · ${viewState.queuedCount} lượt`}</span>
               ) : null}
               <button type="button" onClick={() => void sendGameChat()} disabled={!chatDraft.trim()}>Gửi</button>
             </div>

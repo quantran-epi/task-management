@@ -25,6 +25,8 @@ export const MutationApprovalCard: React.FC<MutationApprovalCardProps> = ({
   return (
     <div
       data-testid="ai-mutation-approval"
+      role="alert"
+      aria-live="assertive"
       style={{
         margin: '8px 0 16px',
         padding: '16px',

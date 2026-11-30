@@ -327,6 +327,28 @@ describe('AiChatWidget lifecycle and host extension points (D-01..D-06, D-19, D-
     expect(screen.queryByText(/Đang xếp hàng/)).toBeNull();
   });
 
+  it('keeps the queue chip and explains the parked send while an approval is open', () => {
+    render(
+      <AiChatWidget
+        {...makeProps({
+          turn: {
+            status: 'awaiting-approval',
+            streamingText: '',
+            streamingStatusLabel: 'Chờ xác nhận hành động...',
+            pendingApproval: { toolName: 'update_task', summary: 'Cập nhật tác vụ "A"' },
+            queuedCount: 1,
+          },
+        })}
+      />
+    );
+
+    expect(screen.getByText('Đang xếp hàng · 1 lượt')).toBeInTheDocument();
+    expect(
+      screen.getByText('Đang chờ phê duyệt — tin sẽ gửi sau khi bạn xử lý card.')
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('ai-mutation-approval')).toBeInTheDocument();
+  });
+
   it('renders the sanitized inline error with retry and only the supplied messages', () => {
     const onRetry = vi.fn();
     render(

@@ -7,6 +7,11 @@ import {
   listTabsByScope,
   setActiveTab,
 } from '../../src/db/repositories/chatTabRepo';
+import {
+  acquireSharedRegistry,
+  conversationKeyOf,
+} from '../../src/components/ai/runtime/conversationRuntimeRegistry';
+import type { ChatTurnRuntimeDeps } from '../../src/components/ai/runtime/chatTurnRuntime';
 import * as nineRouterTokenService from '../../src/services/ai/nineRouterTokenService';
 import * as nineRouterClient from '../../src/services/ai/nineRouterClient';
 import {
@@ -126,6 +131,17 @@ describe('AIChatDrawer multi-tab isolation', () => {
     // post-teardown Dexie DatabaseClosedError instead of a clean run.
     await new Promise<void>((resolve) => setTimeout(resolve, 25));
     db.close();
+  });
+
+  /** Deps for a foreign surface (game modal) parking a card on the shared registry. */
+  const gameDeps = (): ChatTurnRuntimeDeps => ({
+    runLoop: (async (options: any) => {
+      await options.onMutationCheck('create_task', { name: 'Việc game' });
+      return { fullResponse: 'xong', tokenUsage: {} };
+    }) as never,
+    saveMessage: (async () => ({ id: '', threadId: 'ai-office-game', role: 'user', content: '', createdAt: '' })) as never,
+    describeMutation: async () => 'Tạo task game',
+    db: {} as TaskPlannerDatabase,
   });
 
   const hangStream = () => {
@@ -479,6 +495,112 @@ describe('AIChatDrawer multi-tab isolation', () => {
     submit('có');
     await waitFor(() => expect(screen.queryByTestId('ai-mutation-approval')).toBeNull());
     await waitFor(() => expect(screen.getByText(/Đã tạo xong/)).toBeInTheDocument());
+  });
+
+  it('never resolves a card parked by another surface on the shared registry', async () => {
+    await seedTabs();
+    hangStream();
+    render(<AIChatDrawer open onClose={() => {}} db={db} activeScope={SCOPE} />);
+    await openTab(CHAT_ONE);
+
+    // Another shell (the game modal) parks a card on the SAME shared registry.
+    const registry = acquireSharedRegistry(db);
+    const gameKey = conversationKeyOf({ conversationId: 'ai-office-game' });
+    void registry.submit(
+      gameKey,
+      async () => ({
+        threadId: 'ai-office-game', scopeKey: 'ai-office-game', text: 'tạo task',
+        autoApprove: false, model: 'm', endpoint: 'http://localhost', apiKey: 'k',
+        systemMessages: [], history: [], tools: [],
+      }),
+      { createDeps: () => gameDeps() }
+    ).catch(() => {});
+    await waitFor(() => expect(registry.peek(gameKey)?.getStatus()).toBe('awaiting-approval'));
+
+    // The user types a confirmation in the drawer, which owns no such card.
+    submit('có');
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+
+    expect(registry.peek(gameKey)?.getStatus()).toBe('awaiting-approval');
+    registry.abort(gameKey, 'user-stop');
+  });
+
+  it('queues a send behind a parked approval, keeps the card and shows the user row', async () => {
+    await seedTabs();
+    let call = 0;
+    vi.spyOn(nineRouterClient, 'streamChatEvents').mockImplementation(((options: any) => {
+      call += 1;
+      if (call === 1) {
+        return (async function* () {
+          yield {
+            type: 'tool_calls' as const,
+            calls: [{
+              id: 'call_parked_send',
+              type: 'function',
+              function: { name: 'create_task', arguments: JSON.stringify({ name: 'Việc chờ' }) },
+            }],
+          };
+        })();
+      }
+      const text = String(options.payload.messages.at(-1)?.content ?? '');
+      return (async function* () {
+        yield { type: 'text' as const, delta: `trả lời cho ${text}` };
+      })();
+    }) as never);
+
+    render(<AIChatDrawer open onClose={() => {}} db={db} activeScope={SCOPE} />);
+    await openTab(CHAT_ONE);
+    submit('Tạo task');
+    await waitFor(() => expect(screen.getByTestId('ai-mutation-approval')).toBeInTheDocument());
+
+    // Second send while parked: queued, card stays, user row appears immediately.
+    submit('Lượt hai');
+    await waitFor(() => expect(screen.getByText('Lượt hai')).toBeInTheDocument());
+    // The queued row is painted once, and the parked card survives the send.
+    expect(screen.getAllByText('Lượt hai')).toHaveLength(1);
+    expect(screen.getByTestId('ai-mutation-approval')).toBeInTheDocument();
+    expect(screen.getByText('Đang xếp hàng · 1 lượt')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Chấp thuận' }));
+    await waitFor(() => expect(screen.getByText(/trả lời cho Lượt hai/)).toBeInTheDocument());
+  });
+
+  it('blocks a second send while streaming instead of dropping it (C-M2)', async () => {
+    await seedTabs();
+    let releaseStream: () => void = () => {};
+    const streamHeld = new Promise<void>((resolve) => {
+      releaseStream = resolve;
+    });
+    vi.spyOn(nineRouterClient, 'streamChatEvents').mockImplementation(((options: any) => {
+      streamPayloads.push(options.payload);
+      return (async function* () {
+        await streamHeld;
+        yield { type: 'text' as const, delta: 'đáp lượt một' };
+      })();
+    }) as never);
+
+    render(<AIChatDrawer open onClose={() => {}} db={db} activeScope={SCOPE} />);
+    await openTab(CHAT_ONE);
+    submit('Lượt một');
+    await waitFor(() => expect(screen.getByLabelText('Dừng sinh phản hồi')).toBeInTheDocument());
+    await waitFor(() => expect(streamPayloads).toHaveLength(1));
+
+    // While streaming the composer refuses the send (no silent drop, no second row).
+    // Queueing is still exercised by the parked-approval case below and by the registry suite.
+    expect(screen.queryByRole('button', { name: 'Gửi' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Nội dung tin nhắn trò chuyện AI'), {
+      target: { value: 'Lượt hai' },
+    });
+    fireEvent.keyDown(screen.getByLabelText('Nội dung tin nhắn trò chuyện AI'), {
+      key: 'Enter',
+      metaKey: true,
+    });
+    await new Promise<void>((resolve) => setTimeout(resolve, 30));
+    expect(streamPayloads).toHaveLength(1);
+
+    releaseStream();
+    await waitFor(() => expect(screen.getByText('đáp lượt một')).toBeInTheDocument());
+    expect(streamPayloads).toHaveLength(1);
   });
 
   it('keeps the replacement turn visible when the cancelled prelude returns late', async () => {

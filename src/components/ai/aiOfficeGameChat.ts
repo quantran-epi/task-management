@@ -16,6 +16,7 @@ import {
 } from './runtime/chatTurnRuntime';
 import { conversationKeyOf, type ConversationKey } from './runtime/conversationRuntimeRegistry';
 import { getNineRouterApiKey, getNineRouterConfig } from '../../services/ai/nineRouterTokenService';
+import { cancelToolCall } from '../../services/sshService';
 
 export interface GameCapability {
   oracleReady: boolean;
@@ -130,6 +131,12 @@ export const gameTurnHolder: GameTurnHolder = (() => {
   };
 })();
 
+/**
+ * Live tool call ids for the game conversation. Same contract as the drawer index: the
+ * explicit Stop path cancels each running tool by its real model call id (D-M1).
+ */
+const gameRunningToolIds = new Set<string>();
+
 /** R4-LOW-2: not exported. `prepareGameChatTurn` is the only place that builds game deps. */
 function createGameTurnDeps(db: TaskPlannerDatabase): ChatTurnRuntimeDeps {
   return {
@@ -138,6 +145,17 @@ function createGameTurnDeps(db: TaskPlannerDatabase): ChatTurnRuntimeDeps {
     saveMessage: async () => ({
       id: '', threadId: GAME_CHAT_THREAD_ID, role: 'user', content: '', createdAt: '',
     }),
+    onToolEvent: (event) => {
+      if (event.phase === 'call') gameRunningToolIds.add(event.id);
+      else gameRunningToolIds.delete(event.id);
+    },
+    // Stop is the ONLY path that ends tool tasks: cancel each by its real call id.
+    onAbort: () => {
+      if (gameRunningToolIds.size === 0) return;
+      const ids = [...gameRunningToolIds];
+      gameRunningToolIds.clear();
+      for (const callId of ids) void cancelToolCall(callId).catch(() => {});
+    },
     runLoop: (options) =>
       runAiOrchestratorLoop({
         ...options,

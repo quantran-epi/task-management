@@ -17,6 +17,8 @@ const loop = vi.hoisted(() => vi.fn(async (_options?: any) => ({
   fullResponse: 'ok', cleanResponse: '**main1** có schema', messages: [], tokenUsage: {}, generatedFiles: [], truncated: false, loopLimitReached: false,
 })));
 vi.mock('../../../services/ai/aiOrchestratorLoop', () => ({ runAiOrchestratorLoop: loop }));
+const cancelToolCall = vi.hoisted(() => vi.fn(async (_callId: string) => true));
+vi.mock('../../../services/sshService', () => ({ cancelToolCall }));
 const saveMessage = vi.hoisted(() => vi.fn(async () => ({ id: 'no-op' } as any)));
 vi.mock('../../../db/repositories/chatRepo', () => ({ saveMessage }));
 
@@ -176,6 +178,43 @@ describe('AI Office game chat capability', () => {
     expect(gameTurnHolder.current?.lastUserText).toBe('set-by-test');
   });
 
+  it('Stop huỷ tool đang chạy theo call id thật (D-M1)', async () => {
+    cancelToolCall.mockClear();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    loop.mockImplementationOnce(async (options: any) => {
+      // The real loop reports each model tool call; the game keeps its own id index.
+      options.onToolCall({ id: 'call-oracle-1', name: 'oracle_query', args: { sql: 'select 1' } });
+      await gate;
+      return {
+        fullResponse: 'ok', cleanResponse: 'ok', messages: [], tokenUsage: {},
+        generatedFiles: [], truncated: false, loopLimitReached: false,
+      };
+    });
+    const registry = createTabTurnRegistry(() => {
+      throw new Error('game passes createDeps');
+    });
+    const prepared = prepareGameChatTurn(db, { ...baseCtx, lastUserText: 'query oracle' }, 'abort-1');
+    void registry
+      .submit(GAME_CHAT_KEY, prepared.prepare, {
+        createDeps: () => prepared.deps,
+        viewId: 'test-view',
+        clientTurnId: 'abort-1',
+      })
+      .catch(() => {});
+
+    await vi.waitFor(() => expect(registry.getViewState(GAME_CHAT_KEY)?.toolEvents.length).toBe(1));
+    expect(registry.peek(GAME_CHAT_KEY)?.getStatus()).toBe('tool');
+    expect(cancelToolCall).not.toHaveBeenCalled();
+
+    registry.abort(GAME_CHAT_KEY, 'user-stop');
+    release();
+
+    await vi.waitFor(() => expect(cancelToolCall).toHaveBeenCalledWith('call-oracle-1'));
+  });
+
   it('releaseView không abort; registry.abort mới dừng lượt', async () => {
     loop.mockImplementation(() => new Promise(() => {}) as never);
     const registry = createTabTurnRegistry(() => {
@@ -209,5 +248,15 @@ describe('AI Office game chat capability', () => {
     expect(css).toContain('overflow-wrap: anywhere');
     expect(css).toContain('.ai-office-game__chat-msg.user { align-self: flex-end');
     expect(css).toContain('.ai-office-game__chat-msg.agent { align-self: flex-start');
+  });
+
+  it('approval card dùng token có thật và đủ tương phản ở cả 2 theme (B1/M5)', () => {
+    const css = readFileSync('src/components/ai/aiOfficeGame.css', 'utf8');
+    // `--warning-bg` was never defined; a hardcoded #fffbe6 kept light-mode text unreadable in dark.
+    expect(css).not.toContain('--warning-bg');
+    expect(css).not.toContain('#fffbe6');
+    expect(css).toContain('.ai-office-game__status.blocked { color: var(--danger');
+    expect(css).toContain('color: var(--fg-strong');
+    expect(css).toContain('.ai-office-game__chat-actions .ai-office-game__chat-stop');
   });
 });

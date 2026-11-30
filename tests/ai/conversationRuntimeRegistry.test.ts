@@ -252,6 +252,40 @@ describe('conversation runtime registry — view state and queue (PHASE2-TASK1)'
     expect(seen[1]).toEqual({ tools: 1, approval: 'update_task' });
   });
 
+  it('the UI signal ignores streaming text but fires on status/queue changes', async () => {
+    let unblock!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      unblock = resolve;
+    });
+    const registry = createConversationRuntimeRegistry(() => ({
+      ...hangingDeps(),
+      runLoop: vi.fn(async (options: { onTextChunk?: (d: string) => void }) => {
+        options.onTextChunk?.('token');
+        await gate;
+        return { fullResponse: 'token', tokenUsage: undefined } as never;
+      }) as never,
+    }));
+    const signalListener = vi.fn();
+    registry.subscribeUiSignal(KEY_A, 'drawer', signalListener);
+    const viewListener = vi.fn();
+    registry.subscribeView(KEY_A, 'drawer', viewListener);
+
+    const send = registry.submit(KEY_A, request('stream'));
+    await vi.waitFor(() => expect(registry.getUiSignal(KEY_A)?.status).toBe('streaming'));
+    const afterStatus = signalListener.mock.calls.length;
+    expect(afterStatus).toBeGreaterThan(0);
+    expect(registry.getViewState(KEY_A)?.streamingText).toBe('token');
+    // The token reached the view state without waking the UI-signal subscriber.
+    expect(signalListener).toHaveBeenCalledTimes(afterStatus);
+
+    registry.abort(KEY_A, 'user-stop');
+    expect(registry.getUiSignal(KEY_A)?.status).toBe('aborted');
+    unblock();
+    await send.catch(() => {});
+    expect(signalListener.mock.calls.length).toBeGreaterThan(afterStatus);
+    expect(viewListener.mock.calls.length).toBeGreaterThan(0);
+  });
+
   it('view state keeps one reference until a field changes, then swaps it', () => {
     const registry = createConversationRuntimeRegistry(hangingDeps);
     registry.subscribeView(KEY_A, 'view', () => {});

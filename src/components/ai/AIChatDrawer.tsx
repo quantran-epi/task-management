@@ -105,15 +105,15 @@ import { ChatTabBar, type ChatTabItem } from './ChatTabBar';
 import { useTabRuntimes } from './runtime/useTabRuntimes';
 import { createHostAbortController, conversationKeyForTab } from './runtime/tabRuntimes';
 import {
-  EMPTY_VIEW_STATE,
+  EMPTY_UI_SIGNAL,
   TurnAbortedError,
   acquireSharedRegistry,
   isTurnAbortedError,
-  type ConversationViewState,
   type TurnSlot,
 } from './runtime/conversationRuntimeRegistry';
 import type {
   ChatTurnRequest,
+  ChatTurnRuntime,
   ChatTurnRuntimeDeps,
   ChatTurnStatus,
 } from './runtime/chatTurnRuntime';
@@ -589,6 +589,8 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
   const turnTabIdRef = useRef('');
   /** Every view alias this drawer mounted, so scope change / unmount releases exactly those. */
   const drawerViewIdsRef = useRef(new Set<string>());
+  /** The tab whose runtime owns the on-screen card; set after the hydration fallback. */
+  const activeRuntimeTabIdRef = useRef('');
 
   // ---------------------------------------------------------------------------
   // Shared turn runtime (D-01). One conversation-keyed registry per db, acquired
@@ -1269,15 +1271,13 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
   }, [durableTabs]);
 
   const handleConfirmAction = useCallback((confirmed: boolean) => {
-    const runtime = tabRuntimesRef.current.get(activeTabId);
-    runtime?.confirmationResolver?.(confirmed);
-    tabRuntimesRef.current.patch(activeTabId, {
+    const ownerTabId = activeRuntimeTabIdRef.current;
+    tabRuntimesRef.current.patch(ownerTabId, {
       pendingConfirmation: null,
-      confirmationResolver: undefined,
     });
-    registry.peek(conversationKeyForTab(activeTabId))?.resolveApproval(confirmed);
+    registry.peek(conversationKeyForTab(ownerTabId))?.resolveApproval(confirmed);
     setTurnRevision((prev) => prev + 1);
-  }, [activeTabId]);
+  }, [registry]);
 
   // Every render and every callback reads one owner: the active tab's runtime. Only while the
   // durable tab list is hydrating does the in-flight turn's runtime stand in, because the
@@ -1286,18 +1286,19 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
   const activeRuntimeTabId = activeRuntimeIsProvisional
     ? turnTabIdRef.current || activeTabId
     : activeTabId;
+  activeRuntimeTabIdRef.current = activeRuntimeTabId;
   const activeRuntime = tabRuntimes.get(activeRuntimeTabId);
   const runtimeTabId = activeRuntimeTabId;
-  // Live view state of the active conversation. The registry fans publishes out to every
-  // subscribed view, so re-opening a tab reads the turn that kept running in the background.
+  // Live UI signal of the active conversation: status/phase/queue/approval only (C-M1 —
+  // subscribing to full view state would re-render this ~2700-line drawer on every token).
   const activeKey = conversationKeyForTab(activeRuntimeTabId);
-  const activeViewState: ConversationViewState = useSyncExternalStore(
+  const activeUiSignal = useSyncExternalStore(
     useCallback(
-      (cb) => registry.subscribeView(activeKey, activeRuntimeTabId, cb),
+      (cb) => registry.subscribeUiSignal(activeKey, activeRuntimeTabId, cb),
       [registry, activeKey, activeRuntimeTabId]
     ),
-    () => registry.getViewState(activeKey) ?? EMPTY_VIEW_STATE,
-    () => EMPTY_VIEW_STATE
+    () => registry.getUiSignal(activeKey) ?? EMPTY_UI_SIGNAL,
+    () => EMPTY_UI_SIGNAL
   );
   const activeTurnRuntime = registry.peek(activeKey);
   const activeToolEvents = activeRuntime?.toolEvents ?? [];
@@ -1331,10 +1332,8 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     aiTurnManager.abortTurn(activeRuntimeTabId);
     const runtime = tabRuntimesRef.current.get(activeRuntimeTabId);
     runtime?.requestController?.abort();
-    runtime?.confirmationResolver?.(false);
     tabRuntimesRef.current.patch(activeRuntimeTabId, {
       pendingConfirmation: null,
-      confirmationResolver: undefined,
       requestController: undefined,
     });
     setTurnRevision((prev) => prev + 1);
@@ -1431,10 +1430,21 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       return;
     }
 
-    // A yes/no answer belongs to the tab that is waiting on a mutation, not the visible one.
-    const approvalOwner = Object.entries(registry.getSnapshot()).find(
-      ([, runtime]) => runtime.getStatus() === 'awaiting-approval'
+    // A yes/no answer belongs to a tab THIS drawer owns — never to another surface
+    // (the game modal parks its own card on the same shared registry). Prefer the visible
+    // tab, then any other drawer tab, and never resolve a key the drawer has no alias for.
+    const drawerKeys = new Set(
+      [...drawerViewIdsRef.current].map((tabId) => conversationKeyForTab(tabId))
     );
+    const awaitingKey = (key: string) =>
+      registry.peek(key)?.getStatus() === 'awaiting-approval';
+    const visibleKey = conversationKeyForTab(activeTabIdRef.current || activeTabId);
+    const approvalOwnerKey = [visibleKey, ...drawerKeys].find(
+      (key, index, all) => all.indexOf(key) === index && drawerKeys.has(key) && awaitingKey(key)
+    );
+    const approvalOwner: [string, ChatTurnRuntime] | undefined = approvalOwnerKey
+      ? [approvalOwnerKey, registry.peek(approvalOwnerKey)!]
+      : undefined;
     if (approvalOwner) {
       const lower = trimmed.toLowerCase();
       const approve = /^(yes|y|có|co|ok|được|duoc|đồng ý|dong y|xác nhận|xac nhan)$/i.test(lower);
@@ -1447,8 +1457,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
           if (tabRuntimesRef.current.get(viewId)) {
             tabRuntimesRef.current.patch(viewId, {
               pendingConfirmation: null,
-              confirmationResolver: undefined,
-            });
+                    });
           }
         }
         setTurnRevision((prev) => prev + 1);
@@ -1578,8 +1587,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
         streamingStatus: 'preparing',
         groundedLoadingStatus: 'preparing',
         pendingConfirmation: null,
-        confirmationResolver: undefined,
-      });
+        });
       raiseIfCancelled();
 
       const userMessageId = (await userRowPromise).id;
@@ -1918,7 +1926,7 @@ ${systemInstruction.trim() ? `\nBelow is the ground-truth context of the current
         scopeKey,
         clientTurnId,
         text: promptText,
-        ...(userMessageId ? { retryUserMessageId: userMessageId } : {}),
+        ...(userMessageId ? { retryUserMessageId: userMessageId, persistUserMessage: false } : {}),
         autoApprove: false,
         model: resolveActiveModel(),
         endpoint: config.endpoint,
@@ -2138,11 +2146,8 @@ ${systemInstruction.trim() ? `\nBelow is the ground-truth context of the current
    * boundary row instead — that would leave the transcript (and other threads) untouched.
    */
   const handleClearContext = async () => {
-    const runtime = tabRuntimesRef.current.get(runtimeTabId);
-    runtime?.confirmationResolver?.(false);
     tabRuntimesRef.current.patch(runtimeTabId, {
       pendingConfirmation: null,
-      confirmationResolver: undefined,
     });
 
     let targetThreadId = activeTab?.threadId || activeTabThreadId || thread?.id;
@@ -2469,8 +2474,8 @@ ${systemInstruction.trim() ? `\nBelow is the ground-truth context of the current
           turn={{
             status: turnStatusForPaint(
               activeTurnRuntime?.getStatus(),
-              activeViewState.running,
-              activeViewState.phase === 'preparing' || activeViewState.queuedCount > 0
+              activeUiSignal.running,
+              activeUiSignal.phase === 'preparing' || activeUiSignal.queuedCount > 0
             ),
             streamingText: activeRuntime?.streamingText ?? '',
             streamingStatusLabel: activeRuntime?.streamingStatus ?? null,
@@ -2481,7 +2486,7 @@ ${systemInstruction.trim() ? `\nBelow is the ground-truth context of the current
                   summary: activeRuntime.pendingConfirmation.summary,
                 }
               : null,
-            queuedCount: activeViewState.queuedCount,
+            queuedCount: activeUiSignal.queuedCount,
           }}
           onSubmit={(text) => {
             void handleSendTurn(text);
