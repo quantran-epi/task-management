@@ -82,3 +82,13 @@ Việc "team → registry" tách thành Task 4, **cố ý không làm đêm** �
 1. **Task 4** — chỉ sau khi chốt *scheduler bị registry THAY hay BỌC* (handoff đã viết).
 2. Phase 3 — routing hai chiều, history view, seen/cursor, background lifecycle, UAT với LLM thật + Oracle thật.
 3. Quyết định về việc quét row raw cũ (mục "Cần sếp quyết" #1).
+
+## Bổ sung sau khi chạy thêm 3 gate
+
+- **Production build** trên cây sạch `c8459f79`: `npx vite build` **PASS 1.97s**, exit 0. Chỉ warning có
+  sẵn (chunk >500kB, `INEFFECTIVE_DYNAMIC_IMPORT`). Không lỗi.
+- **19 fail nhóm `tests/services/ai/office`** đã truy tới `44702411` — commit **trước cả Task 2**.
+  Đo giống hệt ở 4 rev ⇒ 100% pre-existing. Ba nguyên nhân ghi trong backlog.
+- **Ranh giới DLP mới phát hiện**: `generatedFiles[].images[].data` (base64) vào backup mà không mask
+  được ở tầng text. Nếu AI sinh ảnh chứa dữ liệu nhạy cảm thì ảnh đó đi raw. Muốn đóng phải chặn ở tầng
+  tool hoặc cảnh báo khi export. Cần sếp quyết — ghi backlog.
