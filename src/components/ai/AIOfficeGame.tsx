@@ -2750,23 +2750,28 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
           }}
         >
           <div className="ai-office-game__chat-head">
-            <button
-              type="button"
-              className="ai-office-game__chat-clear"
-              onClick={() => {
-                if (!confirmClear) { setConfirmClear(true); return; }
-                setConfirmClear(false);
-                void clearTranscript();
-              }}
-              disabled={viewState.phase !== 'idle' || viewState.queuedCount > 0}
+            {/* A native `title` never shows on a disabled button, and the button itself must stay
+                visibly disabled — so the tooltip lives on a wrapper that still receives hover. */}
+            <Tooltip
               title={
                 viewState.phase !== 'idle' || viewState.queuedCount > 0
                   ? 'Dừng lượt đang chạy trước khi xoá'
                   : confirmClear
                     ? 'Xác nhận xoá hội thoại văn phòng'
-                    : 'Xoá hội thoại AI Office của nhóm (không đụng transcript team)'
+                    : 'Xoá hội thoại ở đây. Tin nhắn trong Nhóm AI vẫn còn.'
               }
-            >{confirmClear ? 'Xác nhận xoá' : 'Clear'}</button>
+            >
+              <button
+                type="button"
+                className="ai-office-game__chat-clear"
+                onClick={() => {
+                  if (!confirmClear) { setConfirmClear(true); return; }
+                  setConfirmClear(false);
+                  void clearTranscript();
+                }}
+                disabled={viewState.phase !== 'idle' || viewState.queuedCount > 0}
+              >{confirmClear ? 'Xác nhận xoá' : 'Xoá'}</button>
+            </Tooltip>
             <button type="button" className="ai-office-game__chat-close" onClick={closeChatModal} aria-label="Đóng hội thoại">✕</button>
             <span className="ai-office-game__chat-avatar" aria-hidden="true">💬</span>
             <span className="ai-office-game__chat-title"><b>Hội thoại Văn phòng AI</b><small>{chatChannel === 'broadcast' ? 'Văn phòng / Broadcast' : (view.agents.find((agent) => agent.id === chatChannel)?.name ?? chatChannel)}</small></span>
@@ -2774,12 +2779,10 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
               const details = chatModalRef.current?.querySelector<HTMLDetailsElement>('.ai-office-game__chat-switch-details');
               if (details) details.open = true;
               chatModalRef.current?.querySelector<HTMLSelectElement>('.ai-office-game__chat-switch-details select')?.focus();
-            }}>SWITCH</button>
-            <span className="ai-office-game__chat-context-head">Context: global · 1 thread</span>
-            <span className="ai-office-game__chat-note">auto-compact</span>
+            }}>Chuyển kênh</button>
           </div>
           <details className="ai-office-game__chat-switch ai-office-game__chat-switch-details">
-            <summary>SWITCH · {chatChannel === 'broadcast' ? 'Văn phòng / Broadcast' : (view.agents.find((agent) => agent.id === chatChannel)?.name ?? chatChannel)}</summary>
+            <summary>Kênh: {chatChannel === 'broadcast' ? 'Văn phòng / Broadcast' : (view.agents.find((agent) => agent.id === chatChannel)?.name ?? chatChannel)}</summary>
             <select
               value={chatChannel}
               onChange={(event) => {
