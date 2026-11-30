@@ -401,3 +401,8 @@ Không sửa trong wave. Nếu muốn dọn: (1) pin 14, (2) assert theo delimit
 (3) tạo createdAt lệch giây trong fixture.
 LƯU Ý: `tests/services/ai/office/teamTranscriptRepo.test.ts` KHÔNG nằm trong 19 fail ⇒ gate Task 3.1/3.5
 không phá repo test nào.
+
+## Production build — PASS trên `c8459f79`
+`git archive c8459f79` + `npx vite build` → **built in 1.97s**, exit 0. Chỉ warning có sẵn:
+chunk >500kB (`index-*.js` 7.8MB / 2.26MB gzip, `o200k_base` 2.3MB) và `INEFFECTIVE_DYNAMIC_IMPORT`
+(`db/index.ts`, `@tauri-apps/api/*`, `chatTurnRuntime.ts`). Không lỗi. Không phải regression wave.
