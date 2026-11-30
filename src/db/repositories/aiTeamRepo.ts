@@ -2,6 +2,7 @@ import { db as defaultDb, type TaskPlannerDatabase } from '../index';
 import type { AiTeam, AiTeamLink, AiTeamMember } from '../../types/aiOffice';
 import { clampBudgetWarnThresholdPct, clampTeamConcurrency } from '../../types/aiOffice';
 import { generateId } from '../../utils/uuid';
+import { byCreatedAt } from '../../utils/sortByCreatedAt';
 import { splitEvenly } from '../../services/ai/office/budgetSplit';
 import {
   createMemberFolder,
@@ -63,11 +64,6 @@ async function assertAgentsExist(
   }
 }
 
-function byCreatedAt<T extends { createdAt: string }>(rows: T[]): T[] {
-  return rows.sort((a, b) =>
-    a.createdAt === b.createdAt ? 0 : a.createdAt < b.createdAt ? -1 : 1
-  );
-}
 
 /** D-14: the split rule lives once, in `budgetSplit.ts`; both the repo and the drawer import it. */
 async function writeEvenSplit(

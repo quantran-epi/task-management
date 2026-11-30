@@ -1035,7 +1035,9 @@ describe('teamTools git_read — definition, repo resolution, mutation class (AI
     const cmd = vi.mocked(execRemoteCommand).mock.calls.at(-1)![1];
     // WR-07: pinned literal. Options precede `--end-of-options`; the branch follows it.
     expect(cmd).toBe(
-      "git -C '/srv/repo' -c core.fsmonitor=false --no-pager log -n 20 --format='%x1e%H%x00%h%x00%an%x00%ad%x00%s' " +
+      // WR-05 normalizes `limit` through `escapeShellArg`, so the value is quoted. The quote is
+      // the point (a limit must never build a shell token), not cosmetic drift.
+      "git -C '/srv/repo' -c core.fsmonitor=false --no-pager log -n '20' --format='%x1e%H%x00%h%x00%an%x00%ad%x00%s' " +
         "--date=iso --end-of-options ''\\''; rm -rf /; echo '\\'''"
     );
   });

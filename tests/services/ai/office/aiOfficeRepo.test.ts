@@ -450,6 +450,14 @@ describe('aiOfficeRepo (AIO-EMP-01, AIO-EMP-02, AIO-SKILL-01)', () => {
     expect(await db.aiSkillVersions.get(versionId)).toBeDefined();
   });
 
+  // The product rule the other lead fixtures seed around: one director seat. Without this case
+  // someone could raise MAX_LEADS and every test would still pass.
+  it('keeps one director seat: a second lead is refused', async () => {
+    await createLead({ ...EMPLOYEE, name: 'An' }, db);
+    await expect(createLead({ ...EMPLOYEE, name: 'Bình' }, db)).rejects.toThrow(/1 ghế director/);
+    expect(await listLeads(db)).toHaveLength(1);
+  });
+
   it('lists employees, leads and skills sorted by createdAt', async () => {
     const first = await createEmployee({ ...EMPLOYEE, name: 'A' }, db);
     await new Promise((r) => setTimeout(r, 3));
@@ -460,7 +468,12 @@ describe('aiOfficeRepo (AIO-EMP-01, AIO-EMP-02, AIO-SKILL-01)', () => {
 
     const leadA = await createLead({ ...EMPLOYEE, name: 'Lead A' }, db);
     await new Promise((r) => setTimeout(r, 3));
-    const leadB = await createLead({ ...EMPLOYEE, name: 'Lead B' }, db);
+    // Product caps leads at 1, so the second row is seeded directly. This case is about the
+    // list's ORDER, not about how a lead is created. `updatedAt` is refreshed with the id so the
+    // row reads as a real second lead rather than a copy carrying another row's timestamp.
+    const now = new Date().toISOString();
+    const leadB = { ...leadA, id: generateId(), name: 'Lead B', createdAt: now, updatedAt: now };
+    await db.aiLeads.add(leadB);
     expect((await listLeads(db)).map((l) => l.id)).toEqual([leadA.id, leadB.id]);
 
     const skillA = await createSkill({ name: 'S1', description: 'd', body: 'b' }, db);

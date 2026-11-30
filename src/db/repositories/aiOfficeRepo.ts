@@ -1,6 +1,7 @@
 import { db as defaultDb, type TaskPlannerDatabase } from '../index';
 import type { AiEmployee, AiLead, AiSkill, AiSkillVersion } from '../../types/aiOffice';
 import { generateId } from '../../utils/uuid';
+import { byCreatedAt } from '../../utils/sortByCreatedAt';
 import { getLatestApprovedVersionNumber, stripNonApprovedVersionNumbers } from './aiSkillVersionRepo';
 import {
   AiEmployeeInputSchema,
@@ -49,11 +50,6 @@ export type AiOfficeDeleteResult =
       usedBy: Array<{ agentId: string; agentName: string }>;
     };
 
-function byCreatedAt<T extends { createdAt: string }>(rows: T[]): T[] {
-  return rows.sort((a, b) =>
-    a.createdAt === b.createdAt ? 0 : a.createdAt < b.createdAt ? -1 : 1
-  );
-}
 
 /** R6F/T6R: one director seat + nine task seats. No schema/backup field is added. */
 export const MAX_EMPLOYEES = 9;

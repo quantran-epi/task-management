@@ -81,6 +81,28 @@ describe('aiTeamRepo (AIO-BUDGET-01, D-05, D-06, D-09, D-17, D-19, D-26, D-32)',
     );
   }
 
+  /**
+   * The product caps leads at ONE: `createLead` throws at the cap and restore refuses a backup
+   * with more, so a second lead row can only arrive by direct write. The `assignLeader`
+   * contract (lock, folder tree, usage carry-over) must still be correct for every lead row
+   * that exists, so these cases seed the row rather than weaken what they test.
+   */
+  async function seedLead(name: string): Promise<string> {
+    const now = new Date().toISOString();
+    const id = generateId();
+    await db.aiLeads.add({
+      id,
+      name,
+      role: 'Lead',
+      capability: 'c',
+      persona: 'p',
+      model: 'm',
+      createdAt: now,
+      updatedAt: now,
+    });
+    return id;
+  }
+
   async function leadRows(teamId: string): Promise<string[]> {
     const rows = await db.aiTeamMembers.where('teamId').equals(teamId).toArray();
     return rows.filter((row) => row.role === 'lead').map((row) => row.agentId);
@@ -142,6 +164,13 @@ describe('aiTeamRepo (AIO-BUDGET-01, D-05, D-06, D-09, D-17, D-19, D-26, D-32)',
     expect(await listTeamMembers(team.id, db)).toHaveLength(6);
   });
 
+  // The one-director-seat product rule these fixtures seed around: without this case the cap
+  // could be deleted from `createLead` and every test here would still pass.
+  it('refuses a second lead: there is one director seat', async () => {
+    await expect(createLead(leadInput('Bình'), db)).rejects.toThrow(/1 ghế director/);
+    expect(await db.aiLeads.count()).toBe(1);
+  });
+
   it('creates an empty group with no leader and zero member rows (D-05)', async () => {
     const team = await createTeam({ name: 'Nhóm rỗng' }, db);
 
@@ -150,7 +179,7 @@ describe('aiTeamRepo (AIO-BUDGET-01, D-05, D-06, D-09, D-17, D-19, D-26, D-32)',
   });
 
   it('assigns and re-assigns a leader in one transaction, keeping one lead row (D-09)', async () => {
-    const otherLeadId = (await createLead(leadInput('Bình'), db)).id;
+    const otherLeadId = await seedLead('Bình');
     const team = await createTeam({ name: 'Assign' }, db);
 
     await assignLeader(team.id, leadId, db);
@@ -163,7 +192,7 @@ describe('aiTeamRepo (AIO-BUDGET-01, D-05, D-06, D-09, D-17, D-19, D-26, D-32)',
   });
 
   it('assignLeader refuses a locked team and writes nothing (D-09)', async () => {
-    const otherLeadId = (await createLead(leadInput('Bình'), db)).id;
+    const otherLeadId = await seedLead('Bình');
     const team = await makeTeam('Locked');
     const locked = await lockLeader(team.id, db);
     const membersBefore = await listTeamMembers(team.id, db);
@@ -190,7 +219,7 @@ describe('aiTeamRepo (AIO-BUDGET-01, D-05, D-06, D-09, D-17, D-19, D-26, D-32)',
   });
 
   it('updateTeam cannot change a locked leader, but other patches still work (D-09)', async () => {
-    const otherLeadId = (await createLead(leadInput('Bình'), db)).id;
+    const otherLeadId = await seedLead('Bình');
     const team = await makeTeam('Guarded');
     const locked = await lockLeader(team.id, db);
     const membersBefore = await listTeamMembers(team.id, db);
@@ -264,7 +293,8 @@ describe('aiTeamRepo (AIO-BUDGET-01, D-05, D-06, D-09, D-17, D-19, D-26, D-32)',
     expect(Object.prototype.hasOwnProperty.call(reread, 'pinnedContext')).toBe(false);
   });
 
-  it('updateTeam on an unlocked team still accepts a leadId patch and keeps sources in step', async () => {    const otherLeadId = (await createLead(leadInput('Bình'), db)).id;
+  it('updateTeam on an unlocked team still accepts a leadId patch and keeps sources in step', async () => {
+    const otherLeadId = await seedLead('Bình');
     const team = await makeTeam('Unlocked');
 
     const updated = await updateTeam(team.id, { leadId: otherLeadId }, db);
@@ -843,7 +873,7 @@ describe('aiTeamRepo (AIO-BUDGET-01, D-05, D-06, D-09, D-17, D-19, D-26, D-32)',
 
   // Phase 38 tracer: the schema version, the store spec and the types must agree end to end.
   // Real Dexie only — never mock the database here.
-  it('round-trips split usage through a close and reopen at V25 (D-23)', async () => {
+  it('round-trips split usage through a close and reopen (D-23)', async () => {
     const team = await makeTeam('Tracer');
     const employee = (await listTeamMembers(team.id, db)).find((m) => m.role === 'employee')!;
 
@@ -861,7 +891,8 @@ describe('aiTeamRepo (AIO-BUDGET-01, D-05, D-06, D-09, D-17, D-19, D-26, D-32)',
     expect(reopened?.inputTokens).toBe(120);
     expect(reopened?.outputTokens).toBe(30);
     expect(reopened?.usageEstimated).toBe(true);
-    expect(LATEST_SCHEMA_VERSION).toBe(30);
+    // No literal version here: the property is "a reopen lands on the latest schema", not "the
+    // schema is still 30". The old pin went stale at the V31 bump and stayed red for days.
     expect(db.verno).toBe(LATEST_SCHEMA_VERSION);
   });
 
@@ -932,7 +963,7 @@ describe('aiTeamRepo (AIO-BUDGET-01, D-05, D-06, D-09, D-17, D-19, D-26, D-32)',
       expect((await db.aiTeamMembers.get(leadRow.id))?.inputTokens).toBe(120);
 
       // A different agent gets a fresh row seeded at 0 — usage belongs to the agent, not the seat.
-      const otherLeadId = (await createLead(leadInput('Bình'), db)).id;
+      const otherLeadId = await seedLead('Bình');
       await assignLeader(team.id, otherLeadId, db);
       const fresh = (await listTeamMembers(team.id, db)).find((m) => m.role === 'lead')!;
       expect(fresh.agentId).toBe(otherLeadId);
@@ -941,7 +972,7 @@ describe('aiTeamRepo (AIO-BUDGET-01, D-05, D-06, D-09, D-17, D-19, D-26, D-32)',
     });
 
     it('carries the incoming agent row and keeps the outgoing lead usage (CR-05)', async () => {
-      const otherLeadId = (await createLead(leadInput('Bình'), db)).id;
+      const otherLeadId = await seedLead('Bình');
       const team = await makeTeam('CarryIncoming');
       const leadRow = (await listTeamMembers(team.id, db)).find((m) => m.role === 'lead')!;
       await db.aiTeamMembers.update(leadRow.id, {
@@ -975,7 +1006,7 @@ describe('aiTeamRepo (AIO-BUDGET-01, D-05, D-06, D-09, D-17, D-19, D-26, D-32)',
     });
 
     it('drops an outgoing lead row that carries no usage (CR-05)', async () => {
-      const otherLeadId = (await createLead(leadInput('Bình'), db)).id;
+      const otherLeadId = await seedLead('Bình');
       const team = await makeTeam('CarryClean');
 
       await assignLeader(team.id, otherLeadId, db);
@@ -1417,7 +1448,7 @@ describe('aiTeamRepo (AIO-BUDGET-01, D-05, D-06, D-09, D-17, D-19, D-26, D-32)',
 
     // CR-03: every mint site stamps the slug, so a later repair can find this lead's folder.
     it('assignLeader stamps the new lead folder with its identity slug (CR-03)', async () => {
-      const otherLeadId = (await createLead(leadInput('Bình'), db)).id;
+      const otherLeadId = await seedLead('Bình');
       const team = await makeTeam('LeadSlug');
 
       await assignLeader(team.id, otherLeadId, db);
@@ -1430,7 +1461,7 @@ describe('aiTeamRepo (AIO-BUDGET-01, D-05, D-06, D-09, D-17, D-19, D-26, D-32)',
     // CR-04 (round 6): a promoted lead whose row named another agent's child folder was handed
     // that folder on parent shape alone, so two agents shared one zone.
     it('assignLeader never promotes a lead onto another agent zone (CR-04)', async () => {
-      const otherLeadId = (await createLead(leadInput('Bình'), db)).id;
+      const otherLeadId = await seedLead('Bình');
       const team = await makeTeam('LeadSteal');
       const teamFolderId = (await getTeam(team.id, db))!.docsFolderId!;
       const employeeRow = (await listTeamMembers(team.id, db)).find(
@@ -1464,7 +1495,7 @@ describe('aiTeamRepo (AIO-BUDGET-01, D-05, D-06, D-09, D-17, D-19, D-26, D-32)',
     // CR-03: a lead minted with no slug used to be unfindable by the repair path, which then
     // stranded the lead's earlier documents under a ` (2)` sibling.
     it('a repair after the lead folder is cleared re-adopts the same folder (CR-03)', async () => {
-      const otherLeadId = (await createLead(leadInput('Bình'), db)).id;
+      const otherLeadId = await seedLead('Bình');
       const team = await makeTeam('LeadAdopt');
       await assignLeader(team.id, otherLeadId, db);
       const leadRow = (await listTeamMembers(team.id, db)).find((m) => m.role === 'lead')!;
@@ -1479,7 +1510,7 @@ describe('aiTeamRepo (AIO-BUDGET-01, D-05, D-06, D-09, D-17, D-19, D-26, D-32)',
     });
 
     it('assignLeader gives the new lead a folder and re-assignment mints no extra one', async () => {
-      const otherLeadId = (await createLead(leadInput('Bình'), db)).id;
+      const otherLeadId = await seedLead('Bình');
       const team = await makeTeam('LeaderFolder');
       const leadRow = (await listTeamMembers(team.id, db)).find((m) => m.role === 'lead')!;
       // Recorded usage keeps the outgoing row (demoted, with its folder) instead of deleting it.
@@ -1511,7 +1542,7 @@ describe('aiTeamRepo (AIO-BUDGET-01, D-05, D-06, D-09, D-17, D-19, D-26, D-32)',
     });
 
     it('assignLeader on a pre-41 team backfills first without a duplicate folder', async () => {
-      const otherLeadId = (await createLead(leadInput('Bình'), db)).id;
+      const otherLeadId = await seedLead('Bình');
       const team = await makeTeam('LegacyLead');
       await makePre41(team.id);
 
@@ -1527,7 +1558,7 @@ describe('aiTeamRepo (AIO-BUDGET-01, D-05, D-06, D-09, D-17, D-19, D-26, D-32)',
     });
 
     it('a leadId patch through updateTeam gives the new lead a live folder', async () => {
-      const otherLeadId = (await createLead(leadInput('Bình'), db)).id;
+      const otherLeadId = await seedLead('Bình');
       const team = await makeTeam('UpdateLead');
 
       const updated = await updateTeam(team.id, { leadId: otherLeadId }, db);
