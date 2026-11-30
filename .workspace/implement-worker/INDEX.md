@@ -21,6 +21,22 @@ Implement 5 task A→E theo `DESIGN.md` Rev 8 (fix 8 finding Phase 2 Task 1).
 | review round 2 (R2-H1/R2-M1/R2-M2) | ✅ verify sạch | `a4b0e437` |
 | flaky AIChatDrawer: stub fetch | ✅ 30/30 ×5 | `19f21cfb` |
 
+## Đợt dọn test pre-existing (đêm 2026-11-30)
+
+| Hạng mục | Kết quả | Commit |
+|---|---|---|
+| R3 UI (header wrap, chip label, single live region) | ✅ | `abac68b4` |
+| BUG THẬT: `onFreshLookup` không tới card + GroundedWiring rewrite | 15/15 ×3 | `a4fcf012` |
+| Retry (failNext=1 + case retry-fail) / Notification (exact payload + fetch stub) / V3 ternary / Budget `12,000` / draft `waitFor` | ✅ | `36674aac` |
+| ChatMessageBubble export signature 6 arg | 27/27 | `4c1d7ba2` |
+| 6 suite mục tiêu | **64/64 ×3** | — |
+| Regression: Isolation + Bubble + GroundedAnswerCard + AIChatDrawer | 111/111 | — |
+| R4 (reviewer): exact payload, ternary guard, retry-fail case | ✅ | trong `36674aac` |
+
+Chi tiết từng thay đổi test: `test-cleanup-round.md`. 27 fail GroundedWiring: root cause
+`38fcd9ed` bỏ nhánh grounded submit; file mới pin render path + ownership, không skip/todo.
+Case bị xoá (hành vi không còn trong code) liệt kê trong `test-cleanup-round.md` để coordinator chốt.
+
 ## Kết quả verify (scoped, sau `e7213ef3`)
 
 - `tests/ai/conversationRuntimeRegistry.test.ts` 27/27 (UI-signal không wake theo token; unsubscribe; shape 6 field)
