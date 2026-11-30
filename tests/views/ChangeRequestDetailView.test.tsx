@@ -240,7 +240,13 @@ describe('ChangeRequestDetailView (ENT-NORM-04)', () => {
 
     // Bodies are mounted without any click.
     expect(screen.getAllByText('EPIC-42').length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: /Spec/ })).toHaveAttribute('title', 'https://example.com/doc');
+    // The link row renders the NAME in its own <Text> and the URL inside the button, so the
+    // button's accessible name is `link <url>`. :562/:582 of this file already assert that
+    // convention; this case was left behind.
+    expect(screen.getByText('Spec')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'link https://example.com/doc' })
+    ).toHaveAttribute('title', 'https://example.com/doc');
     expect(screen.getAllByText(/2026-12-01/).length).toBeGreaterThan(0);
     expect(screen.getByText(cr.updatedAt.slice(0, 10))).toBeInTheDocument();
   }, 30000);
@@ -276,7 +282,10 @@ describe('ChangeRequestDetailView (ENT-NORM-04)', () => {
     expect(statValue('MỞ / PENDING')).toBe('1');
     expect(statValue('ƯỚC TÍNH')).toBe('1h 30m');
     expect(statValue('HOÀN THÀNH')).toBe('0/1');
-    expect(statValue('GHI CHÚ')).toBe('2');
+    // `crNotesCount` is a `useLiveQuery` and reads 0 on the first frame — every other number is
+    // derived from already-loaded rows, so only this one needs to settle. Waiting is the fix; a
+    // longer test timeout would just hide the race.
+    await waitFor(() => expect(statValue('GHI CHÚ')).toBe('2'));
     expect(statValue('LINKS')).toBe('1');
     expect(statValue('NHẮC NHỞ')).toBe('1');
   }, 30000);
@@ -384,9 +393,19 @@ describe('ChangeRequestDetailView (ENT-NORM-04)', () => {
     fireEvent.mouseDown(target);
   }
 
-  function changeSearch(value: string) {
-    const input = screen.getByTestId('cr-detail-task-search').querySelector('input') as HTMLInputElement;
+  /**
+   * `data-testid` may land on the wrapper (.ant-input) or on the <input> itself — SearchInput
+   * puts it on the input. `node.querySelector('input')` on an input returns null, which is what
+   * broke the filter cases with "Unable to fire a change event - please provide a DOM element".
+   */
+  function fireChange(testId: string, value: string) {
+    const node = screen.getByTestId(testId);
+    const input = (node.matches('input') ? node : node.querySelector('input')) as HTMLInputElement;
     fireEvent.change(input, { target: { value } });
+  }
+
+  function changeSearch(value: string) {
+    fireChange('cr-detail-task-search', value);
   }
 
   it('filters tasks by name without diacritics through cr-detail-task-search', async () => {
@@ -467,17 +486,20 @@ describe('ChangeRequestDetailView (ENT-NORM-04)', () => {
     expect(useLayoutStore.getState().tabReloadKeys[`cr-${cr.id}`]).toBe(1);
   }, 30000);
 
+  /**
+   * f8780806 moved the link editor into a Modal with `destroyOnClose`, so the two inputs do not
+   * exist until the add button opens it. Waiting for the input directly just times out.
+   */
   async function seedLinkView() {
     const { cr } = await seed();
     render(<ThemeAppHolder><ChangeRequestDetailView changeRequestId={cr.id} db={db} /></ThemeAppHolder>);
+    fireEvent.click(await screen.findByTestId('cr-detail-link-add'));
     await screen.findByTestId('cr-detail-link-url');
     return cr;
   }
 
   function setLinkInput(testId: string, value: string) {
-    const node = screen.getByTestId(testId);
-    const input = (node.matches('input') ? node : node.querySelector('input')) as HTMLInputElement;
-    fireEvent.change(input, { target: { value } });
+    fireChange(testId, value);
   }
 
   it('shows the empty milestone state and creates a milestone inline with notes mounted on selection', async () => {
@@ -553,7 +575,7 @@ describe('ChangeRequestDetailView (ENT-NORM-04)', () => {
     const url = 'https://example.com/runbook';
 
     setLinkInput('cr-detail-link-url', url);
-    fireEvent.click(screen.getByTestId('cr-detail-link-add'));
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm link' }));
 
     await waitFor(async () => {
       const stored = await db.changeRequests.get(cr.id);
@@ -563,7 +585,11 @@ describe('ChangeRequestDetailView (ENT-NORM-04)', () => {
     expect(linkButton).toHaveAttribute('title', url);
     expect(screen.getByTestId('cr-detail-stats').textContent).toContain('LINKS1');
     expect(screen.queryByText('Chỉnh sửa Change Request')).not.toBeInTheDocument();
-    expect(screen.getByTestId('cr-detail-link-url')).toHaveValue('');
+    // Re-opening proves the editor state was reset. Asserting the closing modal's input value
+    // reads a DOM node held by the exit animation (rc-motion never fires transitionend in
+    // jsdom), so it reports the typed value long after the save.
+    fireEvent.click(screen.getByTestId('cr-detail-link-add'));
+    expect(await screen.findByTestId('cr-detail-link-url')).toHaveValue('');
   }, 30000);
 
   it('adds a named link and shows the name with the URL as tooltip', async () => {
@@ -572,21 +598,25 @@ describe('ChangeRequestDetailView (ENT-NORM-04)', () => {
 
     setLinkInput('cr-detail-link-name', 'Runbook');
     setLinkInput('cr-detail-link-url', url);
-    fireEvent.click(screen.getByTestId('cr-detail-link-add'));
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm link' }));
 
     await waitFor(async () => {
       const stored = await db.changeRequests.get(cr.id);
       expect(stored?.links).toEqual([{ name: 'Runbook', url }]);
     });
-    expect(screen.getByRole('button', { name: 'link Runbook' })).toHaveAttribute('title', url);
-    expect(screen.getByTestId('cr-detail-link-name')).toHaveValue('');
+    // The link row renders the NAME as its own <Text> and the URL inside the button, so the
+    // accessible name is the URL; the name is asserted beside it (see the convention at :562).
+    expect(screen.getByText('Runbook')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `link ${url}` })).toHaveAttribute('title', url);
+    fireEvent.click(screen.getByTestId('cr-detail-link-add'));
+    expect(await screen.findByTestId('cr-detail-link-name')).toHaveValue('');
   }, 30000);
 
   it('rejects an unsafe URL without writing to cr.links', async () => {
     const cr = await seedLinkView();
 
     setLinkInput('cr-detail-link-url', 'javascript:alert(1)');
-    fireEvent.click(screen.getByTestId('cr-detail-link-add'));
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm link' }));
 
     await waitFor(() => {
       expect(screen.getByText('URL không hợp lệ')).toBeInTheDocument();
