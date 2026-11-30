@@ -54,6 +54,12 @@ Task 1 — ĐÃ COMMIT `0cc5711d`: conversation-keyed runtime registry.
 - Verify: targeted 4 file 73/73; tsc sạch; scoped eslint sạch; `git diff --check` sạch.
 - Pre-existing fail ngoài scope: `tests/ai/AIChatDrawerRetry.test.tsx:176`.
 
+Finding mở HIGH từ architecture review (phải fix trước khi accept Task 1):
+
+- HIGH — `useChatTurn.ts:84-156,190-194,230-235` vẫn lấy runtime từ `globalScopeTurnRuntimes`/`createChatTurnRuntime` mới, không qua `ConversationRuntimeRegistry`; `globalConversationRuntimes` chỉ khai báo + delete khi unmount, không ai set → cleanup no-op. Host unmount vẫn abort turn đang chạy.
+- HIGH — `AIChatDrawer.tsx:1425-1440` approval owner: snapshot key `conversation:<id>` nhưng patch vào store keyed tabId → `pendingConfirmation` không được clear, UI còn card ma.
+- MEDIUM — `conversationRuntimeRegistry.ts:74-83` + `AIChatDrawer.tsx:789-794` tạo deps placeholder `{} as ChatTurnRuntimeDeps` và cache vĩnh viễn → `start()` crash tại `deps.db.chatMessages`.
+
 Finding mở của Task 1 (đã giao implement, gộp vào wave fix Task 2):
 
 1. MEDIUM — `AIChatDrawer.tsx:1465,1471` vẫn gọi `runtime.start()` + guard `isRunning()`, nên tin gửi lúc AI đang trả lời bị DROP. Phải route qua `registry.submit(key, request)` với `clientTurnId`.
