@@ -533,3 +533,43 @@ Chỉ đỏ khi có ai thêm import vào module bị mock. KHÔNG sửa hàng lo
 cố ý thay cả module để cô lập Dexie/tauri).
 Fix khi chạm file vì việc khác:
 `vi.mock(m, async (orig) => ({ ...(await orig()), onlyStub: vi.fn() }))`.
+
+## Dọn nợ test bổ sung (sau wave, 06:20 sáng 2026-12-01)
+
+Sau khi đóng 41 test, tôi tiếp tục quét 4 cụm còn lại. Kết quả: **thêm 44 test đỏ pre-existing**, 0 test
+xoá, **0 bug app thật** trong số đó.
+
+| Cụm | Fail | Gốc | Xử lý |
+|---|---|---|---|
+| `tests/services/ai/aiOrchestratorLoop.test.ts` | 8 | (a) 3 case giả định "retry không-tools khi lỗi stream" — bị `0f58b370` **cố ý xoá**; (b) 5 assert `executeToolFn` thiếu 2 arg cuối `undefined, callId` do `b54fba2f` | `81ff7418` — bỏ nhánh `'fallback'` khỏi `it.each`, **thêm** case khoá hợp đồng mới (reject, gọi stream đúng 1 lần, có warn) |
+| `tests/db/schemaV15Migration.test.ts` | 1 | `SystemTypeSchema` mở thành regex `99b295a7` | `fe842bd6` — fixture `'invalid-type'` + case mới khoá regex mở + giới hạn 40 |
+| `tests/views/ChangeRequestDetailView.test.tsx` | 8 | 4 nhóm: testid `cr-detail-task-search` rơi lên chính `<input>`; link editor chuyển vào Modal ở `f8780806`; accessible name của link button là URL; race `useLiveQuery` | `test(261201-t2a)` — chi tiết dưới |
+
+Đo tại `44702411` (trước Task 2) ra **đúng 8 fail cùng thông báo** cho cả hai file đầu ⇒ pre-existing 100%.
+`ChangeRequestDetailView.test.tsx` + `src/views/ChangeRequestDetailView.tsx` không đổi byte nào từ `44702411`.
+
+### Ứng viên "bug thật" duy nhất, đã LOẠI: `crNotesCount`
+`tests/views/ChangeRequestDetailView.test.tsx` case `renders a stats strip…`: `GHI CHÚ` = 0 dù seed 2 notes
+`entityType:'cr'`. **Không phải bug**: `crNotesCount` là `useLiveQuery` async ⇒ frame đầu `0`. Chạy riêng
+lẻ **xanh**; chỉ đỏ khi có test chạy trước (đo được: `deletes the task…` hoặc `renders the muted Chưa…`
+đứng trước là đỏ). Đo lại full file 3 lần ⇒ 7 fail ổn định (không flake). Fix là `waitFor`, không sửa logic.
+
+### Cụm 2 (`tests/components` trừ settings): 25 fail — 0 bug thật
+15 stale-pin + 10 harness. **Harness có 1 gốc chung đã probe A/B**: `useMessage()` ngoài `<App>` trả `{}`
+⇒ `m.success is not a function` ném trong `handleSubmit` **trước** callback. QuickAddBar cùng fixture:
+không holder `cb=0`, có holder `cb=1`; task vẫn được tạo. Đây là nợ test (thiếu `<ThemeAppHolder>`), không
+phải lỗi app — nhưng **đáng cân nhắc** một lớp: các view/component dùng `useMessage()` nên được test dưới
+holder chuẩn; nếu không, mọi callback sau `message.*` đều chết im. Xem mục "Nợ kiến trúc test".
+Chi tiết: `.workspace/automation-tester/cluster2-debt.md`.
+
+### Cụm 1 (`tests/views`, `workbench`, `hooks`): 35 fail — 0 bug thật
+32 stale-pin, 2 harness, 1 "nghi bug" đã loại ở trên. Nổi bật: `TeamWorkspaceView` 2 case fail vì seed
+tạo lead thứ 2 ăn `LEAD_CAP_MESSAGE` (`MAX_LEADS = 1`) — **product rule đúng, test seed sai**; và test
+khoá cap `MAX_LEADS` **không tồn tại** trong file ⇒ lỗ hổng hàng rào sản phẩm (đã thêm ở `2e5a558a` cho
+`aiOfficeRepo`, cần kiểm lại cho `TeamWorkspaceView`). Chi tiết: `.workspace/automation-tester/cluster1-debt.md`.
+
+## Nợ kiến trúc test: `useMessage()` phải được test dưới holder
+10 test harness ở cụm 2 chết vì cùng một lý do. Không sửa app (hành vi ngoài holder là chuyện test, app
+luôn chạy trong `ThemeAppHolder` ở `src/AppIntelliJ.tsx`). Nhưng khi viết test mới cho component có `useMessage()`/
+`useNotification()`/`useTaskMateModal()`, **luôn** bọc `ThemeAppHolder` (hoặc `<AntApp>`). Ghi vào quy ước
+để khỏi lặp lại lần thứ 11.
