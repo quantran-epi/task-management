@@ -117,4 +117,38 @@ describe('compactMessagesInLoop', () => {
     expect(res.compacted).toBe(false);
     expect(summarize).not.toHaveBeenCalled();
   });
+
+  it('compacts at floor(contextWindowTokens × compactAtRatio)', async () => {
+    // This case pins the arithmetic where the decision happens. The other two links of the
+    // chain are pinned separately: `turnAdapter.test.ts` asserts the adapter puts
+    // `config.contextWindowTokens` on the request, and `chatTurnRuntime.ts:446` forwards it
+    // into `runLoop`.
+    const messages = baseMessages(10);
+    const summarize = vi.fn(async () => ({ content: 'SUMMARY-TEXT' }));
+    const window = 64_000;
+    const tokenBudget = Math.floor(window * 0.8); // 51 200
+
+    const under = await compactMessagesInLoop({
+      messages,
+      promptTokens: tokenBudget - 1,
+      tokenBudget,
+      endpoint: 'http://x',
+      model: 'm',
+      summarize: summarize as any,
+    });
+    expect(under.compacted).toBe(false);
+    expect(summarize).not.toHaveBeenCalled();
+
+    const over = await compactMessagesInLoop({
+      messages,
+      promptTokens: tokenBudget + 1,
+      tokenBudget,
+      keepRecentMessages: 4,
+      endpoint: 'http://x',
+      model: 'm',
+      summarize: summarize as any,
+    });
+    expect(over.compacted).toBe(true);
+    expect(summarize).toHaveBeenCalledTimes(1);
+  });
 });
