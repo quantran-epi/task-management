@@ -44,6 +44,9 @@ export interface ChatTurnToolEvent {
 export interface ChatTurnApprovalInfo {
   toolName: string;
   summary: string;
+  /** Conversation + tool call identity; the control plane keys pending cards by these. */
+  conversationId?: string | undefined;
+  toolCallId?: string | undefined;
   /** Prepared, immutable artifact patch shown in the diff card. */
   patch?: ArtifactPatchProposal;
 }
@@ -541,13 +544,29 @@ export function createChatTurnRuntime(deps: ChatTurnRuntimeDeps): ChatTurnRuntim
             if (!isCurrent(turnId, turnController)) {
               return { proceed: false, cancellationResult: DECLINED_CANCELLATION };
             }
+            if (approvalResolver !== null) {
+              return {
+                proceed: false,
+                cancellationResult: JSON.stringify({
+                  cancelled: true,
+                  code: 'APPROVAL_ALREADY_PENDING',
+                  message: 'Lượt này đang chờ phê duyệt một thao tác khác. Hãy quyết định card hiện tại trước khi gửi thao tác mới.',
+                }),
+              };
+            }
             parkedArtifactPatch = true;
             // Resolver is installed before publishing so a synchronous subscriber
             // cannot lose the click.
             const approved = await new Promise<boolean>((resolve) => {
               approvalResolver = resolve;
               publish('awaiting-approval');
-              deps.onAwaitingApproval?.({ toolName, summary, patch: proposal });
+              deps.onAwaitingApproval?.({
+                toolName,
+                summary,
+                patch: proposal,
+                ...(request.scopeKey ? { conversationId: request.scopeKey } : {}),
+                ...(callId ? { toolCallId: callId } : {}),
+              });
             });
             parkedArtifactPatch = false;
             if (approved) return { proceed: true };
@@ -565,10 +584,30 @@ export function createChatTurnRuntime(deps: ChatTurnRuntimeDeps): ChatTurnRuntim
           }
           const summary = await deps.describeMutation(toolName, args, deps.db);
           if (!isCurrent(turnId, turnController)) return { proceed: false, cancellationResult: DECLINED_CANCELLATION };
-          publish('awaiting-approval');
-          deps.onAwaitingApproval?.({ toolName, summary });
+          // A runtime resolves ONE park per turn. A second concurrent card would overwrite
+          // the resolver and leave the first tool parked forever, so refuse it loudly before
+          // publishing a card the control plane cannot settle.
+          if (approvalResolver !== null) {
+            return {
+              proceed: false,
+              cancellationResult: JSON.stringify({
+                cancelled: true,
+                code: 'APPROVAL_ALREADY_PENDING',
+                message: 'Lượt này đang chờ phê duyệt một thao tác khác. Hãy quyết định card hiện tại trước khi gửi thao tác mới.',
+              }),
+            };
+          }
+          // Resolver is installed BEFORE publish/callback so a synchronous control-plane
+          // resolve cannot be lost; the artifact branch uses the same order.
           const approved = await new Promise<boolean>((resolve) => {
             approvalResolver = resolve;
+            publish('awaiting-approval');
+            deps.onAwaitingApproval?.({
+              toolName,
+              summary,
+              ...(request.scopeKey ? { conversationId: request.scopeKey } : {}),
+              ...(currentCallId ? { toolCallId: currentCallId } : {}),
+            });
           });
           if (!approved) cancellationResult = DECLINED_CANCELLATION;
           return approved

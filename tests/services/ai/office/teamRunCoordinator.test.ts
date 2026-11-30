@@ -1876,11 +1876,13 @@ describe('teamRunCoordinator (AIO-TEAM-01..04, D-01..D-08, D-12..D-14, D-22)', (
       expect(payloadHasMutationTool(employeeTools)).toBe(true);
 
       let checked: { proceed: boolean } | undefined;
+      let dispatched: string | undefined;
       harness = await createHarness({
         scripts: {
           [EMP_A_MODEL]: async (options) => {
+            // Drive the real loop's mutation gate, then dispatch only after the control
+            // plane resolves. A read-only policy would refuse here; approval parks.
             const pending = options.onMutationCheck?.('create_note', { title: 'p', body: 'q' });
-            // Resolve from the same turn: awaiting before resolving deadlocks the park.
             const control = harness!;
             await waitFor(() =>
               control.coordinator.getState().pendingApprovals.some(
@@ -1889,13 +1891,51 @@ describe('teamRunCoordinator (AIO-TEAM-01..04, D-01..D-08, D-12..D-14, D-22)', (
             );
             control.coordinator.resolveApproval(true, control.employees[0]!.id);
             checked = await pending;
+            dispatched = await options.executeToolFn!(
+              'create_note',
+              { title: 'p', body: 'q' },
+              control.db,
+              options.signal
+            );
             return loopResult('báo cáo');
           },
         },
       });
       const agentId = harness.employees[0]!.id;
+      const notesBefore = await harness.db.notes.count();
       await harness.coordinator.send('@[An](agent:' + agentId + ') việc A');
+      await waitForReady(harness.coordinator);
       expect(checked?.proceed).toBe(true);
+      expect(dispatched).toContain('noteId');
+      expect(await harness.db.notes.count()).toBe(notesBefore + 1);
+      expect(harness.coordinator.getState().pendingApprovals).toHaveLength(0);
+      await waitForReady(harness.coordinator);
+
+      // Reject path: the same tool parks again, is refused, and never reaches dispatch.
+      let rejected: { proceed: boolean; cancellationResult?: string } | undefined;
+      harness = await createHarness({
+        scripts: {
+          [EMP_A_MODEL]: async (options) => {
+            const pending = options.onMutationCheck?.('create_note', { title: 'reject', body: 'q' });
+            const control = harness!;
+            await waitFor(() =>
+              control.coordinator.getState().pendingApprovals.some(
+                (card) => card.agentId === control.employees[0]!.id
+              )
+            );
+            control.coordinator.resolveApproval(false, control.employees[0]!.id);
+            rejected = await pending;
+            return loopResult('báo cáo đã từ chối');
+          },
+        },
+      });
+      const rejectAgent = harness.employees[0]!.id;
+      const notesBeforeReject = await harness.db.notes.count();
+      await harness.coordinator.send('@[An](agent:' + rejectAgent + ') việc B');
+      await waitForReady(harness.coordinator);
+      expect(rejected?.proceed).toBe(false);
+      expect(rejected?.cancellationResult).toContain('từ chối');
+      expect(await harness.db.notes.count()).toBe(notesBeforeReject);
       expect(harness.coordinator.getState().pendingApprovals).toHaveLength(0);
       await waitForReady(harness.coordinator);
     });
@@ -3398,7 +3438,8 @@ describe('teamRunCoordinator (AIO-TEAM-01..04, D-01..D-08, D-12..D-14, D-22)', (
 
       const sent = current.coordinator.send('Làm báo cáo');
       await waitFor(() => current.coordinator.getRunningCount() === 2);
-      await sleep(20);
+      // Admission precedes the script call; wait for the real start rather than a sleep.
+      await waitFor(() => started.length === 2);
 
       // Queued means nothing has started: no runtime, no started script.
       expect(started).toEqual([EMP_A_MODEL, EMP_B_MODEL]);

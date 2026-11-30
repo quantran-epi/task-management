@@ -235,6 +235,25 @@ describe('chatTurnRuntime lifecycle (D-19, D-21, D-22)', () => {
     expect(statuses).not.toContain('awaiting-approval');
   });
 
+  it('refuses a second approval in the same turn instead of overwriting the first resolver', async () => {
+    let firstResult: { proceed: boolean } | undefined;
+    let secondResult: { proceed: boolean; cancellationResult?: string } | undefined;
+    const runtime = runtimeWith(async (options) => {
+      const pending = options.onMutationCheck?.('update_task', { id: 't-1' });
+      // First card is still parked; a second check must be refused, not overwrite it.
+      secondResult = await options.onMutationCheck?.('create_note', { title: 'x', body: 'y' });
+      await waitForStatus(() => statuses.includes('awaiting-approval'));
+      runtime.resolveApproval(true);
+      firstResult = await pending;
+      return { fullResponse: 'ok', tokenUsage: {} };
+    });
+    expect((await runtime.start(makeRequest({ threadId }))).phase).toBe('complete');
+    expect(firstResult?.proceed).toBe(true);
+    expect(secondResult?.proceed).toBe(false);
+    expect(secondResult?.cancellationResult).toContain('APPROVAL_ALREADY_PENDING');
+    expect(approvals).toHaveLength(1);
+  });
+
   it('waits on explicit approval, resumes on approve, and persists nothing on reject', async () => {
     let checkedResult: { proceed: boolean; cancellationResult?: string } | undefined;
 
@@ -244,7 +263,11 @@ describe('chatTurnRuntime lifecycle (D-19, D-21, D-22)', () => {
     });
     const approveTurn = approveRuntime.start(makeRequest({ threadId }));
     await waitForStatus(() => statuses.includes('awaiting-approval'));
-    expect(approvals[0]).toEqual({ toolName: 'update_task', summary: 'Cập nhật tác vụ "A"' });
+    expect(approvals[0]).toMatchObject({
+      toolName: 'update_task',
+      summary: 'Cập nhật tác vụ "A"',
+      conversationId: 'project:11111111-1111-4111-8111-111111111111',
+    });
     approveRuntime.resolveApproval(true);
     await approveTurn;
     expect(checkedResult?.proceed).toBe(true);

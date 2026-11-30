@@ -134,11 +134,15 @@ function linkFields(
   };
 }
 
+/**
+ * Legacy chat-only writer for transcript rows with NO team routing projection. Phase 1
+ * unified sends use `dualWriteTeamMessage` (or `saveRuntimeTeamMessage`) so every chat row
+ * gets its log row in the same transaction. Do not use this helper for team messages.
+ */
 export async function saveTeamMessage(
   input: SaveTeamMessageInput,
   db: TaskPlannerDatabase = defaultDb
 ): Promise<ChatMessage> {
-  assertDbOwner('saveTeamMessage', db, db);
   const replyToId = normalizeReplyToId(input.replyToId);
   const now = new Date().toISOString();
   const message: ChatMessage = {
