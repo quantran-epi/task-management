@@ -311,6 +311,17 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
   }, []);
 
   const stagedStage = stagedStageFor(turn.status);
+  const announcement = [
+    turn.pendingApproval
+      ? `Đang chờ phê duyệt${(turn.queuedCount ?? 0) > 0 ? ' — tin sẽ gửi sau khi bạn xử lý card' : ''}`
+      : null,
+    (turn.queuedCount ?? 0) > 0 ? `${turn.queuedCount} lượt đang xếp hàng` : null,
+    !turn.pendingApproval && turn.streamingStatusLabel && isTurnActive
+      ? turn.streamingStatusLabel
+      : null,
+  ]
+    .filter(Boolean)
+    .join(' — ') || null;
   const awaitingApproval = turn.status === 'awaiting-approval';
   const showQuickPrompts = messages.length === 0 && !error && !isTurnActive && !awaitingApproval;
   const mergedToolEvents = useMemo(() => mergeToolEvents(toolEvents ?? []), [toolEvents]);
@@ -340,6 +351,9 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          // R3-M1: at 375px the tag row cannot share the line with the title, so the header wraps
+          // instead of letting the tags overlap the label.
+          flexWrap: 'wrap',
           gap: 'var(--gap-8)',
           padding: '8px 16px',
           fontWeight: 600,
@@ -349,7 +363,16 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
       >
         <Typography.Text
           strong
-          style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+          style={{
+            fontSize: 14,
+            // R3-M1: without minWidth the flex item refuses to shrink below its text and the
+            // tag row (which may not shrink either) lands on top of it.
+            minWidth: 0,
+            flex: '1 1 auto',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
         >
           {scope.label}
         </Typography.Text>
@@ -363,7 +386,8 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
             justifyContent: 'flex-end',
             flexWrap: 'wrap',
             gap: 'var(--gap-4)',
-            minWidth: 0,
+            // The tag row never shrinks below its content; the header wraps instead (R3-M1).
+            flexShrink: 0,
           }}
         >
           {turn.status === 'tool-limit' && (
@@ -377,7 +401,12 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
             </Tag>
           )}
           {(turn.queuedCount ?? 0) > 0 && (
-            <Tag color="default" style={{ margin: 0, fontSize: 'var(--font-size-small)' }}>
+            <Tag
+              color="default"
+              style={{ margin: 0, fontSize: 'var(--font-size-small)' }}
+              title={`${turn.queuedCount} lượt đang xếp hàng`}
+              aria-label={`${turn.queuedCount} lượt đang xếp hàng`}
+            >
               {turn.pendingApproval
                 ? `+${turn.queuedCount}`
                 : `Đang xếp hàng · ${turn.queuedCount} lượt`}
@@ -392,7 +421,9 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
       </div>
       )}
 
-      {(turn.pendingApproval || (turn.queuedCount ?? 0) > 0) && (
+      {/* R3-L2: the ONE live region. The visible staged loader and the tag row stay plain
+          markup, so a screen reader hears each state change once, not twice. */}
+      {announcement && (
         <div
           role="status"
           aria-live="polite"
@@ -403,15 +434,7 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
             color: token.colorTextSecondary,
           }}
         >
-          {[
-            turn.pendingApproval ? 'Đang chờ phê duyệt' : null,
-            turn.pendingApproval && (turn.queuedCount ?? 0) > 0
-              ? 'tin sẽ gửi sau khi bạn xử lý card'
-              : null,
-            (turn.queuedCount ?? 0) > 0 ? `${turn.queuedCount} lượt đang xếp hàng` : null,
-          ]
-            .filter(Boolean)
-            .join(' — ')}
+          {announcement}
         </div>
       )}
 

@@ -112,7 +112,11 @@ describe('AiChatWidget lifecycle and host extension points (D-01..D-06, D-19, D-
 
     const indicator = screen.getByTestId('ai-staged-loading');
     expect(indicator).toBeInTheDocument();
-    expect(indicator).toHaveAttribute('role', 'status');
+    // R3-L2: the loader is visible but silent; the widget's single live region announces it.
+    expect(indicator).not.toHaveAttribute('role', 'status');
+    const live = screen.getAllByRole('status');
+    expect(live).toHaveLength(1);
+    expect(live[0]!.textContent).toContain('Chuẩn bị ngữ cảnh');
     expect(screen.queryByText('Truy xuất công cụ')).not.toBeInTheDocument();
     expect(screen.queryByText('Đang phản hồi')).not.toBeInTheDocument();
     expect(screen.queryByText('Chờ phê duyệt')).not.toBeInTheDocument();
@@ -289,10 +293,11 @@ describe('AiChatWidget lifecycle and host extension points (D-01..D-06, D-19, D-
     expect(approve).toHaveLength(1);
 
     fireEvent.click(approve[0]!);
-    expect(onResolveApproval).toHaveBeenCalledWith(true);
+    // Signature is (approved, agentId?) by design: the same widget serves team approvals.
+    expect(onResolveApproval).toHaveBeenCalledWith(true, undefined);
 
     fireEvent.click(screen.getByRole('button', { name: 'Từ chối' }));
-    expect(onResolveApproval).toHaveBeenCalledWith(false);
+    expect(onResolveApproval).toHaveBeenCalledWith(false, undefined);
   });
 
   it('shows the queue chip only while turns are waiting', () => {
@@ -350,6 +355,30 @@ describe('AiChatWidget lifecycle and host extension points (D-01..D-06, D-19, D-
     // Exactly one live region carries the state (R2-L2).
     expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(screen.getByTestId('ai-mutation-approval')).toBeInTheDocument();
+  });
+
+  it('exposes exactly one live region while streaming with a queue (R3-L2)', () => {
+    render(
+      <AiChatWidget
+        {...makeProps({
+          turn: {
+            status: 'streaming',
+            streamingText: 'đang chạy',
+            streamingStatusLabel: 'Đang phản hồi',
+            pendingApproval: null,
+            queuedCount: 2,
+          },
+        })}
+      />
+    );
+
+    expect(screen.getByTestId('ai-staged-loading')).toBeInTheDocument();
+    const statuses = screen.getAllByRole('status');
+    expect(statuses).toHaveLength(1);
+    expect(statuses[0]!.getAttribute('data-testid')).toBe('ai-turn-status-live');
+    expect(statuses[0]!.textContent).toContain('2 lượt đang xếp hàng');
+    // The queue chip carries the same text visually, with an accessible name (R3-L1).
+    expect(screen.getByTitle('2 lượt đang xếp hàng')).toBeInTheDocument();
   });
 
   it('renders the sanitized inline error with retry and only the supplied messages', () => {

@@ -21,9 +21,9 @@ export const StagedLoadingIndicator: React.FC<StagedLoadingIndicatorProps> = ({
   toolPhase,
 }) => {
   return (
+    // R3-L2: not a live region. The chat widget owns exactly one `role="status"` that merges
+    // parked/queued/stage text, so this visible loader must stay silent to screen readers.
     <div
-      role="status"
-      aria-live="polite"
       data-testid="ai-staged-loading"
       style={{
         display: 'flex',
