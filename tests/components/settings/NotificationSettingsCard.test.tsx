@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { App as AntApp } from 'antd';
 import { NotificationSettingsCard } from '../../../src/components/settings/NotificationSettingsCard';
 import { APP_NAME } from '../../../src/constants/app';
 import { db } from '../../../src/db';
@@ -16,6 +17,14 @@ vi.mock('@tauri-apps/plugin-notification', () => ({
   sendNotification: vi.fn(),
 }));
 
+// 8396ea8f: the Tauri dispatch moved from the stock plugin (which discards the handle, so a
+// click can never be observed) to the `send_clickable_notification` command. The assertion below
+// tracks that command, not `sendNotification`.
+const invokeMock = vi.fn();
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: (...args: unknown[]) => invokeMock(...args),
+}));
+
 describe('NotificationSettingsCard (D-10, D-11, NOTIF-08, TAURI-NOTIF-DESKTOP-DISPATCH)', () => {
   beforeEach(async () => {
     await db.settings.delete('browserNotificationsEnabled');
@@ -29,7 +38,11 @@ describe('NotificationSettingsCard (D-10, D-11, NOTIF-08, TAURI-NOTIF-DESKTOP-DI
   });
 
   it('renders default controls for notifications, thresholds, and categories', async () => {
-    render(<NotificationSettingsCard db={db} />);
+    render(
+      <AntApp>
+        <NotificationSettingsCard db={db} />
+      </AntApp>
+    );
 
     expect(screen.getByTestId('notification-settings-card')).toBeDefined();
     expect(screen.getByText(/Cài đặt thông báo & cảnh báo/i)).toBeDefined();
@@ -59,7 +72,11 @@ describe('NotificationSettingsCard (D-10, D-11, NOTIF-08, TAURI-NOTIF-DESKTOP-DI
       requestPermission: mockRequestPermission,
     });
 
-    render(<NotificationSettingsCard db={db} />);
+    render(
+      <AntApp>
+        <NotificationSettingsCard db={db} />
+      </AntApp>
+    );
     const toggle = screen.getByTestId('browser-notifications-switch');
 
     fireEvent.click(toggle);
@@ -81,7 +98,11 @@ describe('NotificationSettingsCard (D-10, D-11, NOTIF-08, TAURI-NOTIF-DESKTOP-DI
       requestPermission: vi.fn().mockResolvedValue('denied'),
     });
 
-    render(<NotificationSettingsCard db={db} />);
+    render(
+      <AntApp>
+        <NotificationSettingsCard db={db} />
+      </AntApp>
+    );
     const toggle = screen.getByTestId('browser-notifications-switch');
 
     fireEvent.click(toggle);
@@ -94,7 +115,11 @@ describe('NotificationSettingsCard (D-10, D-11, NOTIF-08, TAURI-NOTIF-DESKTOP-DI
   });
 
   it('toggles requireInteractionEnabled switch and saves to db.settings', async () => {
-    render(<NotificationSettingsCard db={db} />);
+    render(
+      <AntApp>
+        <NotificationSettingsCard db={db} />
+      </AntApp>
+    );
     const requireToggle = screen.getByTestId('require-interaction-switch');
 
     // Default is true, clicking toggles to false
@@ -108,7 +133,11 @@ describe('NotificationSettingsCard (D-10, D-11, NOTIF-08, TAURI-NOTIF-DESKTOP-DI
   });
 
   it('updates category toggles in db.settings when checkbox is changed', async () => {
-    render(<NotificationSettingsCard db={db} />);
+    render(
+      <AntApp>
+        <NotificationSettingsCard db={db} />
+      </AntApp>
+    );
 
     const overdueCheckbox = screen.getByTestId('category-checkbox-overdue');
     expect(overdueCheckbox).toBeDefined();
@@ -136,7 +165,11 @@ describe('NotificationSettingsCard (D-10, D-11, NOTIF-08, TAURI-NOTIF-DESKTOP-DI
       },
     });
 
-    render(<NotificationSettingsCard db={db} />);
+    render(
+      <AntApp>
+        <NotificationSettingsCard db={db} />
+      </AntApp>
+    );
 
     await waitFor(async () => {
       const saved = await db.settings.get(NOTIFICATION_SETTINGS_KEY);
@@ -159,7 +192,11 @@ describe('NotificationSettingsCard (D-10, D-11, NOTIF-08, TAURI-NOTIF-DESKTOP-DI
       },
     });
 
-    render(<NotificationSettingsCard db={db} />);
+    render(
+      <AntApp>
+        <NotificationSettingsCard db={db} />
+      </AntApp>
+    );
 
     // Immediately toggle requireInteraction before useLiveQuery finishes
     const requireToggle = screen.getByTestId('require-interaction-switch');
@@ -185,7 +222,11 @@ describe('NotificationSettingsCard (D-10, D-11, NOTIF-08, TAURI-NOTIF-DESKTOP-DI
       })
     );
 
-    render(<NotificationSettingsCard db={db} />);
+    render(
+      <AntApp>
+        <NotificationSettingsCard db={db} />
+      </AntApp>
+    );
     const testButton = screen.getByTestId('test-notification-button');
 
     fireEvent.click(testButton);
@@ -204,10 +245,15 @@ describe('NotificationSettingsCard (D-10, D-11, NOTIF-08, TAURI-NOTIF-DESKTOP-DI
 
   it('supports Tauri native permission toggle and test notification dispatch', async () => {
     vi.stubGlobal('__TAURI_INTERNALS__', {});
+    invokeMock.mockReset();
     vi.mocked(tauriPluginNotification.isPermissionGranted).mockResolvedValue(false);
     vi.mocked(tauriPluginNotification.requestPermission).mockResolvedValue('granted');
 
-    render(<NotificationSettingsCard db={db} />);
+    render(
+      <AntApp>
+        <NotificationSettingsCard db={db} />
+      </AntApp>
+    );
     const toggle = screen.getByTestId('browser-notifications-switch');
 
     fireEvent.click(toggle);
@@ -225,7 +271,9 @@ describe('NotificationSettingsCard (D-10, D-11, NOTIF-08, TAURI-NOTIF-DESKTOP-DI
     fireEvent.click(testButton);
 
     await waitFor(() => {
-      expect(tauriPluginNotification.sendNotification).toHaveBeenCalledWith(
+      // The command takes the payload as one object; the title/body must both reach it.
+      expect(invokeMock).toHaveBeenCalledWith(
+        'send_clickable_notification',
         expect.objectContaining({
           title: `${APP_NAME} - Thông báo thử nghiệm`,
           body: 'Thông báo màn hình đang hoạt động với cài đặt của bạn.',

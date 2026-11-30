@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { TaskPlannerDatabase } from '../../../src/db';
 import { GitHubAuthProvider, useGitHubAuth } from '../../../src/context/GitHubAuthContext';
+import { App as AntApp } from 'antd';
 import { GitHubSyncCard } from '../../../src/components/settings/GitHubSyncCard';
 import * as githubApi from '../../../src/services/github/githubApi';
 import * as githubSyncService from '../../../src/services/github/githubSyncService';
@@ -46,9 +47,11 @@ describe('GitHubSyncCard', () => {
 
   it('renders card title, metadata descriptions and action buttons in disabled state when unauthenticated', async () => {
     render(
+      <AntApp>
       <GitHubAuthProvider>
         <GitHubSyncCard db={db} />
       </GitHubAuthProvider>
+      </AntApp>
     );
 
     expect(screen.getByText('Đồng bộ sao lưu GitHub')).toBeInTheDocument();
@@ -67,10 +70,12 @@ describe('GitHubSyncCard', () => {
     await db.settings.put({ key: 'github_repo', value: 'tasks' });
 
     render(
+      <AntApp>
       <GitHubAuthProvider>
         <AuthSetter token="ghp_mock_token" passphrase="secure_passphrase" />
         <GitHubSyncCard db={db} />
       </GitHubAuthProvider>
+      </AntApp>
     );
 
     await waitFor(() => {
@@ -92,10 +97,12 @@ describe('GitHubSyncCard', () => {
     });
 
     render(
+      <AntApp>
       <GitHubAuthProvider>
         <AuthSetter token="ghp_mock_token" passphrase="secure_passphrase" />
         <GitHubSyncCard db={db} />
       </GitHubAuthProvider>
+      </AntApp>
     );
 
     await waitFor(() => {
@@ -120,10 +127,12 @@ describe('GitHubSyncCard', () => {
     });
 
     render(
+      <AntApp>
       <GitHubAuthProvider>
         <AuthSetter token="ghp_mock_token" passphrase="secure_passphrase" />
         <GitHubSyncCard db={db} />
       </GitHubAuthProvider>
+      </AntApp>
     );
 
     await waitFor(() => {
@@ -158,10 +167,12 @@ describe('GitHubSyncCard', () => {
     );
 
     render(
+      <AntApp>
       <GitHubAuthProvider>
         <AuthSetter token="ghp_mock_token" passphrase="secure_passphrase" />
         <GitHubSyncCard db={db} />
       </GitHubAuthProvider>
+      </AntApp>
     );
 
     await waitFor(() => {
@@ -212,10 +223,12 @@ describe('GitHubSyncCard', () => {
     const onPullSuccess = vi.fn();
 
     render(
+      <AntApp>
       <GitHubAuthProvider>
         <AuthSetter token="ghp_mock_token" passphrase="secure_passphrase" />
         <GitHubSyncCard db={db} onPullSuccess={onPullSuccess} />
       </GitHubAuthProvider>
+      </AntApp>
     );
 
     await waitFor(() => {
@@ -247,10 +260,12 @@ describe('GitHubSyncCard', () => {
     );
 
     render(
+      <AntApp>
       <GitHubAuthProvider>
         <AuthSetter token="ghp_mock_token" />
         <GitHubSyncCard db={db} />
       </GitHubAuthProvider>
+      </AntApp>
     );
 
     await waitFor(() => {

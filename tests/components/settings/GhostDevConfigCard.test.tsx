@@ -5,7 +5,10 @@ import { getGhostDevConfig } from '../../../src/services/agents/ghostDevConfig';
 import * as timerPopout from '../../../src/utils/timerPopout';
 import * as documentLinks from '../../../src/utils/documentLinks';
 
-vi.mock('../../../src/utils/timerPopout', () => ({
+// Same trap as NineRouterConfigCard: an object-literal factory replaces the module, so the other
+// exports vanish and importers blow up with 'No "X" export is defined on the mock'.
+vi.mock('../../../src/utils/timerPopout', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/utils/timerPopout')>()),
   isTauriApp: vi.fn(),
 }));
 

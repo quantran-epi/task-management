@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { TaskPlannerDatabase } from "../../../src/db";
+import { App as AntApp } from 'antd';
 import { JiraConfigCard } from "../../../src/components/settings/JiraConfigCard";
 import * as jiraApi from "../../../src/services/jira/jiraApi";
 import * as ariaLive from "../../../src/components/common/AriaLiveRegion";
@@ -30,7 +31,11 @@ describe("JiraConfigCard Component (JIRA-01, JIRA-02, D-01, D-02, D-03, D-04)", 
   });
 
   it("renders all form fields and action buttons", () => {
-    render(<JiraConfigCard db={db} />);
+    render(
+      <AntApp>
+        <JiraConfigCard db={db} />
+      </AntApp>
+    );
 
     expect(screen.getByText("Cấu hình tích hợp Jira Cloud")).toBeInTheDocument();
     expect(screen.getByLabelText("Tên miền Jira")).toBeInTheDocument();
@@ -55,7 +60,11 @@ describe("JiraConfigCard Component (JIRA-01, JIRA-02, D-01, D-02, D-03, D-04)", 
     await db.settings.put({ key: "jira_default_project", value: "SHB" });
     await db.settings.put({ key: "jira_default_issue_type", value: "Bug" });
 
-    render(<JiraConfigCard db={db} />);
+    render(
+      <AntApp>
+        <JiraConfigCard db={db} />
+      </AntApp>
+    );
 
     await waitFor(() => {
       expect(screen.getByLabelText("Tên miền Jira")).toHaveValue("shb-bank.atlassian.net");
@@ -68,7 +77,11 @@ describe("JiraConfigCard Component (JIRA-01, JIRA-02, D-01, D-02, D-03, D-04)", 
   it("saves updated form values into db.settings on clicking save", async () => {
     const announceSpy = vi.spyOn(ariaLive, "announceToScreenReader");
 
-    render(<JiraConfigCard db={db} />);
+    render(
+      <AntApp>
+        <JiraConfigCard db={db} />
+      </AntApp>
+    );
 
     fireEvent.change(screen.getByLabelText("Tên miền Jira"), {
       target: { value: "my-org.atlassian.net" },
@@ -120,7 +133,11 @@ describe("JiraConfigCard Component (JIRA-01, JIRA-02, D-01, D-02, D-03, D-04)", 
       { key: "jira_status_mappings", value: { "In Progress": ["3"] } },
     ]);
 
-    render(<JiraConfigCard db={db} />);
+    render(
+      <AntApp>
+        <JiraConfigCard db={db} />
+      </AntApp>
+    );
 
     await waitFor(() => {
       expect(jiraApi.getJiraStatuses).toHaveBeenCalled();
@@ -137,7 +154,11 @@ describe("JiraConfigCard Component (JIRA-01, JIRA-02, D-01, D-02, D-03, D-04)", 
 
   describe("Diagnostic Connection Test", () => {
     it("disables test connection button when credentials are missing", () => {
-      render(<JiraConfigCard db={db} />);
+      render(
+      <AntApp>
+        <JiraConfigCard db={db} />
+      </AntApp>
+    );
 
       const testBtn = screen.getByRole("button", { name: /Kiểm tra kết nối/i });
       expect(testBtn).toBeDisabled();
@@ -153,7 +174,11 @@ describe("JiraConfigCard Component (JIRA-01, JIRA-02, D-01, D-02, D-03, D-04)", 
       vi.spyOn(jiraTokenService, "getJiraApiToken").mockResolvedValue("valid_token");
       vi.spyOn(jiraTokenService, "isJiraApiTokenStored").mockResolvedValue(true);
 
-      render(<JiraConfigCard db={db} />);
+      render(
+      <AntApp>
+        <JiraConfigCard db={db} />
+      </AntApp>
+    );
 
       fireEvent.change(screen.getByLabelText("Tên miền Jira"), {
         target: { value: "shb.atlassian.net" },
@@ -187,7 +212,11 @@ describe("JiraConfigCard Component (JIRA-01, JIRA-02, D-01, D-02, D-03, D-04)", 
       vi.spyOn(jiraTokenService, "getJiraApiToken").mockResolvedValue("valid_token");
       vi.spyOn(jiraTokenService, "isJiraApiTokenStored").mockResolvedValue(true);
 
-      render(<JiraConfigCard db={db} />);
+      render(
+      <AntApp>
+        <JiraConfigCard db={db} />
+      </AntApp>
+    );
 
       fireEvent.change(screen.getByLabelText("Tên miền Jira"), {
         target: { value: "shb.atlassian.net" },
@@ -221,7 +250,11 @@ describe("JiraConfigCard Component (JIRA-01, JIRA-02, D-01, D-02, D-03, D-04)", 
       vi.spyOn(jiraTokenService, "getJiraApiToken").mockResolvedValue("wrong_token");
       vi.spyOn(jiraTokenService, "isJiraApiTokenStored").mockResolvedValue(true);
 
-      render(<JiraConfigCard db={db} />);
+      render(
+      <AntApp>
+        <JiraConfigCard db={db} />
+      </AntApp>
+    );
 
       fireEvent.change(screen.getByLabelText("Tên miền Jira"), {
         target: { value: "shb.atlassian.net" },

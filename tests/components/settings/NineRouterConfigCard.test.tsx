@@ -1,9 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { TaskPlannerDatabase } from '../../../src/db';
+import { App as AntApp } from 'antd';
 import { NineRouterConfigCard } from '../../../src/components/settings/NineRouterConfigCard';
 
-vi.mock('../../../src/utils/timerPopout', () => ({
+// An object-literal factory REPLACES the whole module, so every other export disappears and any
+// importer of `TIMER_POPOUT_LABEL`/`openTimerPopout` fails at import time. Keep the real module
+// and stub only the one function.
+vi.mock('../../../src/utils/timerPopout', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/utils/timerPopout')>()),
   isTauriApp: vi.fn(() => false),
 }));
 
@@ -21,7 +26,11 @@ describe('NineRouterConfigCard', () => {
   });
 
   it('renders NineRouter API settings and Image Generation settings', async () => {
-    render(<NineRouterConfigCard db={db} />);
+    render(
+      <AntApp>
+        <NineRouterConfigCard db={db} />
+      </AntApp>
+    );
 
     await waitFor(() => {
       expect(screen.getByText(/Cấu hình Trợ lý AI \(9router API\)/i)).toBeInTheDocument();
@@ -35,7 +44,11 @@ describe('NineRouterConfigCard', () => {
   });
 
   it('does NOT render Graphiti MCP section, endpoint input, or test button', async () => {
-    render(<NineRouterConfigCard db={db} />);
+    render(
+      <AntApp>
+        <NineRouterConfigCard db={db} />
+      </AntApp>
+    );
 
     await waitFor(() => {
       expect(screen.getByText(/Cấu hình Trợ lý AI \(9router API\)/i)).toBeInTheDocument();
@@ -47,7 +60,11 @@ describe('NineRouterConfigCard', () => {
   });
 
   it('saves configuration without Graphiti references and emits notification', async () => {
-    render(<NineRouterConfigCard db={db} />);
+    render(
+      <AntApp>
+        <NineRouterConfigCard db={db} />
+      </AntApp>
+    );
 
     await waitFor(() => {
       expect(screen.getByText(/Cấu hình Trợ lý AI \(9router API\)/i)).toBeInTheDocument();

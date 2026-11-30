@@ -1,17 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { StoragePersistenceCard } from '../../../src/components/settings/StoragePersistenceCard';
-import { message } from 'antd';
 
+const messageMock = vi.hoisted(() => ({
+  success: vi.fn(),
+  warning: vi.fn(),
+  error: vi.fn(),
+  info: vi.fn(),
+}));
+
+// The card calls `useMessage()` — `App.useApp().message`. Stubbing the static `message` object
+// leaves the hook returning the real one, so `message.success` was never the mock being asserted.
 vi.mock('antd', async (importOriginal) => {
   const actual = await importOriginal<typeof import('antd')>();
   return {
     ...actual,
-    message: {
-      success: vi.fn(),
-      warning: vi.fn(),
-      error: vi.fn(),
-      info: vi.fn(),
+    App: {
+      ...actual.App,
+      useApp: () => ({ message: messageMock }),
     },
   };
 });
@@ -90,7 +96,7 @@ describe('StoragePersistenceCard component', () => {
 
     await waitFor(() => {
       expect(mockRequestPersistence).toHaveBeenCalledTimes(1);
-      expect(message.success).toHaveBeenCalledWith('Đã kích hoạt lưu trữ bền vững thành công.');
+      expect(messageMock.success).toHaveBeenCalledWith('Đã kích hoạt lưu trữ bền vững thành công.');
     });
   });
 
@@ -103,7 +109,7 @@ describe('StoragePersistenceCard component', () => {
 
     await waitFor(() => {
       expect(mockRequestPersistence).toHaveBeenCalledTimes(1);
-      expect(message.warning).toHaveBeenCalledWith(
+      expect(messageMock.warning).toHaveBeenCalledWith(
         expect.stringContaining('Trình duyệt chưa cấp quyền lưu trữ bền vững')
       );
     });

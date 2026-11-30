@@ -21,9 +21,17 @@ vi.mock('antd', async (importOriginal) => {
       },
       { Dragger }
     ),
-    notification: {
-      ...actual.notification,
-      error: (...args: unknown[]) => (globalThis as any).__p46ImportCardError?.(...args),
+    // The card calls `useNotification()` — `App.useApp().notification`. Overriding the static
+    // `notification` object never reaches it; the hook's value is what must be replaced.
+    App: {
+      ...actual.App,
+      useApp: () => ({
+        message: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
+        notification: {
+          ...actual.notification,
+          error: (...args: unknown[]) => (globalThis as any).__p46ImportCardError?.(...args),
+        },
+      }),
     },
   };
 });

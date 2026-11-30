@@ -18,11 +18,20 @@ vi.mock('../../../src/components/common/AriaLiveRegion', () => ({
   AriaLiveRegion: () => null,
 }));
 
+// The button calls `useNotification()` — `App.useApp().notification` — so stubbing the static
+// `notification` object never intercepts the call. Override the hook's value instead, keeping
+// every other AntD export real.
 vi.mock('antd', async (importOriginal) => {
   const actual = await importOriginal<typeof import('antd')>();
   return {
     ...actual,
-    notification: { success: SUCCESS_MOCK, error: ERROR_MOCK, info: INFO_MOCK },
+    App: {
+      ...actual.App,
+      useApp: () => ({
+        message: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
+        notification: { success: SUCCESS_MOCK, error: ERROR_MOCK, info: INFO_MOCK },
+      }),
+    },
   };
 });
 

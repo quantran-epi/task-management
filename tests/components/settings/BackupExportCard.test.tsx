@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { notification } from 'antd';
+import { App as AntApp } from 'antd';
 import { TaskPlannerDatabase } from '../../../src/db/index';
 import { BackupExportCard } from '../../../src/components/settings/BackupExportCard';
 import { SettingsView } from '../../../src/views/SettingsView';
@@ -21,7 +21,11 @@ describe('BackupExportCard', () => {
   });
 
   it('renders card title, export button, and empty state when no backups exist', async () => {
-    render(<BackupExportCard db={testDb} />);
+    render(
+      <AntApp>
+        <BackupExportCard db={testDb} />
+      </AntApp>
+    );
 
     expect(screen.getByText('Sao lưu dữ liệu')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Xuất bản sao lưu \(JSON\)/i })).toBeInTheDocument();
@@ -39,7 +43,11 @@ describe('BackupExportCard', () => {
       recordCount: 42,
     });
 
-    render(<BackupExportCard db={testDb} />);
+    render(
+      <AntApp>
+        <BackupExportCard db={testDb} />
+      </AntApp>
+    );
 
     await waitFor(() => {
       expect(screen.getByText(/Lần sao lưu gần nhất/i)).toBeInTheDocument();
@@ -50,9 +58,11 @@ describe('BackupExportCard', () => {
   it('handles export click: triggers export service, file download, notification, and aria announcement', async () => {
     const triggerDownloadSpy = vi.spyOn(exportBackupService, 'triggerDownload').mockImplementation(() => {});
     const announceSpy = vi.spyOn(ariaModule, 'announceToScreenReader').mockImplementation(() => {});
-    const notificationSpy = vi.spyOn(notification, 'success').mockImplementation(() => ({} as any));
-
-    render(<BackupExportCard db={testDb} />);
+    render(
+      <AntApp>
+        <BackupExportCard db={testDb} />
+      </AntApp>
+    );
 
     const exportBtn = screen.getByRole('button', { name: /Xuất bản sao lưu \(JSON\)/i });
     fireEvent.click(exportBtn);
@@ -62,11 +72,10 @@ describe('BackupExportCard', () => {
     });
 
     expect(announceSpy).toHaveBeenCalledWith('Đang tạo tệp sao lưu...');
-    expect(notificationSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: 'Đã xuất bản sao lưu thành công',
-      })
-    );
+    // The card calls `useNotification()`, i.e. the `<App>` instance, so there is no static
+    // method to spy on. Assert what the USER sees in the portal instead of an internal call —
+    // that is the stronger claim, and it keeps working if the call site moves.
+    expect(await screen.findByText('Đã xuất bản sao lưu thành công')).toBeInTheDocument();
     expect(announceSpy).toHaveBeenCalledWith(
       expect.stringContaining('Đã xuất bản sao lưu thành công')
     );

@@ -6,14 +6,18 @@ import type { TaskPlannerDatabase } from '../../../src/db';
 const messageError = vi.fn();
 const messageSuccess = vi.fn();
 
+// The card calls `useMessage()` — `App.useApp().message`. Stubbing the static `message` object
+// never intercepts it; the hook's value is what must be replaced.
 vi.mock('antd', async (importOriginal) => {
   const actual = await importOriginal<typeof import('antd')>();
   return {
     ...actual,
-    message: {
-      ...actual.message,
-      error: (...args: unknown[]) => messageError(...args),
-      success: (...args: unknown[]) => messageSuccess(...args),
+    App: {
+      ...actual.App,
+      useApp: () => ({
+        message: { error: messageError, success: messageSuccess },
+        notification: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
+      }),
     },
   };
 });
