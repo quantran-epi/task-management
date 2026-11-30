@@ -406,3 +406,12 @@ không phá repo test nào.
 `git archive c8459f79` + `npx vite build` → **built in 1.97s**, exit 0. Chỉ warning có sẵn:
 chunk >500kB (`index-*.js` 7.8MB / 2.26MB gzip, `o200k_base` 2.3MB) và `INEFFECTIVE_DYNAMIC_IMPORT`
 (`db/index.ts`, `@tauri-apps/api/*`, `chatTurnRuntime.ts`). Không lỗi. Không phải regression wave.
+
+## Ranh giới DLP: `generatedFiles[].images[].data` (base64) không mask — và KHÔNG NÊN
+`BackupChatMessageRecordSchema` (`backupSchemas.ts:322-341`) lưu cả `images[].data` (base64) vào backup.
+`chatDlp` cố ý không mask `images[].data` lẫn `images[].alt`. Lý do nhất quán: mask base64 phá ảnh, mà
+ảnh gốc vẫn nằm trong backup ⇒ mask `alt` chỉ là nghi thức, không đóng được lỗ.
+Hệ quả thật: nếu AI sinh ảnh có chứa PAN (ảnh chụp màn hình bảng dữ liệu, v.v.), ảnh đó vào backup raw và
+không có cách nào mask ở tầng text. Đây là **ranh giới kiến trúc**, không phải bug hôm nay.
+Nếu cần đóng: phải chặn ở tầng tool (không cho tool sinh ảnh từ vùng dữ liệu nhạy cảm) hoặc cảnh báo
+người dùng khi export có ảnh. Backlog, cần sếp quyết.
