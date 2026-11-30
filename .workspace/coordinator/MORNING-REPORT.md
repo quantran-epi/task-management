@@ -77,6 +77,23 @@ Việc "team → registry" tách thành Task 4, **cố ý không làm đêm** �
 - Dead surface `compactChatHistory`/`executeGroundedTurn`/…; 6 import cycle; `--danger` contrast 4.42:1;
   flake `AIChatDrawerIsolation` ~1/10; Telegram bridge bỏ qua outbox im lặng khi chatId sai.
 
+
+## Dọn nợ test (sau khi đóng wave)
+
+`npm test` trước đó không sạch vì 19 + 11 test đỏ **pre-existing**. Đã truy từng nhóm tới commit gốc
+(đo trên `44702411`, rev TRƯỚC cả Task 2) trước khi sửa — không test nào bị "sửa cho xanh".
+
+| Nhóm | Số test | Gốc thật | Cách xử lý |
+|---|---|---|---|
+| `tests/services/ai/office` | 19 | 3 stale pin (danh sách tool 12 vs thực 14; `-n 20` vs `-n '20'`; nhãn `documentLinks` vs `links.url`), 1 code smell thật (`byCreatedAt` trả 0 khi trùng mili-giây ⇒ thứ tự ngẫu nhiên), 1 product-rule vs test (`MAX_LEADS=1`) | Tie-break `id` + tách helper `src/utils/sortByCreatedAt.ts` (có unit test); seed lead thứ 2 trực tiếp + **thêm** test khoá cap; 3 stale pin sửa thành assert chặt hơn |
+| `tests/components/settings` | 11 | `905adebd` (50-03) đổi card sang `App.useApp()` hooks, test thiếu `<AntApp>` ⇒ `message.success is not a function`; thêm 2 file mock `timerPopout` bằng object-literal factory ⇒ thay cả module, mất `TIMER_POPOUT_LABEL` | Wrap `<AntApp>`; mock đổi sang `importOriginal` spread |
+
+Kết quả: `tests/services/ai/office` + `sortByCreatedAt` = **696/696** (`2e5a558a`), `tests/db` +
+`tests/services/backup` + `tests/validation` = **504/505** (`beba714c`, fail duy nhất là test stale có
+chủ ý — `schemaV15Migration` khẳng định enum đóng trong khi `99b295a7` đã đổi sang regex mở cho loại
+hệ thống user tự định nghĩa; để riêng vì sửa nó là quyết định sản phẩm). Không xoá case nào.
+Chi tiết + mutation proof: `.workspace/coordinator/backlog.md`.
+
 ## Việc tiếp
 
 1. **Task 4** — chỉ sau khi chốt *scheduler bị registry THAY hay BỌC* (handoff đã viết).
