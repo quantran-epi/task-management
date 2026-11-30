@@ -39,6 +39,22 @@ describe('chatDlp — body masking', () => {
     expect(maskChatText(noCreds, 'chat_body')).toBe(noCreds);
   });
 
+  it('keeps the separators around a masked PAN (exact string, FIX-1)', () => {
+    // Regression: the PAN capture's trailing `[ -]?` used to be inside the masked span, so the
+    // space after the card was swallowed and the row read "411111••••••1111và".
+    expect(
+      maskChatText('thẻ 4111111111111111 và oracle://scott:tiger@db1:1521/XE', 'chat_body')
+    ).toBe('thẻ 411111••••••1111 và oracle://•••:•••@db1:1521/XE');
+  });
+
+  it('keeps a trailing space when the PAN ends the string', () => {
+    expect(maskChatText('4111111111111111 ', 'chat_body')).toBe('411111••••••1111 ');
+  });
+
+  it('masks a space-separated PAN without eating the following word separator', () => {
+    expect(maskChatText('4111 1111 1111 1111 x', 'chat_body')).toBe('411111••••••1111 x');
+  });
+
   it('returns empty and plain text unchanged', () => {
     expect(maskChatText('', 'chat_body')).toBe('');
     expect(maskChatText('không có gì nhạy cảm', 'chat_body')).toBe('không có gì nhạy cảm');

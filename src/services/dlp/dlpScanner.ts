@@ -241,7 +241,11 @@ function scanStringCandidates(text: string): RawFindingCandidate[] {
       const digitsOnly = captured.replace(/[\s-]/g, '');
       if (isValidLuhn(digitsOnly)) {
         const fullIndex = match.index + match[0].indexOf(captured);
-        pushMatch('PAN', fullIndex, fullIndex + captured.length, 'PAN');
+        // The capture group's trailing `[ -]?` can swallow a separator that belongs to the TEXT,
+        // not to the card number. Masking that span deletes the space ("1111và"), so the span
+        // stops at the last digit — the masker only receives digits to replace.
+        const trailingSeparators = /[ -]+$/.exec(captured)?.[0].length ?? 0;
+        pushMatch('PAN', fullIndex, fullIndex + captured.length - trailingSeparators, 'PAN');
       }
     }
   }
