@@ -21,9 +21,15 @@ Giới hạn regex gốc. **Đừng** sửa bằng "trượt mọi cửa sổ Lu
 backup nguyên. Nếu AI sinh ảnh chụp bảng dữ liệu có PAN thì ảnh đó raw. Muốn đóng phải chặn ở tầng tool
 hoặc cảnh báo khi export có ảnh.
 
-**4. Task 4 (team → registry) đã chốt hướng BỌC — chờ sếp duyệt.** Architect xác nhận scheduler giữ
-owner admission; thêm factory định tuyến ~50 dòng, zero behavior change (không có đường production nào
-mở drawer `type:'team'`). Chi tiết `.workspace/coordinator/handoff-task4.md`.
+**4. Task 4 (team → registry) — phạm vi đã thu nhỏ, tôi tự duyệt hướng, đang chờ review.** Architect
+đọc lại code và phát hiện **hôm nay không có đường production nào** đưa team turn vào
+`ConversationRuntimeRegistry` (`registry.submit` chỉ 3 call site, `src/services/ai/office/` 0 import
+registry, không `openChat({type:'team'})` nào tồn tại). Nên "facade định tuyến ~50 dòng" như handoff cũ
+sẽ là **code chết**. Architect đã thu phạm vi xuống: 1 leaf ~25 dòng (`turnOwner.ts`) + 3 chỗ sửa 1–3
+dòng + **test cấu trúc khoá bất biến** (allowlist 10 file được import registry, tầng office 0 hit, cặp
+Stop và teardown giữ đủ hai vế). Không đụng `scheduler.ts`/`dispatchAssignment`/`leadTurnChain`.
+Design: `.workspace/solution-architect/task4-design.md` (commit `23661084`). Baseline 18 file "không được
+đỏ" của Task 4 đã đo trên HEAD: **359/359 xanh**. Đang chờ `solution-architect-reviewer` cross-review.
 
 ## Canary 14 bước trên `c8459f79` — PASS TOÀN BỘ
 
