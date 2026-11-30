@@ -17,13 +17,15 @@ Implement 5 task A→E theo `DESIGN.md` Rev 8 (fix 8 finding Phase 2 Task 1).
 | E — app-exit abortAll + shared refusal | ✅ verify sạch | `ac40083a` |
 | docs | ✅ | `b70d27bf` |
 | review round C/D/E + UIUX | ✅ verify sạch | `e7213ef3` |
+| test UI-signal unsubscribe + shape | ✅ | `1deefe17` |
+| review round 2 (R2-H1/R2-M1/R2-M2) | ✅ verify sạch | `a4b0e437` |
 
 ## Kết quả verify (scoped, sau `e7213ef3`)
 
-- `tests/ai/conversationRuntimeRegistry.test.ts` 26/26 (thêm ca UI-signal không wake theo token)
+- `tests/ai/conversationRuntimeRegistry.test.ts` 27/27 (UI-signal không wake theo token; unsubscribe; shape 6 field)
 - `tests/ai/tabTurnRegistry.test.ts` + `tests/ai/useChatTurn.test.tsx` 10/10
-- `src/components/ai/__tests__/aiOfficeGameChat.test.ts` 12/12 (thêm D-M1 onAbort + B1/M5 CSS invariants)
-- `tests/ai/AIChatDrawerIsolation.test.tsx` 17/17 (thêm C-H1 cross-surface, C-M2 parked queue + streaming send refused)
+- `src/components/ai/__tests__/aiOfficeGameChat.test.ts` 12/12 (D-M1/R2-H1 onAbort khi host có hook, B1/M5 CSS, R2-M1 signal-only)
+- `tests/ai/AIChatDrawerIsolation.test.tsx` 17/17 (C-H1 cross-surface, C-M2 parked queue, R2-M2 remount)
 - `tests/ai/AiChatWidget.test.tsx` 17/18 (thêm ca parked+queued; 1 fail pre-existing ở HEAD)
 - `tests/ai/approvalConflict.test.ts` 3/3 · `tests/ai/chatTurnTeardown.test.tsx` 2/2
 - `npx tsc --noEmit`: sạch trừ `src/components/ui/form.tsx` (foreign WIP)
@@ -59,3 +61,25 @@ không có turn game khi game chạy một mình — Task 2).
 ## Bước tiếp theo
 
 Wave A–E xong, chờ reviewer/UAT của coordinator. Trước khi chạy full §7 verify cần giải quyết/xác nhận file `ui/form.tsx` ngoài scope.
+
+## Vòng review 2 (commit `a4b0e437`)
+
+- R2-H1: `createGameTurnDeps(db, forward)` — tracker `gameRunningToolIds` compose với hook của host
+  (`forward?.(event)`), không spread đè. Test truyền hook như production và fail trên code cũ.
+- R2-M2: `drawerKeys` = durable tabs ∪ tab đã gửi trong mount; remount vẫn resolve được card.
+- R2-M1: `ConversationUiSignal` thêm `toolEvents` (mảng, đổi identity mỗi tool event, không theo token);
+  game modal chuyển sang `subscribeUiSignal`.
+- R2-M1 header: hàng tag `flex-wrap`, chip rút còn `+N` khi có card; R2-L2 còn 1 live region
+  (`data-testid="ai-turn-status-live"`).
+- M-1 architect: composer khoá khi stream là chủ ý — 3 cửa vào queue ghi ở `handleSendTurn`
+  (approval-park, retry, game chat). Đã bỏ test UI assert composer queue mid-stream.
+
+## Môi trường verify (thay cho git stash — đã bị cấm)
+
+`form.tsx` foreign WIP vẫn chặn UI barrel. Chạy scoped bằng config ngoài repo:
+`/tmp/vitest-shim/foreign-form.config.mts` — Vite plugin `resolveId/load` stub
+`./native/classNames` + `./openidea/Input.module.css` chỉ khi importer là `form.tsx`.
+Không sửa file trong repo, không stash.
+
+LOW còn ghi nhận: R2-L1 `--danger` light `#d1484f` = 4.42:1 (token toàn app, ngoài wave);
+R2-L3 chỉ game chạy thì chưa có indicator (Task 2); R2-L4 `indexOf` thừa (đã bỏ khi R2-M2 rewrite).
