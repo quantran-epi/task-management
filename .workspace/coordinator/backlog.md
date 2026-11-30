@@ -582,3 +582,12 @@ có `ThemeAppHolder` ⇒ toast hiện. Cùng gốc 12 case cụm 2 (thiếu hold
 luôn chạy trong `ThemeAppHolder` ở `src/AppIntelliJ.tsx`). Nhưng khi viết test mới cho component có `useMessage()`/
 `useNotification()`/`useTaskMateModal()`, **luôn** bọc `ThemeAppHolder` (hoặc `<AntApp>`). Ghi vào quy ước
 để khỏi lặp lại lần thứ 11.
+
+## Export-verify: PHẢI symlink `knowledge-server`
+Dựng lại lần đầu trên HEAD `0f8be4dd` **fail 4 lỗi** `UNRESOLVED_IMPORT`:
+`src/services/ai/groundedTurn.ts`, `mcpEvidence.ts`, `src/services/knowledge/changePreview.ts` (và 1 nữa)
+import `../../../knowledge-server/src/...`. `git archive` không kèm thư mục đó ⇒ build chết.
+Sau `ln -s $PWD/knowledge-server /tmp/xN/knowledge-server` ⇒ **built in 2.07s, exit 0, 0 unresolved**.
+Recipe export đầy đủ (đã dùng suốt đêm): `src tests public index.html package.json vite.config.ts
+tsconfig.json eslint.config.mjs src-tauri` + `cp -al node_modules` + `ln -s <repo>/knowledge-server`.
+Bài học: nếu verify fail kiểu import `knowledge-server`, đó là harness thiếu symlink, **không phải app hỏng**.
