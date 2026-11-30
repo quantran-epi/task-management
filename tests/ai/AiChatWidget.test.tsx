@@ -295,6 +295,38 @@ describe('AiChatWidget lifecycle and host extension points (D-01..D-06, D-19, D-
     expect(onResolveApproval).toHaveBeenCalledWith(false);
   });
 
+  it('shows the queue chip only while turns are waiting', () => {
+    const { rerender } = render(
+      <AiChatWidget
+        {...makeProps({
+          turn: {
+            status: 'streaming',
+            streamingText: 'đang chạy',
+            streamingStatusLabel: 'Đang phản hồi',
+            pendingApproval: null,
+            queuedCount: 2,
+          },
+        })}
+      />
+    );
+    expect(screen.getByText('Đang xếp hàng · 2 lượt')).toBeInTheDocument();
+
+    rerender(
+      <AiChatWidget
+        {...makeProps({
+          turn: {
+            status: 'streaming',
+            streamingText: 'đang chạy',
+            streamingStatusLabel: 'Đang phản hồi',
+            pendingApproval: null,
+            queuedCount: 0,
+          },
+        })}
+      />
+    );
+    expect(screen.queryByText(/Đang xếp hàng/)).toBeNull();
+  });
+
   it('renders the sanitized inline error with retry and only the supplied messages', () => {
     const onRetry = vi.fn();
     render(

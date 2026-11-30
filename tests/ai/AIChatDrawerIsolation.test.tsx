@@ -448,6 +448,39 @@ describe('AIChatDrawer multi-tab isolation', () => {
     expect(userTurns[userTurns.length - 1]!.content).toBe('Lượt thay thế');
   });
 
+  it('approval answered by text clears the card on every alias of the conversation', async () => {
+    await seedTabs();
+    let call = 0;
+    vi.spyOn(nineRouterClient, 'streamChatEvents').mockImplementation((() => {
+      call += 1;
+      if (call === 1) {
+        return (async function* () {
+          yield {
+            type: 'tool_calls' as const,
+            calls: [{
+              id: 'call_alias_approval',
+              type: 'function',
+              function: { name: 'create_task', arguments: JSON.stringify({ name: 'Việc cách ly' }) },
+            }],
+          };
+        })();
+      }
+      return (async function* () {
+        yield { type: 'text' as const, delta: 'Đã tạo xong.' };
+      })();
+    }) as never);
+
+    render(<AIChatDrawer open onClose={() => {}} db={db} activeScope={SCOPE} />);
+    await openTab(CHAT_ONE);
+    submit('Tạo task');
+    await waitFor(() => expect(screen.getByTestId('ai-mutation-approval')).toBeInTheDocument());
+
+    // Trả lời "có" bằng text, không bấm nút: card phải biến mất và lượt tiếp tục.
+    submit('có');
+    await waitFor(() => expect(screen.queryByTestId('ai-mutation-approval')).toBeNull());
+    await waitFor(() => expect(screen.getByText(/Đã tạo xong/)).toBeInTheDocument());
+  });
+
   it('keeps the replacement turn visible when the cancelled prelude returns late', async () => {
     await seedTabs();
 

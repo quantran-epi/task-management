@@ -220,6 +220,38 @@ describe('conversation runtime registry — view state and queue (PHASE2-TASK1)'
     expect(seen).toEqual(['one', 'one two']);
   });
 
+  it('tool events and approvals are published before the host callback runs', async () => {
+    const seen: Array<{ tools: number; approval: string | null }> = [];
+    const registry = createConversationRuntimeRegistry(() => ({
+      ...hangingDeps(),
+      saveMessage: vi.fn(async () => ({ id: 'msg-1' })) as never,
+      // These host callbacks read the registry itself: the event they are being told about
+      // must already be in view state, or a drawer painting from it lags one event behind.
+      onToolEvent: () => {
+        const state = registry.getViewState(KEY_A);
+        seen.push({ tools: state?.toolEvents.length ?? -1, approval: state?.pendingApproval?.toolName ?? null });
+      },
+      onAwaitingApproval: () => {
+        const state = registry.getViewState(KEY_A);
+        seen.push({ tools: state?.toolEvents.length ?? -1, approval: state?.pendingApproval?.toolName ?? null });
+      },
+      runLoop: vi.fn(async (options: {
+        onToolCall?: (call: { id: string; name: string; args: object }) => void;
+        onMutationCheck?: (name: string, args: object) => Promise<unknown>;
+      }) => {
+        options.onToolCall?.({ id: 'c1', name: 'query_notes', args: {} });
+        await options.onMutationCheck?.('update_task', {});
+        return { fullResponse: 'ok', tokenUsage: undefined } as never;
+      }) as never,
+    }));
+    const send = registry.submit(KEY_A, request('tools'));
+    await vi.waitFor(() => expect(seen).toHaveLength(2));
+    registry.abort(KEY_A, 'user-stop');
+    await send.catch(() => {});
+    expect(seen[0]).toEqual({ tools: 1, approval: null });
+    expect(seen[1]).toEqual({ tools: 1, approval: 'update_task' });
+  });
+
   it('view state keeps one reference until a field changes, then swaps it', () => {
     const registry = createConversationRuntimeRegistry(hangingDeps);
     registry.subscribeView(KEY_A, 'view', () => {});

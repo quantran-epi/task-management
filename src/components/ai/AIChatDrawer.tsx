@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useAntdToken, useMessage, useTaskMateModal } from '../ui';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db as defaultDb, type TaskPlannerDatabase } from '../../db';
@@ -103,13 +103,17 @@ import { ScopeChipsBar, hasMeaningfulRoutedScope } from './grounded/ScopeChipsBa
 import type { GroundedAnswerCardCallbacks } from './ChatMessageBubble';
 import { ChatTabBar, type ChatTabItem } from './ChatTabBar';
 import { useTabRuntimes } from './runtime/useTabRuntimes';
+import { createHostAbortController, conversationKeyForTab } from './runtime/tabRuntimes';
 import {
-  createHostAbortController,
-  createTabTurnRegistry,
-  conversationKeyForTab,
-  type TabTurnRegistry,
-} from './runtime/tabRuntimes';
+  EMPTY_VIEW_STATE,
+  TurnAbortedError,
+  acquireSharedRegistry,
+  isTurnAbortedError,
+  type ConversationViewState,
+  type TurnSlot,
+} from './runtime/conversationRuntimeRegistry';
 import type {
+  ChatTurnRequest,
   ChatTurnRuntimeDeps,
   ChatTurnStatus,
 } from './runtime/chatTurnRuntime';
@@ -136,12 +140,17 @@ import {
   type TelegramDevicePolicy,
 } from '../../services/telegram/telegramDevicePolicy';
 
-// Module-level registry so background AI turns survive drawer unmounts and view navigation
-let globalTabTurnRegistry: TabTurnRegistry | null = null;
-// The registry outlives a drawer mount. Its deps factory must reach the newest mount's refs.
-let globalTurnDepsForRegistry: ((tabId: string, threadId: string) => ChatTurnRuntimeDeps) | null = null;
-let globalDbInstance: TaskPlannerDatabase | null = null;
+// The conversation-keyed registry outlives a drawer mount. It is owned by the shared
+// acquire() seam (one registry per db); the drawer only holds view aliases.
 const globalHostAbortMap = new Map<string, AbortController>();
+
+/** A prelude that refused the turn (e.g. no API key) and already painted its own card. */
+class SendRefusedError extends Error {
+  constructor() {
+    super('SEND_REFUSED');
+    this.name = 'SendRefusedError';
+  }
+}
 /**
  * Running tool call ids per tab. Registry owns liveness; this map is only an index so the
  * explicit Stop path can address every live tool by its real model call id. Entries are
@@ -578,21 +587,23 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
   tabRuntimesRef.current = tabRuntimes;
   // Tab that owns the in-flight turn; every transient write inside the send path targets it.
   const turnTabIdRef = useRef('');
+  /** Every view alias this drawer mounted, so scope change / unmount releases exactly those. */
+  const drawerViewIdsRef = useRef(new Set<string>());
 
   // ---------------------------------------------------------------------------
-  // Shared turn runtime (D-01). One `createChatTurnRuntime` per tab, held in a
-  // ref-backed registry so a turn in tab B never aborts tab A's request
-  // (T-25.3-35). No `useChatTurn` here: a hook keyed on the active tab would
-  // abort the previous runtime on every tab switch and kill background turns.
+  // Shared turn runtime (D-01). One conversation-keyed registry per db, acquired
+  // through the shared seam so drawer and game adopt the same instance. A turn in
+  // tab B never aborts tab A's request. No `useChatTurn` here: a hook keyed on the
+  // active tab would release/abort on every tab switch and kill background turns.
   // ---------------------------------------------------------------------------
-  const turnRegistryRef = useRef<TabTurnRegistry | null>(globalTabTurnRegistry);
+  // R3-MEDIUM-2: acquire is purely synchronous (a db swap retires the old registry on a
+  // microtask), so it is safe to call inside render/useMemo.
+  const registry = useMemo(() => acquireSharedRegistry(db), [db]);
   const configRef = useRef<{ endpoint: string; contextWindowTokens?: number } | null>(null);
-  const turnDepsRef = useRef<((tabId: string, threadId: string) => ChatTurnRuntimeDeps) | null>(
-    globalTurnDepsForRegistry
-  );
-  turnDepsRef.current = globalTurnDepsForRegistry ?? turnDepsRef.current;
+  // Registry entries materialize deps once; a later mount must still reach the newest refs.
+  const turnDepsRef = useRef<((tabId: string, threadId: string) => ChatTurnRuntimeDeps) | null>(null);
   // Live policy refs: the runtime enforces at start() so retry and programmatic starts see the
-  // latest policy even though the global registry is created once per db.
+  // latest policy even though deps live for the registry entry's lifetime.
   const policyStateRef = useRef(policyState);
   policyStateRef.current = policyState;
   const devicePolicyRef = useRef(devicePolicy);
@@ -639,9 +650,10 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
   const runDrawerTurnLoopRef = useRef(runDrawerTurnLoop);
   runDrawerTurnLoopRef.current = runDrawerTurnLoop;
 
-  if (!globalTabTurnRegistry || globalDbInstance !== db) {
-    globalDbInstance = db;
-    const turnDeps = (tabId: string, _threadId: string): ChatTurnRuntimeDeps => {
+  // Per-tab deps factory. Registry entries materialize deps once (the first turn on a
+  // conversation key); every draw of the drawer republishes the latest closure so the
+  // captured refs still reach this mount's state.
+  const turnDepsFactory = (tabId: string, _threadId: string): ChatTurnRuntimeDeps => {
       const patch = (value: TabRuntimePatch) => tabRuntimesRef.current.patch(tabId, value);
       return {
         runLoop: (options) => runDrawerTurnLoopRef.current(options),
@@ -690,7 +702,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
               meta: { tabId },
               abort: () => {
                 abortHostTurn(tabId);
-                globalTabTurnRegistry?.abort(conversationKeyForTab(tabId), 'user-stop');
+                registry.abort(conversationKeyForTab(tabId), 'user-stop');
               },
             });
           } else {
@@ -783,17 +795,8 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
           aiTurnManager.finishTurn(tabId, 'error');
         },
       } satisfies ChatTurnRuntimeDeps;
-    };
-    turnDepsRef.current = turnDeps;
-    globalTurnDepsForRegistry = turnDeps;
-    globalTabTurnRegistry = createTabTurnRegistry((_key, viewId) =>
-      globalTurnDepsForRegistry?.(
-        viewId,
-        durableTabsRef.current.find((t) => t.id === viewId)?.threadId ?? ''
-      ) ?? ({} as ChatTurnRuntimeDeps)
-    );
-  }
-  turnRegistryRef.current = globalTabTurnRegistry;
+  };
+  turnDepsRef.current = turnDepsFactory;
 
   const [syncTrigger, setSyncTrigger] = useState(0);
 
@@ -1130,7 +1133,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       if (!targetTab) return;
 
       const isRunning =
-        turnRegistryRef.current?.peek(conversationKeyForTab(tabId))?.isRunning() ||
+        registry.peek(conversationKeyForTab(tabId))?.isRunning() ||
         tabRuntimes.get(tabId)?.status === 'processing';
 
       const doDelete = async () => {
@@ -1245,10 +1248,15 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
   const tabStatuses = useMemo(() => {
     const statuses: Record<string, TabRuntimeStatus> = {};
     for (const t of durableTabs) {
-      statuses[t.id] = tabRuntimes.get(t.id)?.status ?? 'idle';
+      // LOW-6: badge follows the conversation runtime, not the per-view cache, so two
+      // aliases of the same conversation can never disagree about its status.
+      const rt = registry.peek(conversationKeyForTab(t.id));
+      statuses[t.id] = rt
+        ? TURN_STATUS_TO_TAB[rt.getStatus()]
+        : (tabRuntimes.get(t.id)?.status ?? 'idle');
     }
     return statuses;
-  }, [durableTabs, tabRuntimes]);
+  }, [durableTabs, tabRuntimes, registry, turnRevision]);
 
   const displayTabs: ChatTabItem[] = useMemo(() => {
     return durableTabs.map((t) => ({
@@ -1267,7 +1275,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       pendingConfirmation: null,
       confirmationResolver: undefined,
     });
-    turnRegistryRef.current?.peek(conversationKeyForTab(activeTabId))?.resolveApproval(confirmed);
+    registry.peek(conversationKeyForTab(activeTabId))?.resolveApproval(confirmed);
     setTurnRevision((prev) => prev + 1);
   }, [activeTabId]);
 
@@ -1280,11 +1288,18 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     : activeTabId;
   const activeRuntime = tabRuntimes.get(activeRuntimeTabId);
   const runtimeTabId = activeRuntimeTabId;
-  // `turnRevision` forces a re-read of the registry after every runtime publish.
-  const activeTurnRuntime = useMemo(
-    () => turnRegistryRef.current?.peek(conversationKeyForTab(activeRuntimeTabId)),
-    [activeRuntimeTabId, turnRevision, tabRuntimes.snapshot]
+  // Live view state of the active conversation. The registry fans publishes out to every
+  // subscribed view, so re-opening a tab reads the turn that kept running in the background.
+  const activeKey = conversationKeyForTab(activeRuntimeTabId);
+  const activeViewState: ConversationViewState = useSyncExternalStore(
+    useCallback(
+      (cb) => registry.subscribeView(activeKey, activeRuntimeTabId, cb),
+      [registry, activeKey, activeRuntimeTabId]
+    ),
+    () => registry.getViewState(activeKey) ?? EMPTY_VIEW_STATE,
+    () => EMPTY_VIEW_STATE
   );
+  const activeTurnRuntime = registry.peek(activeKey);
   const activeToolEvents = activeRuntime?.toolEvents ?? [];
   const activeRoutedScope = routedScopeByTab[activeRuntimeTabId] ?? null;
 
@@ -1296,40 +1311,31 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     };
   }, []);
 
-  // On scope change: clear ephemeral prelude states without killing in-flight tab turns
+  // On scope change: release every view alias of this drawer. The conversations keep
+  // running; only the aliases are dropped.
   useEffect(() => {
-    for (const tabId of preludeTokenRef.current.keys()) {
-      preludeTokenRef.current.delete(tabId);
-    }
-    setPreludeTabs({});
-  }, [currentScope.type, currentScope.id]);
+    return () => {
+      for (const tabId of [...drawerViewIdsRef.current]) {
+        registry.releaseView(conversationKeyForTab(tabId), tabId);
+      }
+      drawerViewIdsRef.current.clear();
+    };
+  }, [registry, currentScope.type, currentScope.id]);
 
   const handleStopGeneration = () => {
-    const runtime = tabRuntimesRef.current.get(activeRuntimeTabId);
-    // Stop is reachable during the prelude now that it paints as 'preparing'. The runtime has not
-    // started yet, so aborting it cannot cancel anything — drop the tab's prelude token so the
-    // staged turn can never start, and release the staged UI now rather than when the awaited
-    // prelude finally returns.
-    if (!turnRegistryRef.current?.peek(conversationKeyForTab(activeRuntimeTabId))?.isRunning()) {
-      preludeTokenRef.current.delete(activeRuntimeTabId);
-      markPrelude(activeRuntimeTabId, false);
-    }
     // Explicit Stop is the ONLY user path that ends tool tasks: cancel by real call id via
-    // the registry, then abort the local turn. Idempotent if the runtime already did it.
+    // the registry, then abort the conversation (active prepare turn + queued turns).
     cancelRunningToolsForTab(activeRuntimeTabId);
     abortHostTurn(activeRuntimeTabId);
-    turnRegistryRef.current?.abort(conversationKeyForTab(activeRuntimeTabId), 'user-stop');
+    registry.abort(conversationKeyForTab(activeRuntimeTabId), 'user-stop');
     aiTurnManager.abortTurn(activeRuntimeTabId);
+    const runtime = tabRuntimesRef.current.get(activeRuntimeTabId);
     runtime?.requestController?.abort();
     runtime?.confirmationResolver?.(false);
     tabRuntimesRef.current.patch(activeRuntimeTabId, {
-      status: 'idle',
       pendingConfirmation: null,
       confirmationResolver: undefined,
       requestController: undefined,
-      groundedLoadingStatus: null,
-      streamingStatus: null,
-      partialBuffer: '',
     });
     setTurnRevision((prev) => prev + 1);
   };
@@ -1389,25 +1395,28 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
   /**
    * One Drawer turn. Prompt composition, grounding, clarify routing and host
    * callbacks stay here; the turn state machine itself lives in the shared runtime.
+   * The prelude runs INSIDE the registry slot (as the `prepare` step), so `phase`
+   * already paints preparing/queued without host-side token bookkeeping.
    */
-  // D-19/SC5: the send prelude (config, key, compaction, grounding) runs before
-  // `runtime.start()`, so the runtime is still 'idle' while it happens. Track that window
-  // explicitly, keyed by tab, and surface it as a staged status the widget can paint.
-  const [preludeTabs, setPreludeTabs] = useState<Record<string, boolean>>({});
-  const markPrelude = useCallback((tabId: string, active: boolean) => {
-    setPreludeTabs((prev) =>
-      prev[tabId] === active ? prev : { ...prev, [tabId]: active }
-    );
-  }, []);
-  // Stop is reachable during the prelude now that it paints as 'preparing', and the runtime is
-  // still idle then. Each send takes a token; a prelude may only reach `runtime.start()` while it
-  // still holds the tab's current token. Stop, or a newer send, drops the token and the stale
-  // prelude bails instead of transmitting a cancelled prompt.
-  const preludeTokenRef = useRef(new Map<string, number>());
-  const preludeSeqRef = useRef(0);
   // D-13: at most one canonical server-empty notice row per tab turn, including
   // the shared-widget tool-event path (Analysis Mode).
   const serverEmptySurfacedTabsRef = useRef(new Set<string>());
+
+  /** Close the debug console row for this tab on any terminal path, Stop included. */
+  const finishDebugTurn = (tabId: string, phase: string, content?: string) => {
+    const debugTurnId = debugTurnRef.current.get(tabId);
+    if (!debugTurnId) return;
+    debugTurnRef.current.delete(tabId);
+    if (phase === 'aborted' || phase === 'cancelled') {
+      aiDebugService.finishTurn(debugTurnId, { aborted: true });
+    } else if (phase === 'error') {
+      aiDebugService.finishTurn(debugTurnId, { error: 'request_failed' });
+    } else if (phase === 'tool-limit') {
+      aiDebugService.finishTurn(debugTurnId, { error: 'tool_limit' });
+    } else {
+      aiDebugService.finishTurn(debugTurnId, { finalResponse: content ?? '' });
+    }
+  };
 
   const handleSendTurn = async (
     text: string,
@@ -1423,7 +1432,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     }
 
     // A yes/no answer belongs to the tab that is waiting on a mutation, not the visible one.
-    const approvalOwner = Object.entries(turnRegistryRef.current?.getSnapshot() ?? {}).find(
+    const approvalOwner = Object.entries(registry.getSnapshot()).find(
       ([, runtime]) => runtime.getStatus() === 'awaiting-approval'
     );
     if (approvalOwner) {
@@ -1431,12 +1440,17 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       const approve = /^(yes|y|có|co|ok|được|duoc|đồng ý|dong y|xác nhận|xac nhan)$/i.test(lower);
       const reject = /^(no|n|không|khong|cancel|hủy|huy|từ chối|tu choi)$/i.test(lower);
       if (approve || reject) {
-        approvalOwner[1].resolveApproval(approve);
-        turnRegistryRef.current?.peek(approvalOwner[0]);
-        tabRuntimesRef.current.patch(approvalOwner[0], {
-          pendingConfirmation: null,
-          confirmationResolver: undefined,
-        });
+        const [ownerKey, ownerRuntime] = approvalOwner;
+        ownerRuntime.resolveApproval(approve);
+        // Patch every view alias of the owner so no other tab keeps a ghost card.
+        for (const viewId of registry.viewsOf(ownerKey)) {
+          if (tabRuntimesRef.current.get(viewId)) {
+            tabRuntimesRef.current.patch(viewId, {
+              pendingConfirmation: null,
+              confirmationResolver: undefined,
+            });
+          }
+        }
         setTurnRevision((prev) => prev + 1);
         return;
       }
@@ -1457,28 +1471,14 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     const turnTabId = turnTab.id;
     turnTabIdRef.current = turnTabId;
     serverEmptySurfacedTabsRef.current.delete(turnTabId);
+    drawerViewIdsRef.current.add(turnTabId);
 
-    // Per-tab guard (D-06/D-10): one tab's in-flight turn never blocks or aborts another tab.
-    // A prelude in flight counts as in-flight: the runtime is still idle, so without this a second
-    // send would supersede a turn whose prompt was already assembled and about to start.
-    if (
-      turnRegistryRef.current?.peek(conversationKeyForTab(turnTabId))?.isRunning() ||
-      preludeTabs[turnTabId]
-    ) {
-      return;
-    }
+    const threadId = turnTab.threadId ?? activeThreadId;
+    if (!threadId) return;
 
-    const runtime = turnRegistryRef.current!.get(conversationKeyForTab(turnTabId), turnTabId, () => turnDepsRef.current!(turnTabId, turnTab.threadId ?? activeThreadId ?? ''));
-    tabRuntimes.initialize(turnTabId, turnTab.threadId ?? activeThreadId ?? '');
-    tabRuntimes.patch(turnTabId, {
-      error: null,
-      pendingConfirmation: null,
-      streamingText: '',
-      toolEvents: [],
-      lastSubmittedText: trimmed,
-      retryUserMessageId: options.retryUserMessageId ?? null,
-    });
-    setScrollTrigger((prev) => prev + 1);
+    const turnKey = conversationKeyForTab(turnTabId);
+    // Sends are QUEUED, never dropped (LOW-9): a busy conversation runs this turn once the
+    // active one settles. `entry.activePending` + the queue are the only send bookkeeping.
 
     // Clarification continuation (D-06): only the owning tab's pending clarify counts.
     const clarifyState = clarifyByTab[turnTabId];
@@ -1514,62 +1514,76 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       }
     }
 
-    // Grounded routing reads the same prompt the user sent; a clarification continuation keeps
-    // its composite query so the extra answer is not lost.
+    const promptText = effectivePrompt === trimmed ? trimmed : effectivePrompt;
+    // D-08: standalone never resolves TaskMate entity mentions; file references stay separate.
+    const mentioned = isStandaloneChat ? null : extractMentionedEntityIds(trimmed);
+    // 261126-rfx: the attached set is the turn's tool identity. Resolve it BEFORE the user
+    // row is persisted so chip and tool scope share one immutable snapshot.
+    const turnReferences = tabRuntimesRef.current.get(turnTabId)?.references ?? [];
+    const allFiles = Array.from(new Set([...turnReferences, ...(mentioned?.filePaths ?? [])]));
+    if (allFiles.length !== turnReferences.length) {
+      tabRuntimesRef.current.patch(turnTabId, { references: allFiles });
+    }
+    const attachedPaths = allFiles.length > 0 ? allFiles : undefined;
+    const attachmentScope = attachedPaths ? { attachedPaths } : undefined;
+    const referencedFilesBlock = buildReferencedFilesPrompt(allFiles);
 
-    // Each send gets its own prelude token; the stale one may not touch the tab afterwards.
-    const preludeToken = (preludeSeqRef.current += 1);
-    // Grounding awaits for a long time after the token gate; every write past this point must
-    // ask whether the send still owns the tab before it commits or paints anything.
-    const preludeIsStale = () => preludeTokenRef.current.get(turnTabId) !== preludeToken;
-    try {
-      // D-19/SC5: publish the staged label before any await. Config, key, compaction and
-      // grounding can each take a visible moment; the composer must never look dead.
-      // Set inside the try so every refusal path below still releases it in `finally`.
-      preludeTokenRef.current.set(turnTabId, preludeToken);
-      markPrelude(turnTabId, true);
-      tabRuntimes.patch(turnTabId, {
+    // ---- EAGER: only fields that belong to THIS turn. Never reset streaming text, tool events,
+    // status or a parked approval card here — a previous turn may still stream or be parked.
+    tabRuntimesRef.current.initialize(turnTabId, threadId);
+    tabRuntimesRef.current.patch(turnTabId, {
+      error: null,
+      lastSubmittedText: trimmed,
+      retryUserMessageId: null,
+    });
+    setScrollTrigger((prev) => prev + 1);
+
+    // A2c: start the user-row write now (not awaited) so the transcript updates immediately and
+    // submit order equals click order. The preparer awaits it only for the retry identity.
+    const userRowPromise: Promise<{ id: string }> = (async () => {
+      const existingRow = options.retryUserMessageId
+        ? await db.chatMessages.get(options.retryUserMessageId)
+        : undefined;
+      if (
+        existingRow &&
+        existingRow.role === 'user' &&
+        existingRow.threadId === threadId &&
+        existingRow.content === promptText
+      ) {
+        return existingRow;
+      }
+      return saveMessage(
+        {
+          threadId,
+          role: 'user',
+          content: promptText,
+          ...(attachedPaths ? { attachments: attachedPaths } : {}),
+        },
+        db
+      );
+    })();
+    // A turn stopped before it takes the slot rejects this promise with nobody awaiting it.
+    void userRowPromise.catch(() => {});
+
+    const clientTurnId = crypto.randomUUID();
+
+    // ---- PREPARER: runs inside the registry slot. Stop cancels it through the slot flag.
+    const prepareTurn = async (slot: TurnSlot): Promise<ChatTurnRequest> => {
+      const raiseIfCancelled = () => {
+        if (slot.isCancelled()) throw new TurnAbortedError('user-stop');
+      };
+      tabRuntimesRef.current.patch(turnTabId, {
+        streamingText: '',
+        toolEvents: [],
         streamingStatus: 'preparing',
         groundedLoadingStatus: 'preparing',
+        pendingConfirmation: null,
+        confirmationResolver: undefined,
       });
-      const threadId = turnTab.threadId ?? activeThreadId;
-      if (!threadId) return;
+      raiseIfCancelled();
 
-      // The user row is persisted before routing, so a clarify/refine answer still has its
-      // question in the transcript. The runtime reuses this exact row (retry identity).
-      const promptText = effectivePrompt === trimmed ? trimmed : effectivePrompt;
-      // D-08: standalone never resolves TaskMate entity mentions; file references stay separate.
-      const mentioned = isStandaloneChat ? null : extractMentionedEntityIds(trimmed);
-      // 261126-rfx: the attached set is the turn's tool identity. Resolve it BEFORE the user
-      // row is persisted so chip and tool scope share one immutable snapshot.
-      const turnReferences = tabRuntimes.get(turnTabId)?.references ?? [];
-      const allFiles = Array.from(new Set([...turnReferences, ...(mentioned?.filePaths ?? [])]));
-      if (allFiles.length !== turnReferences.length) {
-        tabRuntimes.patch(turnTabId, { references: allFiles });
-      }
-      const attachedPaths = allFiles.length > 0 ? allFiles : undefined;
-      const attachmentScope = attachedPaths ? { attachedPaths } : undefined;
-      const referencedFilesBlock = buildReferencedFilesPrompt(allFiles);
-      let userMessageId = options.retryUserMessageId ?? null;
-      const existingUserRow = userMessageId ? await db.chatMessages.get(userMessageId) : undefined;
-      if (
-        !existingUserRow ||
-        existingUserRow.role !== 'user' ||
-        existingUserRow.threadId !== threadId ||
-        existingUserRow.content !== promptText
-      ) {
-        const saved = await saveMessage(
-          {
-            threadId,
-            role: 'user',
-            content: promptText,
-            ...(attachedPaths ? { attachments: attachedPaths } : {}),
-          },
-          db
-        );
-        userMessageId = saved.id;
-      }
-      tabRuntimes.patch(turnTabId, { retryUserMessageId: userMessageId });
+      const userMessageId = (await userRowPromise).id;
+      tabRuntimesRef.current.patch(turnTabId, { retryUserMessageId: userMessageId });
 
       const apiKey = await getNineRouterApiKey(db);
       const config = await getNineRouterConfig(db);
@@ -1578,6 +1592,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
         ...(config.contextWindowTokens ? { contextWindowTokens: config.contextWindowTokens } : {}),
       };
       if (config.defaultModel) persistedDefaultModelRef.current = config.defaultModel;
+      raiseIfCancelled();
 
       // Best-effort boundary compaction before the history read.
       if (apiKey && config.endpoint) {
@@ -1595,6 +1610,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
         }
       }
 
+      raiseIfCancelled();
       const allThreadMsgs = await getMessagesByThreadId(threadId, db);
       let boundaryIndex = -1;
       for (let i = allThreadMsgs.length - 1; i >= 0; i--) {
@@ -1634,6 +1650,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       if (!isStandaloneChat) {
         globalConvText = await getGlobalConventions(db).catch(() => '');
       }
+      raiseIfCancelled();
 
       if (!apiKey) {
         patchTurnError(
@@ -1641,7 +1658,8 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
           'Chưa cấu hình API Key 9router. Vui lòng mở Cài đặt AI để thiết lập.',
           turnTabId
         );
-        return;
+        // Not a Stop: leave the specific error card above in place.
+        throw new SendRefusedError();
       }
 
       // Scoped / global grounding context.
@@ -1845,6 +1863,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       } catch (err) {
         logAiChatError('Conventions resolution error', err);
       }
+      raiseIfCancelled();
 
       const todayStr = getTodayDateString();
       const now = dayjs();
@@ -1873,10 +1892,9 @@ CRITICAL ANTI-HALLUCINATION RULES:
 ${systemInstruction.trim() ? `\nBelow is the ground-truth context of the currently active item or workspace:\n${systemInstruction}\n` : ''}${ANALYSIS_PROMPT_SEGMENT}${conventionsSegment ? `\n\n${conventionsSegment}` : ''}`;
       const systemPromptContent = isStandaloneChat ? standalonePrompt : ordinaryPrompt;
 
-      // Cancelled (Stop) or superseded (a newer send) while staging: nothing may be committed,
-      // and nothing may be patched either. Stop already released the staged UI; a newer send
-      // owns the tab's status now, so writing it here would clear that turn's live indicators.
-      if (preludeIsStale()) return;
+      // Slot is still alive immediately before start(): no await between this check and the
+      // registry calling runtime.start(), so Stop cannot slip in between.
+      raiseIfCancelled();
 
       debugTurnRef.current.set(
         turnTabId,
@@ -1895,10 +1913,10 @@ ${systemInstruction.trim() ? `\nBelow is the ground-truth context of the current
         })
       );
 
-      markPrelude(turnTabId, false);
-      const outcome = await runtime.start({
+      return {
         threadId,
         scopeKey,
+        clientTurnId,
         text: promptText,
         ...(userMessageId ? { retryUserMessageId: userMessageId } : {}),
         autoApprove: false,
@@ -1915,39 +1933,28 @@ ${systemInstruction.trim() ? `\nBelow is the ground-truth context of the current
         // this real turn request. This is how a remote git_read reads the looked-at host/repo/branch.
         ...(currentRemoteTarget ? { remoteTarget: currentRemoteTarget } : {}),
         ...(attachedPaths ? { attachedPaths, attachmentScope } : {}),
+      };
+    };
+
+    try {
+      const outcome = await registry.submit(turnKey, prepareTurn, {
+        createDeps: () =>
+          turnDepsRef.current!(turnTabId, turnTab.threadId ?? activeThreadId ?? ''),
+        viewId: turnTabId,
+        clientTurnId,
       });
-
-      const debugTurnId = debugTurnRef.current.get(turnTabId);
-      debugTurnRef.current.delete(turnTabId);
-      if (debugTurnId) {
-        if (outcome.phase === 'aborted') aiDebugService.finishTurn(debugTurnId, { aborted: true });
-        else if (outcome.phase === 'error') aiDebugService.finishTurn(debugTurnId, { error: 'request_failed' });
-        else if (outcome.phase === 'tool-limit') aiDebugService.finishTurn(debugTurnId, { error: 'tool_limit' });
-        else aiDebugService.finishTurn(debugTurnId, { finalResponse: outcome.content ?? '' });
-      }
-
+      finishDebugTurn(turnTabId, outcome.phase, outcome.content);
       if (outcome.phase === 'complete' && outcome.content) {
         notifyIfBlurred(outcome.content);
-        tabRuntimes.patch(turnTabId, { retryUserMessageId: null, status: 'idle' });
-      } else if (outcome.phase === 'error') {
-        tabRuntimes.patch(turnTabId, { status: 'error' });
-      } else if (outcome.phase === 'aborted' || outcome.phase === 'cancelled' || outcome.phase === 'tool-limit') {
-        tabRuntimes.patch(turnTabId, { status: 'idle' });
+        tabRuntimesRef.current.patch(turnTabId, { retryUserMessageId: null });
       }
       setTurnRevision((prev) => prev + 1);
     } catch (err) {
-      // A superseded prelude must not paint its failure over the turn that replaced it.
-      if (preludeTokenRef.current.get(turnTabId) === preludeToken) {
-        logAiChatError('Send message error', err);
-        patchTurnError('request_failed', 'Không thể hoàn tất phản hồi AI. Vui lòng thử lại.', turnTabId);
-      }
-    } finally {
-      // The prelude window must never outlive the send, on any exit path (D-19). Only the send
-      // that still owns the tab's token may clear it; a stale one must not touch the newer turn.
-      if (preludeTokenRef.current.get(turnTabId) === preludeToken) {
-        preludeTokenRef.current.delete(turnTabId);
-        markPrelude(turnTabId, false);
-      }
+      finishDebugTurn(turnTabId, 'aborted');
+      // Stop-queued turns and explicit refusals must not paint a failure card.
+      if (isTurnAbortedError(err) || err instanceof SendRefusedError) return;
+      logAiChatError('Send message error', err);
+      patchTurnError('request_failed', 'Không thể hoàn tất phản hồi AI. Vui lòng thử lại.', turnTabId);
     }
   };
 
@@ -2207,19 +2214,24 @@ ${systemInstruction.trim() ? `\nBelow is the ground-truth context of the current
       appMessage.error('Chưa có quyền dùng Chat. Liên hệ admin để được cấp quyền.');
       return;
     }
-    const tabRuntime = tabRuntimesRef.current.get(runtimeTabId);
-    const turnRuntime = turnRegistryRef.current?.peek(conversationKeyForTab(runtimeTabId));
-    const text = tabRuntime?.lastSubmittedText ?? '';
-    if (!text || !turnRuntime) return;
-    tabRuntimesRef.current.patch(runtimeTabId, { status: 'processing', error: null });
-    // The runtime re-sends its last request anchored on the persisted user row, so a retry
-    // never inserts a second user message (D-14, T-25.3-36).
-    void turnRuntime.retry().then((outcome) => {
-      if (outcome.phase === 'complete') {
-        tabRuntimesRef.current.patch(runtimeTabId, { status: 'idle', retryUserMessageId: null });
+    const key = conversationKeyForTab(runtimeTabId);
+    // Never had a turn on this conversation ⇒ nothing to retry (peek never materializes).
+    if (!registry.peek(key)) return;
+    void (async () => {
+      try {
+        // Retry rides the queue as a normal turn, so a send right after it cannot hit
+        // TURN_IN_PROGRESS. viewState.phase already paints preparing/queued/complete.
+        const outcome = await registry.retry(key, { viewId: runtimeTabId });
+        if (outcome.phase === 'complete') {
+          tabRuntimesRef.current.patch(runtimeTabId, { retryUserMessageId: null });
+        }
+        setTurnRevision((prev) => prev + 1);
+      } catch (err) {
+        if (isTurnAbortedError(err)) return;
+        logAiChatError('Retry error', err);
+        patchTurnError('request_failed', 'Không thể hoàn tất phản hồi AI. Vui lòng thử lại.', runtimeTabId);
       }
-      setTurnRevision((prev) => prev + 1);
-    });
+    })();
   };
 
   // Auto-send prompt when opened from Command Palette with pendingPrompt
@@ -2457,8 +2469,8 @@ ${systemInstruction.trim() ? `\nBelow is the ground-truth context of the current
           turn={{
             status: turnStatusForPaint(
               activeTurnRuntime?.getStatus(),
-              activeTurnRuntime?.isRunning() ?? false,
-              Boolean(preludeTabs[activeTabId])
+              activeViewState.running,
+              activeViewState.phase === 'preparing' || activeViewState.queuedCount > 0
             ),
             streamingText: activeRuntime?.streamingText ?? '',
             streamingStatusLabel: activeRuntime?.streamingStatus ?? null,
@@ -2469,6 +2481,7 @@ ${systemInstruction.trim() ? `\nBelow is the ground-truth context of the current
                   summary: activeRuntime.pendingConfirmation.summary,
                 }
               : null,
+            queuedCount: activeViewState.queuedCount,
           }}
           onSubmit={(text) => {
             void handleSendTurn(text);

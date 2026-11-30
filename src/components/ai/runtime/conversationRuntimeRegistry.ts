@@ -229,15 +229,17 @@ export function createConversationRuntimeRegistry(
         notify(entry);
         deps.onDelta?.(text);
       },
+      // Same invariant as onDelta: publish the view state BEFORE the host callback, so a host
+      // that reads getViewState() inside its own handler never sees a stale badge/card.
       onToolEvent: (event) => {
         entry.toolEvents = capToolEvents(entry.toolEvents, event);
-        deps.onToolEvent?.(event);
         notify(entry);
+        deps.onToolEvent?.(event);
       },
       onAwaitingApproval: (info) => {
         entry.pendingApproval = info;
-        deps.onAwaitingApproval?.(info);
         notify(entry);
+        deps.onAwaitingApproval?.(info);
       },
     });
 

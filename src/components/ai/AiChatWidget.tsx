@@ -62,6 +62,8 @@ export interface AiChatTurnSnapshot {
   /** Optional host-owned routing key for team coordinator approvals. */
   approvalAgentId?: string | undefined;
   toolLimitRounds?: number | null;
+  /** Turns waiting behind the active one on this conversation. Display only. */
+  queuedCount?: number | undefined;
 }
 
 export interface AiChatWidgetProps {
@@ -360,6 +362,11 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
           {turn.pendingApproval && (
             <Tag color="warning" style={{ margin: 0, fontSize: 'var(--font-size-small)' }}>
               Chờ phê duyệt
+            </Tag>
+          )}
+          {!turn.pendingApproval && (turn.queuedCount ?? 0) > 0 && (
+            <Tag color="default" style={{ margin: 0, fontSize: 'var(--font-size-small)' }}>
+              {`Đang xếp hàng · ${turn.queuedCount} lượt`}
             </Tag>
           )}
           {isTurnActive && turn.streamingStatusLabel && !turn.pendingApproval && (
