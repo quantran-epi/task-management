@@ -2660,7 +2660,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
             </div>
           )}
           {coordinatorApprovals.map((entry) => (
-            <div key={entry.agentId} className="ai-office-game__chat-approval" role="status" aria-label={`Xác nhận thay đổi của ${entry.agentId}`}>
+            <div key={entry.key} className="ai-office-game__chat-approval" role="status" aria-label={`Xác nhận thay đổi của ${entry.agentId}`}>
               <b>{entry.info.toolName}</b>
               <span>{entry.info.summary}</span>
               <div className="ai-office-game__chat-head-actions">

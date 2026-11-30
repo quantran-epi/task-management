@@ -127,7 +127,12 @@ import {
 } from '../../../db/repositories/aiTeamRunRepo';
 import { generateId } from '../../../utils/uuid';
 import { getLatestApprovedVersionNumber } from '../../../db/repositories/aiSkillVersionRepo';
-import { advanceCursor, getCursor, readMessagesAfter } from './teamEventLog';
+import {
+  advanceCursor,
+  getCursor,
+  readMessagesAfter,
+  validateReplyTarget,
+} from './teamEventLog';
 import { USER_PARTICIPANT_ID, type TeamMessage } from '../../../types/teamChat';
 import type { AttachmentScope } from '../../../types/sshFsTool';
 
@@ -203,13 +208,26 @@ export interface AssignmentPlan {
   assignments: AssignmentPlanEntry[];
 }
 
+/** One card per conversation + tool call, never one per agent. Pure identity helper. */
+export function pendingApprovalKey(info: {
+  conversationId?: string | undefined;
+  toolCallId: string;
+  teamId: string;
+}): string {
+  return `${info.conversationId ?? `team:${info.teamId}`}::${info.toolCallId}`;
+}
+
 export interface TeamRunSnapshot {
   phase: TeamRunPhase;
   agents: AgentRunState[];
   pendingPlan: AssignmentPlan | null;
   pendingApproval: ChatTurnApprovalInfo | null;
   /** T6U F1: every parked agent keeps its own card; game rail renders this full list. */
-  pendingApprovals: ReadonlyArray<{ agentId: string; info: ChatTurnApprovalInfo }>;
+  pendingApprovals: ReadonlyArray<{
+    key: string;
+    agentId: string;
+    info: ChatTurnApprovalInfo;
+  }>;
   /**
    * D-21 legacy shape: nothing parks for budget any more (D-01), so both fields are always
    * null. They survive because the legacy parked phase value stays legal for old backups.
@@ -848,10 +866,11 @@ export function createTeamRunCoordinator(
   let planResolver: ((approved: boolean) => void) | null = null;
   /** T6U F1: one slot PER agent. A second parked turn must never overwrite the first. */
   /** Key: `${conversationId}::${toolCallId}` — one card per tool call, never per agent. */
-  const pendingApprovals = new Map<
-    string,
-    { agentId: string; info: ChatTurnApprovalInfo }
-  >();
+  const pendingApprovals = new Map<string, {
+    key: string;
+    agentId: string;
+    info: ChatTurnApprovalInfo;
+  }>();
   let batchIndex = 0;
   let lastUserRequest = '';
   // D-03 / AIO-TEAM-03: a later batch's employees see the previous batch's settled
@@ -1855,6 +1874,12 @@ export function createTeamRunCoordinator(
           !active && input.role === 'assistant' && input.messageKind === 'report';
         const isDispatchedReport = Boolean(active && input.role === 'assistant' && input.messageKind === 'report');
 
+        // 261130-jy3: reject a stale reply target BEFORE any chat row is committed. The
+        // transaction's appendProjectionInTransaction check stays as the last line of defence.
+        if (replyToId !== undefined && input.role === 'assistant') {
+          await validateReplyTarget(replyToId, input.threadId, teamId, db);
+        }
+
         // One atomic write for the two projections. `inputDb` is the runtime's own seam; the
         // team projection stays on this coordinator's `db`. Ledger-stamped reports take the
         // settled-guard branch below, which shares the same transaction with both writes.
@@ -2026,8 +2051,13 @@ export function createTeamRunCoordinator(
         // Control plane owns every pending card. Key by conversation + tool call so two
         // cards from one agent cannot overwrite each other; the runtime still allows one
         // unresolved card per turn and refuses a second with APPROVAL_ALREADY_PENDING.
-        const key = `${info.conversationId ?? 'team:' + teamId}::${info.toolCallId ?? crypto.randomUUID()}`;
-        pendingApprovals.set(key, { agentId, info });
+        const toolCallId = info.toolCallId ?? crypto.randomUUID();
+        const key = pendingApprovalKey({
+          ...(info.conversationId !== undefined ? { conversationId: info.conversationId } : {}),
+          toolCallId,
+          teamId,
+        });
+        pendingApprovals.set(key, { key, agentId, info });
         // The card is rendered from the snapshot, and no status transition follows this
         // callback — without the notify the approval card never appears and the turn parks
         // forever behind a prompt nobody can see.
@@ -4016,6 +4046,7 @@ export function createTeamRunCoordinator(
             // terminal write, spending tokens and possibly draining a message the ledger now
             // calls undelivered. Abort the runtime too, so "terminal" is true for both
             // statuses and the marker strip below is honest.
+            releaseApprovalsForAgent(row.agentId);
             registry.abort(row.agentId);
             // Both writers (this one and the row's own dispatch catch) must record the same
             // reason, or the row ends with one path's reason and the other path's status.
@@ -4439,6 +4470,19 @@ export function createTeamRunCoordinator(
     notify();
   }
 
+  /** Abort teardown: release ONE runtime park per agent, drop all its cards, notify once. */
+  function releaseApprovalsForAgent(agentId: string): void {
+    const keys = [...pendingApprovals.entries()]
+      .filter(([, card]) => card.agentId === agentId)
+      .map(([key]) => key);
+    if (keys.length === 0) return;
+    // `peek` never instantiates a runtime. After abort the runtime may already be gone;
+    // the card still must not survive in the snapshot.
+    registry.peek(agentId)?.resolveApproval(false);
+    for (const key of keys) pendingApprovals.delete(key);
+    notify();
+  }
+
   function resolveApproval(approved: boolean, agentId?: string): void {
     // WR-05: `get` would instantiate a runtime when the turn already settled. Callers may
     // still identify a card by agent (one park per turn); internally the card is keyed by
@@ -4470,6 +4514,7 @@ export function createTeamRunCoordinator(
     // D-10/D-11: creation-time link, because a QUEUED assignment has no runtime entry and
     // no `activeAssignmentByAgent` row yet. Without it the queue would be unstoppable.
     const assignmentId = assignmentIdsByAgent.get(agentId);
+    releaseApprovalsForAgent(agentId);
     registry.abort(agentId);
     settleAgent(agentId, 'stopped');
     if (assignmentId === undefined) return;
@@ -4510,7 +4555,9 @@ export function createTeamRunCoordinator(
     planResolver?.(false);
     planResolver = null;
     // T6U F3: abort settles parked turns; stale cards must not survive the stop.
-    for (const card of pendingApprovals.values()) registry.peek(card.agentId)?.resolveApproval(false);
+    for (const agentId of new Set([...agents.keys(), ...[...pendingApprovals.values()].map((card) => card.agentId)])) {
+      releaseApprovalsForAgent(agentId);
+    }
     pendingApprovals.clear();
     // team-chat-leader-stall: a Stop ends the run — queued (or already shifted) follow-up
     // replies must not spawn fresh turns. Rows stay in the log (never data loss).
@@ -4581,7 +4628,9 @@ export function createTeamRunCoordinator(
     // Release every park: the plan card. Budget no longer parks anything (D-01).
     planResolver?.(false);
     planResolver = null;
-    for (const card of pendingApprovals.values()) registry.peek(card.agentId)?.resolveApproval(false);
+    for (const agentId of new Set([...agents.keys(), ...[...pendingApprovals.values()].map((card) => card.agentId)])) {
+      releaseApprovalsForAgent(agentId);
+    }
     pendingApprovals.clear();
     // D-06/T-38-33: the team-scoped reset — disposing team A must never clear team B.
     resetBudgetWarnings(teamId);
