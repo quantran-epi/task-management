@@ -544,6 +544,75 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
     });
   }
 
+  // 261130-hhd Phase 1: duplicate primary keys and reply addresses are checked BEFORE any
+  // clear()/bulkAdd() in restore. A bad backup is rejected with table + record id, never
+  // silently deduplicated or imported half-way.
+  const rejectDuplicateIds = (
+    table: 'chatMessages' | 'teamMessages' | 'teamReadCursors',
+    rows: ReadonlyArray<{ id: string }> | undefined
+  ) => {
+    const seen = new Set<string>();
+    for (const row of rows ?? []) {
+      if (seen.has(row.id)) {
+        errors.push({ table, recordId: row.id, field: 'id', message: `Duplicate ${table} id "${row.id}"` });
+      }
+      seen.add(row.id);
+    }
+    return seen;
+  };
+  rejectDuplicateIds('chatMessages', chatMessages);
+  rejectDuplicateIds('teamMessages', teamMessages);
+  rejectDuplicateIds('teamReadCursors', teamReadCursors);
+
+  if (teamMessages) {
+    const chatById = new Map((chatMessages ?? []).map((row) => [row.id, row]));
+    const logById = new Map(teamMessages.map((row) => [row.id, row]));
+    for (const row of teamMessages) {
+      if (row.replyToId === undefined) continue;
+      const chat = chatById.get(row.replyToId);
+      const log = logById.get(row.replyToId);
+      if (!chat && !log) {
+        // Dangling quotes are normalized away at import, not a reason to lose the message.
+        continue;
+      }
+      const quotingThreadId = chatById.get(row.id)?.threadId;
+      if (chat && quotingThreadId !== undefined && chat.threadId !== quotingThreadId) {
+        errors.push({
+          table: 'teamMessages',
+          recordId: row.id,
+          field: 'replyToId',
+          message: `TeamMessage "${row.id}" replies to a message in another thread`,
+        });
+      }
+      if (log && log.teamId !== row.teamId) {
+        errors.push({
+          table: 'teamMessages',
+          recordId: row.id,
+          field: 'replyToId',
+          message: `TeamMessage "${row.id}" replies to a message from another team`,
+        });
+      }
+    }
+  }
+  if (chatMessages) {
+    const chatById = new Map(chatMessages.map((row) => [row.id, row]));
+    const logById = new Map((teamMessages ?? []).map((row) => [row.id, row]));
+    for (const row of chatMessages) {
+      if (row.replyToId === undefined) continue;
+      const targetChat = chatById.get(row.replyToId);
+      const targetLog = logById.get(row.replyToId);
+      if (!targetChat && !targetLog) continue;
+      if (targetChat && targetChat.threadId !== row.threadId) {
+        errors.push({
+          table: 'chatMessages',
+          recordId: row.id,
+          field: 'replyToId',
+          message: `ChatMessage "${row.id}" replies to a message in another thread`,
+        });
+      }
+    }
+  }
+
   // Check chatMessages refer to existing thread
   if (chatMessages && chatThreads) {
     chatMessages.forEach((cm) => {

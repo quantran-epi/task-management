@@ -248,6 +248,55 @@ describe('restoreBackupPayload & rollbackToSnapshot', () => {
     expect(await testDb.teamParticipants.count()).toBe(0);
   });
 
+  it('round-trips reply quotes, normalized seq/cursors and rebuilt participants', async () => {
+    const teamId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const leadId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const agentId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const threadId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const logId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    const now = '2026-11-30T00:00:00.000Z';
+    const base = {
+      app: APP_MARKER,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      exportedAt: now,
+      counts: {},
+    } as unknown as BackupEnvelope;
+    const payload: BackupEnvelope = {
+      ...base,
+      tables: {
+        ...sampleBackup.tables,
+        chatThreads: [{ id: threadId, scopeType: 'team', entityId: teamId, scopeKey: `team:${teamId}`, title: 'Team', createdAt: now, updatedAt: now } as never],
+        chatMessages: [
+          { id: logId, threadId, role: 'user', content: 'quote me', createdAt: now } as never,
+          { id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', threadId, role: 'assistant', content: 'quoted reply', replyToId: logId, createdAt: now } as never,
+        ],
+        aiLeads: [{ id: leadId, name: 'Lead', role: 'Lead', capability: 'Lead', persona: 'Lead', model: 'm', createdAt: now, updatedAt: now }],
+        aiEmployees: [{ id: agentId, name: 'Agent', role: 'Agent', capability: 'Agent', persona: 'Agent', model: 'm', createdAt: now, updatedAt: now }],
+        aiTeams: [{ id: teamId, name: 'Team', leadId, budgetTokens: 100, createdAt: now, updatedAt: now }],
+        aiTeamMembers: [
+          { id: '11111111-2222-4222-8222-222222222222', teamId, agentId: leadId, role: 'lead', budgetTokens: 100, usedTokens: 0 },
+          { id: '22222222-2222-4222-8222-222222222222', teamId, agentId, role: 'employee', budgetTokens: 100, usedTokens: 0 },
+        ],
+        aiSkills: [], aiTeamLinks: [], aiSkillVersions: [], aiTeamBatches: [], aiTeamAssignments: [],
+        teamMessages: [
+          { id: logId, teamId, seq: 7, from: 'user', to: [leadId], content: 'quote me', kind: 'chat', createdAt: now },
+        ],
+        teamReadCursors: [{ id: `${teamId}:${agentId}`, teamId, participantId: agentId, lastSeq: 99, updatedAt: now }],
+      },
+    };
+    const validation = validateBackupPayload(payload);
+    expect(validation.errors).toEqual([]);
+
+    await restoreBackupPayload(payload, testDb);
+    const rows = (await testDb.teamMessages.toArray()).sort((a, b) => a.seq - b.seq);
+    expect(rows.map((row) => row.seq)).toEqual([1]);
+    expect((await testDb.chatMessages.get('ffffffff-ffff-4fff-8fff-ffffffffffff'))?.replyToId).toBe(logId);
+    const cursor = await testDb.teamReadCursors.get(`${teamId}:${agentId}`);
+    expect(cursor?.lastSeq).toBe(1);
+    const participants = await testDb.teamParticipants.where('teamId').equals(teamId).toArray();
+    expect(participants.map((row) => row.kind).sort()).toEqual(['agent', 'lead']);
+  });
+
   it('round-trips an exported envelope from a fresh DB through validateBackup', async () => {
     const exported = await exportBackupModule.exportBackupPayload(testDb);
     const validation = validateBackupPayload(exported);

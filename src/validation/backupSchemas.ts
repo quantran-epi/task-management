@@ -378,6 +378,9 @@ export const BackupChatMessageRecordSchema = z
     incomplete: z.boolean().optional(),
     supersededByMessageId: uuidSchema.optional(),
     supersededAt: z.string().optional(),
+    // 261130-hhd Phase 1: R14 reply quotes survive backup round-trips. Optional so older
+    // envelopes (and rows with no quote) validate unchanged; no schema-version bump.
+    replyToId: uuidSchema.optional(),
   })
   .superRefine((msg, ctx) => {
     if (msg.grounding === undefined || msg.grounding === null) return;

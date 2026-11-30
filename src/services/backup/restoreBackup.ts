@@ -5,6 +5,7 @@ import type {
   SnapshotData,
 } from '../../types/backup';
 import type { ChatTab, ChatThread, NoteAttachment } from '../../types/models';
+import type { TeamParticipant } from '../../types/teamChat';
 import { db as defaultDb, type TaskPlannerDatabase } from '../../db';
 import { generateId } from '../../utils/uuid';
 import { MAX_EMPLOYEES, MAX_LEADS } from '../../db/repositories/aiOfficeRepo';
@@ -161,12 +162,88 @@ function legacyTabRows(
   return { threads: importedThreads, tabs: normalizedTabs };
 }
 
+/**
+ * 261130-hhd Phase 1: rebuild the derived team rows from the validated payload.
+ * `teamParticipants` is never exported, so it is rebuilt from lead/member rows; log seq is
+ * reassigned from (createdAt, id) per team; cursors are clamped to that team's head and
+ * cursors for teams that no longer exist are dropped. A dangling reply quote is detached,
+ * never used to delete the message itself.
+ */
+function normalizeTeamRows(
+  tables: BackupTableData,
+  now: string
+): { tables: BackupTableData; participants: TeamParticipant[] | undefined } {
+  if (tables.teamMessages === undefined && tables.teamReadCursors === undefined) {
+    return { tables, participants: undefined };
+  }
+  const chatIds = new Set((tables.chatMessages ?? []).map((row) => row.id));
+  const logIds = new Set((tables.teamMessages ?? []).map((row) => row.id));
+  const chatMessages = tables.chatMessages?.map((row) => ({
+    ...row,
+    ...(row.replyToId !== undefined && !chatIds.has(row.replyToId) && !logIds.has(row.replyToId)
+      ? { replyToId: undefined }
+      : {}),
+  }));
+  const teamMessages = tables.teamMessages
+    ?.slice()
+    .sort((a, b) =>
+      a.createdAt === b.createdAt ? a.id.localeCompare(b.id) : a.createdAt < b.createdAt ? -1 : 1
+    );
+  const seqById = new Map<string, number>();
+  const byTeam = new Map<string, number>();
+  for (const row of teamMessages ?? []) {
+    const seq = (byTeam.get(row.teamId) ?? 0) + 1;
+    byTeam.set(row.teamId, seq);
+    seqById.set(row.id, seq);
+  }
+  const normalizedLog = teamMessages?.map((row) => ({
+    ...row,
+    seq: seqById.get(row.id)!,
+    ...(row.replyToId !== undefined && !chatIds.has(row.replyToId) && !logIds.has(row.replyToId)
+      ? { replyToId: undefined }
+      : {}),
+  }));
+  const cursors = tables.teamReadCursors
+    ?.filter((cursor) => byTeam.has(cursor.teamId))
+    .map((cursor) => ({
+      ...cursor,
+      lastSeq: Math.max(0, Math.min(cursor.lastSeq, byTeam.get(cursor.teamId) ?? 0)),
+    }));
+  const participants: TeamParticipant[] = [];
+  for (const team of tables.aiTeams ?? []) {
+    for (const member of tables.aiTeamMembers ?? []) {
+      if (member.teamId !== team.id) continue;
+      const lead = (tables.aiLeads ?? []).find((row) => row.id === member.agentId);
+      const employee = (tables.aiEmployees ?? []).find((row) => row.id === member.agentId);
+      const kind = lead ? 'lead' : employee ? 'agent' : undefined;
+      if (!kind) continue;
+      const id = `${team.id}:${member.agentId}`;
+      participants.push({
+        id,
+        teamId: team.id,
+        kind,
+        name: lead?.name ?? employee?.name ?? member.agentId,
+        createdAt: now,
+      });
+    }
+  }
+  return {
+    tables: {
+      ...tables,
+      ...(chatMessages !== undefined ? { chatMessages } : {}),
+      ...(normalizedLog !== undefined ? { teamMessages: normalizedLog } : {}),
+      ...(cursors !== undefined ? { teamReadCursors: cursors } : {}),
+    },
+    participants,
+  };
+}
+
 function restoreRows(
   backup: BackupEnvelope,
   now: string,
-): { tables: BackupTableData; tabs: ChatTab[] } {
-  const tables = backup.tables;
-  if (tables.chatTabs !== undefined) return { tables, tabs: tables.chatTabs };
+): { tables: BackupTableData; tabs: ChatTab[]; participants?: TeamParticipant[] | undefined } {
+  const { tables, participants } = normalizeTeamRows(backup.tables, now);
+  if (tables.chatTabs !== undefined) return { tables, tabs: tables.chatTabs, participants };
   const backfilled = legacyTabRows(tables.chatThreads ?? [], now);
   // C-16: legacyTabRows deletes `:sdlc` threads, so their messages must go too — otherwise the
   // restored DB carries orphans that its own exporter/validator then rejects (L5).
@@ -182,6 +259,7 @@ function restoreRows(
       ...(chatMessages !== undefined ? { chatMessages } : {}),
     },
     tabs: backfilled.tabs,
+    participants,
   };
 }
 
@@ -240,6 +318,7 @@ async function replaceTables(
   attachments: NoteAttachment[],
   snapshot?: SnapshotData | (() => Promise<SnapshotData>),
   recordCount = Object.values(countsFor(tables)).reduce((sum, count) => sum + count, 0),
+  participants?: TeamParticipant[] | undefined,
 ): Promise<void> {
   // WR-10/D-20: the AI Office group is all-present or all-absent. A payload carrying only some
   // of the nine keys would wipe the group and restore nothing, so it is refused whole — and
@@ -347,6 +426,9 @@ async function replaceTables(
     // 37.1 WR-07: restore the log and its cursors with the transcript they belong to.
     await add(targetDb.teamMessages, tables.teamMessages);
     await add(targetDb.teamReadCursors, tables.teamReadCursors);
+    // 261130-hhd: participants are derived, never exported. Rebuild them inside the same
+    // replace transaction so a rollback restores the local rows too.
+    if (participants) await add(targetDb.teamParticipants, participants);
     await add(targetDb.activeTimers, tables.activeTimers);
     for (const setting of tables.settings ?? []) if (isSafeBackupSetting(setting.key)) await targetDb.settings.put(setting);
     if (snapshotData) await targetDb.settings.put({ key: 'last_pre_import_snapshot', value: snapshotData });
@@ -371,6 +453,7 @@ export async function restoreBackupPayload(backup: BackupEnvelope, targetDb: Tas
     prepareAttachments(normalized.tables.noteAttachments),
     () => captureSnapshot(targetDb, snapshotTime),
     totalRestored,
+    normalized.participants,
   );
   return { totalRestored, snapshotTime };
 }
