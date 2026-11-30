@@ -339,6 +339,18 @@ describe('AIChatDrawer grounded rendering and turn ownership', () => {
         ).toBe('Mở rộng phạm vi tìm kiếm')
       );
       // UI-SPEC: a refinement populates the input for the user to edit — no turn starts.
+      // Flush one macrotask so an accidental auto-send (which resolves asynchronously) is
+      // observable — otherwise `not.toHaveBeenCalled()` can pass before the send even starts.
+      // An accidental auto-send is observable only after the whole send prelude runs (thread
+      // read, config, compaction, intent route, tools) — measured ~70ms with a mutation that
+      // called handleSendTurn. A single macrotask flushed too early and passed falsely, so give
+      // the assertion a bounded window instead of a fixed tick.
+      // ponytail: 1.5s ceiling; raise it if the prelude grows (it is a negative assert, so a
+      // too-small window silently weakens the test).
+      const deadline = Date.now() + 1500;
+      while (Date.now() < deadline && run.mock.calls.length === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
       expect(run).not.toHaveBeenCalled();
     });
 

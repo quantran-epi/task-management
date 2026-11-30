@@ -153,3 +153,17 @@ Một vòng chạy lẻ báo 1 failed / 3 passed trong suite này; **không tái
 4/4 xanh, và mọi run gộp (6 suite + 7 suite) đều xanh. Không có log của lần fail. Ghi nhận để reviewer
 biết — **không** tính là fail của wave, không sửa gì thêm. Đã stub `fetch` reject trong `beforeEach`
 nên nguyên nhân network đã bị loại; nếu tái xuất hiện cần log `--reporter=verbose` của lần đó.
+
+## 14. R5-LOW-1: negative assert refinement chip không quan sát được
+
+Reviewer đúng: `expect(run).not.toHaveBeenCalled()` chạy ngay sau khi composer nhận label, nên một
+mutation "vừa điền vừa gửi" vẫn PASS. Nhưng cách sửa reviewer đề (`setTimeout 0`) **không đủ**: tôi đo
+bằng mutation thật (`onRefinementSelect` gọi thêm `handleSendTurn`) — send tới `runAiOrchestratorLoop`
+sau **~70ms** (prelude: thread read → config → compaction → intent route → tools), nên 1 macrotask vẫn
+pass giả. Sửa: cửa sổ bounded 1.5s (`while (Date.now() < deadline && calls === 0) await 10ms`) — vẫn là
+negative assert nhưng đủ dài để mutation bị bắt.
+
+Chứng minh:
+- mutation `handleSendTurn` trong `onRefinementSelect` ⇒ **FAIL** (`expected "runAiOrchestratorLoop" to
+  not be called at all, but actually been called 1 times`).
+- hoàn nguyên ⇒ **17/17 PASS**.
