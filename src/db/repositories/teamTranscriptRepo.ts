@@ -26,6 +26,30 @@ import { notifyAIChatSync } from '../../services/ai/aiSyncChannel';
 export { notifyAIChatSync };
 
 /**
+ * 261130-hhd Phase 1: every transcript/log/cursor write must name ONE owner database.
+ * An explicit foreign instance is a programming error; fail before any add/update/delete
+ * instead of splitting the chat row and its projection across two stores.
+ */
+export class DbOwnerMismatchError extends Error {
+  readonly code = 'DB_OWNER_MISMATCH';
+
+  constructor(helper: string) {
+    super(`${helper}: DB_OWNER_MISMATCH — caller passed a foreign database instance`);
+    this.name = 'DbOwnerMismatchError';
+  }
+}
+
+export function assertDbOwner(helper: string, owner: TaskPlannerDatabase, candidate: TaskPlannerDatabase): void {
+  if (candidate !== owner) throw new DbOwnerMismatchError(helper);
+}
+
+/** `''`/whitespace is an absent quote, never a reply address. */
+export function normalizeReplyToId(replyToId: string | undefined): string | undefined {
+  const normalized = replyToId?.trim();
+  return normalized ? normalized : undefined;
+}
+
+/**
  * Team transcript persistence (D-07, D-10, D-11, D-17, D-29, D-31).
  *
  * A thin layer over the existing `chatMessages` table — no duplicate message table, so
@@ -114,6 +138,8 @@ export async function saveTeamMessage(
   input: SaveTeamMessageInput,
   db: TaskPlannerDatabase = defaultDb
 ): Promise<ChatMessage> {
+  assertDbOwner('saveTeamMessage', db, db);
+  const replyToId = normalizeReplyToId(input.replyToId);
   const now = new Date().toISOString();
   const message: ChatMessage = {
     id: generateId(),
@@ -126,7 +152,7 @@ export async function saveTeamMessage(
     ...(input.agentKind ? { agentKind: input.agentKind } : {}),
     ...(input.messageKind ? { messageKind: input.messageKind } : {}),
     ...(input.targetAgentId ? { targetAgentId: input.targetAgentId } : {}),
-    ...(input.replyToId ? { replyToId: input.replyToId } : {}),
+    ...(replyToId ? { replyToId } : {}),
     ...(input.tokenUsage ? { tokenUsage: input.tokenUsage } : {}),
     ...(input.attachments && input.attachments.length > 0
       ? { attachments: [...input.attachments] }
@@ -147,6 +173,8 @@ import type { SaveMessageInput } from './chatRepo';
 import { ChatMessageGroundingSchema } from '../../services/ai/groundedAnswerSchemas';
 
 export type SaveRuntimeTeamMessageInput = SaveMessageInput & {
+  /** 261130-hhd: explicit owner; the runtime's `deps.db` must be this same instance. */
+  ownerDb?: TaskPlannerDatabase | undefined;
   teamId: string;
   from: string;
   to: string[];
@@ -165,6 +193,8 @@ export async function saveRuntimeTeamMessage(
   input: SaveRuntimeTeamMessageInput,
   db: TaskPlannerDatabase = defaultDb
 ): Promise<ChatMessage> {
+  assertDbOwner('saveRuntimeTeamMessage', input.ownerDb ?? db, db);
+  const replyToId = normalizeReplyToId(input.replyToId);
   if (input.grounding !== undefined) {
     const parsed = ChatMessageGroundingSchema.safeParse(input.grounding);
     if (!parsed.success) {
@@ -194,18 +224,20 @@ export async function saveRuntimeTeamMessage(
     ...(input.agentName ? { agentName: input.agentName } : {}),
     ...(input.agentKind ? { agentKind: input.agentKind } : {}),
     ...(input.messageKind ? { messageKind: input.messageKind } : {}),
-    ...(input.replyToId ? { replyToId: input.replyToId } : {}),
+    ...(replyToId ? { replyToId } : {}),
   };
   await db.transaction('rw', [db.chatMessages, db.chatThreads, db.teamMessages], async () => {
     await db.chatMessages.add(row);
     await db.chatThreads.update(input.threadId, { updatedAt: now });
-    await appendProjectionInTransaction(row, input, db);
+    await appendProjectionInTransaction(row, { ...input, replyToId }, db, db);
   });
   notifyAIChatSync({ type: 'message_saved', threadId: input.threadId });
   return row;
 }
 
 export interface DualWriteTeamMessageInput extends SaveTeamMessageInput {
+  /** 261130-hhd: explicit owner; a foreign instance is refused before either write. */
+  ownerDb?: TaskPlannerDatabase | undefined;
   teamId: string;
   from: string;
   to: string[];
@@ -226,6 +258,8 @@ export async function dualWriteTeamMessage(
   input: DualWriteTeamMessageInput,
   db: TaskPlannerDatabase = defaultDb
 ): Promise<{ chat: ChatMessage; log?: Awaited<ReturnType<typeof appendTeamMessageRow>> }> {
+  assertDbOwner('dualWriteTeamMessage', input.ownerDb ?? db, db);
+  const replyToId = normalizeReplyToId(input.replyToId);
   const now = new Date().toISOString();
   const chat: ChatMessage = {
     id: generateId(),
@@ -238,7 +272,7 @@ export async function dualWriteTeamMessage(
     ...(input.agentKind ? { agentKind: input.agentKind } : {}),
     ...(input.messageKind ? { messageKind: input.messageKind } : {}),
     ...(input.targetAgentId ? { targetAgentId: input.targetAgentId } : {}),
-    ...(input.replyToId ? { replyToId: input.replyToId } : {}),
+    ...(replyToId ? { replyToId } : {}),
     ...(input.tokenUsage ? { tokenUsage: input.tokenUsage } : {}),
     ...(input.attachments && input.attachments.length > 0
       ? { attachments: [...input.attachments] }
@@ -252,8 +286,8 @@ export async function dualWriteTeamMessage(
     async () => {
       await db.chatMessages.add(chat);
       await db.chatThreads.update(input.threadId, { updatedAt: now });
-      if (input.replyToId !== undefined && input.replyToId !== chat.id) {
-        await validateReplyTarget(input.replyToId, input.threadId, input.teamId, db);
+      if (replyToId !== undefined && replyToId !== chat.id) {
+        await validateReplyTarget(replyToId, input.threadId, input.teamId, db);
       }
       if (input.skipLog) return undefined;
       return appendTeamMessageRow(
@@ -274,7 +308,7 @@ export async function dualWriteTeamMessage(
           ...(input.logDeliversMessageId !== undefined
             ? { deliversMessageId: input.logDeliversMessageId }
             : {}),
-          ...(input.replyToId !== undefined ? { replyToId: input.replyToId } : {}),
+          ...(replyToId !== undefined ? { replyToId } : {}),
         },
         db
       );
@@ -302,13 +336,17 @@ export async function appendProjectionInTransaction(
     deliversMessageId?: string | undefined;
     replyToId?: string | undefined;
   },
-  db: TaskPlannerDatabase = defaultDb
+  db: TaskPlannerDatabase = defaultDb,
+  ownerDb?: TaskPlannerDatabase | undefined
 ): Promise<void> {
-  if (input.replyToId !== undefined) {
-    if (input.replyToId === row.id) {
+  const owner = ownerDb ?? db;
+  assertDbOwner('appendProjectionInTransaction', owner, db);
+  const replyToId = normalizeReplyToId(input.replyToId);
+  if (replyToId !== undefined) {
+    if (replyToId === row.id) {
       throw new ReplyValidationError('REPLY_TO_NOT_FOUND', 'replyToId không thể trỏ tới chính tin nhắn này');
     }
-    await validateReplyTarget(input.replyToId, input.threadId ?? row.threadId, input.teamId, db);
+    await validateReplyTarget(replyToId, input.threadId ?? row.threadId, input.teamId, db);
   }
   await appendTeamMessageRow(
     {
@@ -326,7 +364,7 @@ export async function appendProjectionInTransaction(
       ...(input.deliversMessageId !== undefined
         ? { deliversMessageId: input.deliversMessageId }
         : {}),
-      ...(input.replyToId !== undefined ? { replyToId: input.replyToId } : {}),
+      ...(replyToId !== undefined ? { replyToId } : {}),
     },
     db
   );

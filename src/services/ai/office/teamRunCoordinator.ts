@@ -96,6 +96,8 @@ import {
 } from './teamRunTelemetry';
 import { ensureTeamDocsReady } from '../../../db/repositories/teamDocsRepo';
 import {
+  assertDbOwner,
+  normalizeReplyToId,
   appendProjectionInTransaction,
   dualWriteTeamMessage,
   findCurrentSynthesisMessageId,
@@ -1428,6 +1430,27 @@ export function createTeamRunCoordinator(
             stopReason,
             incomplete: to !== 'done',
           });
+          // 261130-hhd: patch reports may have lost their projection (manual repair, older
+          // builds). Recreate it in THIS transaction with the same id/createdAt and the
+          // team's next seq. A settled/deleted row has no chat row, so nothing is appended.
+          const report = await db.chatMessages.get(reportId);
+          if (report && roster.lead && !(await db.teamMessages.get(reportId))) {
+            await appendProjectionInTransaction(
+              report,
+              {
+                teamId,
+                from: row.agentId,
+                to: [roster.lead.id],
+                kind: 'report',
+                assignmentId: row.id,
+                ...(row.instructionMessageId !== undefined
+                  ? { replyToId: row.instructionMessageId }
+                  : {}),
+              },
+              db,
+              db
+            );
+          }
         }
 
         // D-09: the one status writer, composed INSIDE this transaction so its get/put join
@@ -1813,7 +1836,10 @@ export function createTeamRunCoordinator(
        * insert a duplicate. Only non-status fields are written, so D-09 is untouched.
        */
       saveMessage: (async (input: Parameters<typeof innerSaveMessage>[0], inputDb: any) => {
-        const replyToId = replyTargetByAgent.get(agentId);
+        // 261130-hhd: this coordinator owns every transcript/log/cursor write for its turns.
+        // A runtime that supplies a different instance is a programming error, not a fallback.
+        assertDbOwner('saveMessage', db, inputDb ?? db);
+        const replyToId = normalizeReplyToId(replyTargetByAgent.get(agentId));
         const active = activeAssignmentByAgent.get(agentId);
         const isSynthesis = input.role === 'assistant' && input.messageKind === 'synthesis';
         const isMentionReply =
@@ -1875,7 +1901,10 @@ export function createTeamRunCoordinator(
               assignment.reportMessageId !== undefined ||
               TERMINAL_RUN_STATUSES.has(assignment.runStatus);
             if (settled) {
+              // 261130-hhd: a settled attempt owns NEITHER row. Deleting only the chat row
+              // left an orphan log bubble and stale cursor/notify state.
               await db.chatMessages.delete(row.id);
+              await db.teamMessages.delete(row.id);
               return;
             }
             await db.chatMessages.update(row.id, {
@@ -1898,6 +1927,7 @@ export function createTeamRunCoordinator(
                 assignmentId: active!.assignmentId,
                 ...(replyToId !== undefined ? { replyToId } : {}),
               },
+              db,
               db
             );
           }
@@ -3279,6 +3309,7 @@ export function createTeamRunCoordinator(
     // as if the text was never sent. Chat and routing projection commit together (261130-frt).
     const dual = await dualWriteTeamMessage(
       {
+        ownerDb: db,
         threadId: options.threadId,
         role: 'user',
         content: text,
@@ -3429,6 +3460,7 @@ export function createTeamRunCoordinator(
     const sender = roster.employees.find((entry) => entry.id === fromId);
     const dual = await dualWriteTeamMessage(
       {
+        ownerDb: db,
         threadId: options.threadId,
         role: 'assistant',
         content,
@@ -3836,6 +3868,7 @@ export function createTeamRunCoordinator(
         // that refuses. The ledger row is the single source of attempt status.
         const { chat: instructionRow } = await dualWriteTeamMessage(
           {
+            ownerDb: db,
             threadId: options.threadId,
             role: 'assistant',
             content: assignment.task,
