@@ -1,0 +1,138 @@
+[
+  {
+    "width": 1280,
+    "theme": "light",
+    "srOnly": {
+      "headerH": 39.61,
+      "headerBottom": 158.61,
+      "widgetH": 648,
+      "nextSiblingTop": 158.61,
+      "liveRect": {
+        "w": 1,
+        "h": 1
+      }
+    },
+    "removed": {
+      "headerH": 39.61,
+      "headerBottom": 158.61,
+      "widgetH": 648,
+      "nextSiblingTop": 158.61,
+      "liveRect": {
+        "w": 0,
+        "h": 0
+      }
+    },
+    "visible": {
+      "headerH": 39.61,
+      "headerBottom": 158.61,
+      "widgetH": 648,
+      "nextSiblingTop": 185.98,
+      "liveRect": {
+        "w": 293,
+        "h": 19.38
+      }
+    }
+  },
+  {
+    "width": 1280,
+    "theme": "dark",
+    "srOnly": {
+      "headerH": 39.61,
+      "headerBottom": 158.61,
+      "widgetH": 648,
+      "nextSiblingTop": 158.61,
+      "liveRect": {
+        "w": 1,
+        "h": 1
+      }
+    },
+    "removed": {
+      "headerH": 39.61,
+      "headerBottom": 158.61,
+      "widgetH": 648,
+      "nextSiblingTop": 158.61,
+      "liveRect": {
+        "w": 0,
+        "h": 0
+      }
+    },
+    "visible": {
+      "headerH": 39.61,
+      "headerBottom": 158.61,
+      "widgetH": 648,
+      "nextSiblingTop": 185.98,
+      "liveRect": {
+        "w": 293,
+        "h": 19.38
+      }
+    }
+  },
+  {
+    "width": 768,
+    "theme": "light",
+    "srOnly": {
+      "headerH": 91.61,
+      "headerBottom": 210.61,
+      "widgetH": 648,
+      "nextSiblingTop": 210.61,
+      "liveRect": {
+        "w": 1,
+        "h": 1
+      }
+    },
+    "removed": {
+      "headerH": 91.61,
+      "headerBottom": 210.61,
+      "widgetH": 648,
+      "nextSiblingTop": 210.61,
+      "liveRect": {
+        "w": 0,
+        "h": 0
+      }
+    },
+    "visible": {
+      "headerH": 91.61,
+      "headerBottom": 210.61,
+      "widgetH": 648,
+      "nextSiblingTop": 257.36,
+      "liveRect": {
+        "w": 165,
+        "h": 38.75
+      }
+    }
+  },
+  {
+    "width": 768,
+    "theme": "dark",
+    "srOnly": {
+      "headerH": 91.61,
+      "headerBottom": 210.61,
+      "widgetH": 648,
+      "nextSiblingTop": 210.61,
+      "liveRect": {
+        "w": 1,
+        "h": 1
+      }
+    },
+    "removed": {
+      "headerH": 91.61,
+      "headerBottom": 210.61,
+      "widgetH": 648,
+      "nextSiblingTop": 210.61,
+      "liveRect": {
+        "w": 0,
+        "h": 0
+      }
+    },
+    "visible": {
+      "headerH": 91.61,
+      "headerBottom": 210.61,
+      "widgetH": 648,
+      "nextSiblingTop": 257.36,
+      "liveRect": {
+        "w": 165,
+        "h": 38.75
+      }
+    }
+  }
+]

@@ -1,41 +1,38 @@
-# Coordinator context — Unified AI Engine
+# coordinator — INDEX
 
-Cập nhật: 2026-11-30 · Branch `pre-v1.6-baseline` · Coordinator session: `task-management-67`
+Cập nhật: 2026-12-01 00:20 · Branch `pre-v1.6-baseline` · Coordinator session: `task-management-67`
 
-## Mục tiêu dài hạn
+## Uỷ nhiệm đêm (từ sếp 951666571)
 
-Một engine duy nhất cho 3 surface: AI chat drawer (team 1 agent ẩn danh), AI chat team, game modal.
-Gates: cross-review toàn team mỗi part; sau tất cả parts → 3 vòng review liên tiếp zero findings; UAT tự động dữ liệu thật + LLM thật, không human. Nguồn: `.planning/GOAL-UNIFIED-AI-ENGINE.md`, `.planning/CHECKPOINT-UNIFIED-AI-ENGINE.md`.
+Làm tới production ready, tự quyết, không hỏi, sáng mai xem kết quả. Chi tiết `.workspace/coordinator/night-run.md`.
 
-## Mô hình vận hành (bắt buộc)
+## Trạng thái
 
-- Worker = **session Claude Code thật** trong Terminal, mở bằng `npm run worker:session:open -- --session <name> --cwd <repo> --apply`. KHÔNG dùng subagent để thay worker.
-- Giao việc bằng SendMessage tới tên session; worker báo cáo ngược bằng SendMessage tới `task-management-67`.
-- 7 worker: solution-architect, solution-architecture-reviewer, implement-worker, uiux-designer, uiux-reviewer, code-reviewer, automation-tester. Tên session dùng dấu `-` (không dấu cách).
-- Đóng worker: `worker:session:plan` + `worker:session:close --confirmed --apply` với danh sách ListAgents realtime. Cấm kill, cấm đóng coordinator.
-- Recycle khi worker compact nhiều lần: cập nhật `.workspace/<worker>.md` trước, close, spawn lại, bảo đọc file context của nó.
-- Mỗi worker 1 file `.workspace/<worker>.md`; coordinator rà và ghi `.workspace/coordinator.md`.
+- **Task 1**: HEAD **`89400fd4`** (chưa push). Code + test xong.
+  - `5abe2eba` — R4-L4 tag row co giãn (`flexShrink: 1` + `minWidth: 0`), đo 768: row vừa khung, 0 tag clip/tràn.
+  - `5eea0fa5` — khôi phục 2 case chip hành vi sống (candidate/refinement) + `asyncUtilTimeout: 5000` file-scope + assert âm `grounded-bubble` đếm chênh lệch.
+  - `8e61df0d` plan Task 2 A→E; `4e766b8a` chốt định nghĩa 6-suite.
+  - `d6569db5` — R5-L1: case refinement "never auto-sends" dùng cửa sổ bounded 1.5s (mutation chứng minh FAIL khi chip tự gửi).
+  - `89400fd4` — R5-L1: live region `ai-turn-status-live` chuyển sr-only (1×1, clip), giữ `role=status`/`aria-live`.
+  - **code-reviewer**: R5 = 0/0/0/1-LOW (đóng ở `d6569db5`). **uiux-reviewer**: R5 = 1 LOW (đóng ở `89400fd4`), **R6 = ZERO**.
+  - Định nghĩa 6-suite chuẩn = `AIChatDrawer` 30 + `GroundedWiring` 17 + `Retry` 6 + `Indicator` 14 + `Widget` 19 + `GameFlowV3` 6 = **92**. Coordinator tự chạy trên `89400fd4`: **92/92 pass**; tsc chỉ lỗi `form.tsx` (foreign); eslint scoped 0 error; `git diff --check` sạch.
+  - **Còn chờ**: code-reviewer Round 6, automation-tester Mốc 4 (6 suite ×3 + regression ×2 + UAT 8/8).
+- **Task 2**: DESIGN Rev 5 APPROVE IMPLEMENT + plan `8e61df0d`. **Đang chờ Rev 6**: code-reviewer phát hiện lỗ hổng thứ tự — P1 đòi thread tồn tại + assert `game:<teamId>` nhưng thread game chỉ tạo ở Task D; hiện game dùng `conversationKeyOf({conversationId:'ai-office-game'})` (`aiOfficeGameChat.ts:92-97,225-226`). Coordinator chốt hướng A: Task A chỉ drawer, game port cùng commit Task D. Đã giao solution-architect amend Rev 6 + reviewer rà.
+- Gateway: chỉ `cc-high` → `deepseek-v4-1-flash-1017`; `cc-low`/`cc-medium` remap sang model ngoài duyệt.
 
-## Trạng thái hiện tại
+## Backlog (không làm trong wave)
 
-- Phase 1 xong + push. Phase 2 Task 1 commit `0cc5711d` nhưng còn 8 finding mở.
-- Quick `261130-q5y` là wave fix; thư mục `.planning/quick/261130-q5y-fix-to-n-b-finding-m-phase-2-task-1-unif/`.
-- Đã mở `solution-architect` + `implement-worker`; đã giao architect thiết kế (DESIGN.md + `.workspace/solution-architect.md`).
-- Subagent planner/architect trước đó đã bị dừng, không ghi file.
+`.workspace/coordinator/backlog.md` — dead grounded surface, 2 test schema stale, `--danger` 4.42:1, shim vitest, candidate chip gửi `sectionAnchor`, Notification flaky 1 lần.
 
-## Đã xong (quick 261130-ptc)
+## Mục lục file chi tiết
 
-`scripts/TELEGRAM_BRIDGE.md`: coordinator = session hiện tại; 7 worker + review chéo zero findings; monitor Telegram restart không downtime; `.workspace/<worker>.md`; automation tester phải test dữ liệu thật + UAT thật. Push tới `545c5404`.
+| File | Nội dung | Cập nhật |
+|---|---|---|
+| [night-run.md](night-run.md) | Uỷ nhiệm đêm, DoD, ràng buộc, bảng đóng DoD | 2026-12-01 |
+| [backlog.md](backlog.md) | Việc tách riêng sau wave (6 mục) | 2026-12-01 |
 
-## Chưa làm
+## Bước tiếp theo
 
-Phase 2 Task 2-4: adapter 3 shell dùng chung runtime, tool parity + compaction, FIFO queue đầy đủ, persistence game chat.
-Phase 3: routing 2 chiều, history view + search, seen/cursor, background lifecycle, DLP gate trước `saveMessage`, UAT LLM thật + Oracle thật.
-
-## Ràng buộc an toàn
-
-- Không `reset --hard`, không force push. Push chỉ khi sếp yêu cầu.
-- Không credential trong repo/planning/log/commit.
-- DLP: tool output Oracle/SSH không vào transcript/backup.
-- Scoped vitest only; không `npm test` full.
-- Coordinator không tự sửa code ứng dụng — chỉ giao việc, rà soát, báo cáo.
+1. Đủ code-reviewer Round 6 + Mốc 4 sạch → commit docs checkpoint → **push** Task 1.
+2. Báo Telegram mốc Task 1 accepted.
+3. Thả implement-worker vào Task 2 Task A (golden capture TRƯỚC refactor).

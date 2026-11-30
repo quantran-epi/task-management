@@ -1,0 +1,2869 @@
+{
+  "base": "http://127.0.0.1:51206/task-management/",
+  "evidence": [
+    {
+      "theme": "light",
+      "vp": 1280,
+      "state": "queue",
+      "paneWidth": 293,
+      "fakeWidth": null,
+      "headerWidth": 293,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 106.75,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 114.75,
+      "rowRightGap": 0,
+      "availableRowWidth": 261,
+      "rowWidth": 146.25,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 1070.75,
+          "right": 1217,
+          "top": 128.296875,
+          "bottom": 148.296875,
+          "width": 146.25
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1280-light-queue-pane.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 1280,
+      "state": "queue",
+      "paneWidth": 320,
+      "fakeWidth": 320,
+      "headerWidth": 320,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 133.75,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 141.75,
+      "rowRightGap": 0,
+      "availableRowWidth": 288,
+      "rowWidth": 146.25,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 1117.75,
+          "right": 1264,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 146.25
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1280-light-queue-w320.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 1280,
+      "state": "queue",
+      "paneWidth": 380,
+      "fakeWidth": 380,
+      "headerWidth": 380,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 193.75,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 201.75,
+      "rowRightGap": 0,
+      "availableRowWidth": 348,
+      "rowWidth": 146.25,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 1117.75,
+          "right": 1264,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 146.25
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1280-light-queue-w380.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 1280,
+      "state": "both",
+      "paneWidth": 293,
+      "fakeWidth": null,
+      "headerWidth": 293,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 116.69,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 124.69,
+      "rowRightGap": 0,
+      "availableRowWidth": 261,
+      "rowWidth": 136.31,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 1080.6875,
+          "right": 1217,
+          "top": 128.296875,
+          "bottom": 148.296875,
+          "width": 136.3125
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1280-light-both-pane.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 1280,
+      "state": "both",
+      "paneWidth": 320,
+      "fakeWidth": 320,
+      "headerWidth": 320,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 143.69,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 151.69,
+      "rowRightGap": 0,
+      "availableRowWidth": 288,
+      "rowWidth": 136.31,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 1127.6875,
+          "right": 1264,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 136.3125
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1280-light-both-w320.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 1280,
+      "state": "both",
+      "paneWidth": 380,
+      "fakeWidth": 380,
+      "headerWidth": 380,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 203.69,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 211.69,
+      "rowRightGap": 0,
+      "availableRowWidth": 348,
+      "rowWidth": 136.31,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 1127.6875,
+          "right": 1264,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 136.3125
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1280-light-both-w380.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 1024,
+      "state": "queue",
+      "paneWidth": 229,
+      "fakeWidth": null,
+      "headerWidth": 229,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 42.75,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 50.75,
+      "rowRightGap": 0,
+      "availableRowWidth": 197,
+      "rowWidth": 146.25,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 814.75,
+          "right": 961,
+          "top": 128.296875,
+          "bottom": 148.296875,
+          "width": 146.25
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1024-light-queue-pane.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 1024,
+      "state": "queue",
+      "paneWidth": 320,
+      "fakeWidth": 320,
+      "headerWidth": 320,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 133.75,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 141.75,
+      "rowRightGap": 0,
+      "availableRowWidth": 288,
+      "rowWidth": 146.25,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 861.75,
+          "right": 1008,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 146.25
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1024-light-queue-w320.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 1024,
+      "state": "queue",
+      "paneWidth": 380,
+      "fakeWidth": 380,
+      "headerWidth": 380,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 193.75,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 201.75,
+      "rowRightGap": 0,
+      "availableRowWidth": 348,
+      "rowWidth": 146.25,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 861.75,
+          "right": 1008,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 146.25
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1024-light-queue-w380.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 1024,
+      "state": "both",
+      "paneWidth": 229,
+      "fakeWidth": null,
+      "headerWidth": 229,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 52.69,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 60.69,
+      "rowRightGap": 0,
+      "availableRowWidth": 197,
+      "rowWidth": 136.31,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 824.6875,
+          "right": 961,
+          "top": 128.296875,
+          "bottom": 148.296875,
+          "width": 136.3125
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1024-light-both-pane.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 1024,
+      "state": "both",
+      "paneWidth": 320,
+      "fakeWidth": 320,
+      "headerWidth": 320,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 143.69,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 151.69,
+      "rowRightGap": 0,
+      "availableRowWidth": 288,
+      "rowWidth": 136.31,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 871.6875,
+          "right": 1008,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 136.3125
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1024-light-both-w320.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 1024,
+      "state": "both",
+      "paneWidth": 380,
+      "fakeWidth": 380,
+      "headerWidth": 380,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 203.69,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 211.69,
+      "rowRightGap": 0,
+      "availableRowWidth": 348,
+      "rowWidth": 136.31,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 871.6875,
+          "right": 1008,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 136.3125
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1024-light-both-w380.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 768,
+      "state": "queue",
+      "paneWidth": 165,
+      "fakeWidth": null,
+      "headerWidth": 165,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 133,
+      "titleTooShort": false,
+      "rowOnOwnLine": true,
+      "rowLeftGap": 0,
+      "rowRightGap": 0,
+      "availableRowWidth": 133,
+      "rowWidth": 133,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 572,
+          "right": 705,
+          "top": 157.609375,
+          "bottom": 177.609375,
+          "width": 133
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-768-light-queue-pane.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 768,
+      "state": "queue",
+      "paneWidth": 320,
+      "fakeWidth": 320,
+      "headerWidth": 320,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 133.75,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 141.75,
+      "rowRightGap": 0,
+      "availableRowWidth": 288,
+      "rowWidth": 146.25,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 605.75,
+          "right": 752,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 146.25
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-768-light-queue-w320.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 768,
+      "state": "queue",
+      "paneWidth": 380,
+      "fakeWidth": 380,
+      "headerWidth": 380,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 193.75,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 201.75,
+      "rowRightGap": 0,
+      "availableRowWidth": 348,
+      "rowWidth": 146.25,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 605.75,
+          "right": 752,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 146.25
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-768-light-queue-w380.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 768,
+      "state": "both",
+      "paneWidth": 165,
+      "fakeWidth": null,
+      "headerWidth": 165,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 133,
+      "titleTooShort": false,
+      "rowOnOwnLine": true,
+      "rowLeftGap": 0,
+      "rowRightGap": 0,
+      "availableRowWidth": 133,
+      "rowWidth": 133,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 572,
+          "right": 705,
+          "top": 157.609375,
+          "bottom": 201.609375,
+          "width": 133
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-768-light-both-pane.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 768,
+      "state": "both",
+      "paneWidth": 320,
+      "fakeWidth": 320,
+      "headerWidth": 320,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 143.69,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 151.69,
+      "rowRightGap": 0,
+      "availableRowWidth": 288,
+      "rowWidth": 136.31,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 615.6875,
+          "right": 752,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 136.3125
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-768-light-both-w320.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 768,
+      "state": "both",
+      "paneWidth": 380,
+      "fakeWidth": 380,
+      "headerWidth": 380,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 203.69,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 211.69,
+      "rowRightGap": 0,
+      "availableRowWidth": 348,
+      "rowWidth": 136.31,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 615.6875,
+          "right": 752,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 136.3125
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-768-light-both-w380.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 375,
+      "state": "queue",
+      "paneWidth": 67,
+      "fakeWidth": null,
+      "headerWidth": 66.75,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [
+        "Đang xếp hàng · 3 lượt"
+      ],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 34.75,
+      "titleTooShort": true,
+      "rowOnOwnLine": true,
+      "rowLeftGap": 0,
+      "rowRightGap": 0,
+      "availableRowWidth": 34.75,
+      "rowWidth": 34.75,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 277.25,
+          "right": 312,
+          "top": 134.609375,
+          "bottom": 154.609375,
+          "width": 34.75
+        }
+      ],
+      "excluded": "pane-too-narrow (workbench artifact)",
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-375-light-queue-pane.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 375,
+      "state": "queue",
+      "paneWidth": 320,
+      "fakeWidth": 320,
+      "headerWidth": 320,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 133.75,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 141.75,
+      "rowRightGap": 0,
+      "availableRowWidth": 288,
+      "rowWidth": 146.25,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 212.75,
+          "right": 359,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 146.25
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-375-light-queue-w320.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 375,
+      "state": "queue",
+      "paneWidth": 380,
+      "fakeWidth": 380,
+      "headerWidth": 380,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 193.75,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 201.75,
+      "rowRightGap": 0,
+      "availableRowWidth": 348,
+      "rowWidth": 146.25,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 212.75,
+          "right": 359,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 146.25
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-375-light-queue-w380.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 375,
+      "state": "both",
+      "paneWidth": 67,
+      "fakeWidth": null,
+      "headerWidth": 66.75,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [
+        "Chờ phê duyệt"
+      ],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 34.75,
+      "titleTooShort": true,
+      "rowOnOwnLine": true,
+      "rowLeftGap": 0,
+      "rowRightGap": 0,
+      "availableRowWidth": 34.75,
+      "rowWidth": 34.75,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 277.25,
+          "right": 312,
+          "top": 134.609375,
+          "bottom": 178.609375,
+          "width": 34.75
+        }
+      ],
+      "excluded": "pane-too-narrow (workbench artifact)",
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-375-light-both-pane.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 375,
+      "state": "both",
+      "paneWidth": 320,
+      "fakeWidth": 320,
+      "headerWidth": 320,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 143.69,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 151.69,
+      "rowRightGap": 0,
+      "availableRowWidth": 288,
+      "rowWidth": 136.31,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 222.6875,
+          "right": 359,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 136.3125
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-375-light-both-w320.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "light",
+      "vp": 375,
+      "state": "both",
+      "paneWidth": 380,
+      "fakeWidth": 380,
+      "headerWidth": 380,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 203.69,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 211.69,
+      "rowRightGap": 0,
+      "availableRowWidth": 348,
+      "rowWidth": 136.31,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 222.6875,
+          "right": 359,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 136.3125
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-375-light-both-w380.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 1280,
+      "state": "queue",
+      "paneWidth": 293,
+      "fakeWidth": null,
+      "headerWidth": 293,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 106.75,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 114.75,
+      "rowRightGap": 0,
+      "availableRowWidth": 261,
+      "rowWidth": 146.25,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 1070.75,
+          "right": 1217,
+          "top": 128.296875,
+          "bottom": 148.296875,
+          "width": 146.25
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1280-dark-queue-pane.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 1280,
+      "state": "queue",
+      "paneWidth": 320,
+      "fakeWidth": 320,
+      "headerWidth": 320,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 133.75,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 141.75,
+      "rowRightGap": 0,
+      "availableRowWidth": 288,
+      "rowWidth": 146.25,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 1117.75,
+          "right": 1264,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 146.25
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1280-dark-queue-w320.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 1280,
+      "state": "queue",
+      "paneWidth": 380,
+      "fakeWidth": 380,
+      "headerWidth": 380,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 193.75,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 201.75,
+      "rowRightGap": 0,
+      "availableRowWidth": 348,
+      "rowWidth": 146.25,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 1117.75,
+          "right": 1264,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 146.25
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1280-dark-queue-w380.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 1280,
+      "state": "both",
+      "paneWidth": 293,
+      "fakeWidth": null,
+      "headerWidth": 293,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 116.69,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 124.69,
+      "rowRightGap": 0,
+      "availableRowWidth": 261,
+      "rowWidth": 136.31,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 1080.6875,
+          "right": 1217,
+          "top": 128.296875,
+          "bottom": 148.296875,
+          "width": 136.3125
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1280-dark-both-pane.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 1280,
+      "state": "both",
+      "paneWidth": 320,
+      "fakeWidth": 320,
+      "headerWidth": 320,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 143.69,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 151.69,
+      "rowRightGap": 0,
+      "availableRowWidth": 288,
+      "rowWidth": 136.31,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 1127.6875,
+          "right": 1264,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 136.3125
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1280-dark-both-w320.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 1280,
+      "state": "both",
+      "paneWidth": 380,
+      "fakeWidth": 380,
+      "headerWidth": 380,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 203.69,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 211.69,
+      "rowRightGap": 0,
+      "availableRowWidth": 348,
+      "rowWidth": 136.31,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 1127.6875,
+          "right": 1264,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 136.3125
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1280-dark-both-w380.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 1024,
+      "state": "queue",
+      "paneWidth": 229,
+      "fakeWidth": null,
+      "headerWidth": 229,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 42.75,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 50.75,
+      "rowRightGap": 0,
+      "availableRowWidth": 197,
+      "rowWidth": 146.25,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 814.75,
+          "right": 961,
+          "top": 128.296875,
+          "bottom": 148.296875,
+          "width": 146.25
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1024-dark-queue-pane.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 1024,
+      "state": "queue",
+      "paneWidth": 320,
+      "fakeWidth": 320,
+      "headerWidth": 320,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 133.75,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 141.75,
+      "rowRightGap": 0,
+      "availableRowWidth": 288,
+      "rowWidth": 146.25,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 861.75,
+          "right": 1008,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 146.25
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1024-dark-queue-w320.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 1024,
+      "state": "queue",
+      "paneWidth": 380,
+      "fakeWidth": 380,
+      "headerWidth": 380,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 193.75,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 201.75,
+      "rowRightGap": 0,
+      "availableRowWidth": 348,
+      "rowWidth": 146.25,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 861.75,
+          "right": 1008,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 146.25
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1024-dark-queue-w380.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 1024,
+      "state": "both",
+      "paneWidth": 229,
+      "fakeWidth": null,
+      "headerWidth": 229,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 52.69,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 60.69,
+      "rowRightGap": 0,
+      "availableRowWidth": 197,
+      "rowWidth": 136.31,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 824.6875,
+          "right": 961,
+          "top": 128.296875,
+          "bottom": 148.296875,
+          "width": 136.3125
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1024-dark-both-pane.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 1024,
+      "state": "both",
+      "paneWidth": 320,
+      "fakeWidth": 320,
+      "headerWidth": 320,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 143.69,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 151.69,
+      "rowRightGap": 0,
+      "availableRowWidth": 288,
+      "rowWidth": 136.31,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 871.6875,
+          "right": 1008,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 136.3125
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1024-dark-both-w320.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 1024,
+      "state": "both",
+      "paneWidth": 380,
+      "fakeWidth": 380,
+      "headerWidth": 380,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 203.69,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 211.69,
+      "rowRightGap": 0,
+      "availableRowWidth": 348,
+      "rowWidth": 136.31,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 871.6875,
+          "right": 1008,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 136.3125
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-1024-dark-both-w380.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 768,
+      "state": "queue",
+      "paneWidth": 165,
+      "fakeWidth": null,
+      "headerWidth": 165,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 133,
+      "titleTooShort": false,
+      "rowOnOwnLine": true,
+      "rowLeftGap": 0,
+      "rowRightGap": 0,
+      "availableRowWidth": 133,
+      "rowWidth": 133,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 572,
+          "right": 705,
+          "top": 157.609375,
+          "bottom": 177.609375,
+          "width": 133
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-768-dark-queue-pane.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 768,
+      "state": "queue",
+      "paneWidth": 320,
+      "fakeWidth": 320,
+      "headerWidth": 320,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 133.75,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 141.75,
+      "rowRightGap": 0,
+      "availableRowWidth": 288,
+      "rowWidth": 146.25,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 605.75,
+          "right": 752,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 146.25
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-768-dark-queue-w320.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 768,
+      "state": "queue",
+      "paneWidth": 380,
+      "fakeWidth": 380,
+      "headerWidth": 380,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 193.75,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 201.75,
+      "rowRightGap": 0,
+      "availableRowWidth": 348,
+      "rowWidth": 146.25,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 605.75,
+          "right": 752,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 146.25
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-768-dark-queue-w380.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 768,
+      "state": "both",
+      "paneWidth": 165,
+      "fakeWidth": null,
+      "headerWidth": 165,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 133,
+      "titleTooShort": false,
+      "rowOnOwnLine": true,
+      "rowLeftGap": 0,
+      "rowRightGap": 0,
+      "availableRowWidth": 133,
+      "rowWidth": 133,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 572,
+          "right": 705,
+          "top": 157.609375,
+          "bottom": 201.609375,
+          "width": 133
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-768-dark-both-pane.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 768,
+      "state": "both",
+      "paneWidth": 320,
+      "fakeWidth": 320,
+      "headerWidth": 320,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 143.69,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 151.69,
+      "rowRightGap": 0,
+      "availableRowWidth": 288,
+      "rowWidth": 136.31,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 615.6875,
+          "right": 752,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 136.3125
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-768-dark-both-w320.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 768,
+      "state": "both",
+      "paneWidth": 380,
+      "fakeWidth": 380,
+      "headerWidth": 380,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 203.69,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 211.69,
+      "rowRightGap": 0,
+      "availableRowWidth": 348,
+      "rowWidth": 136.31,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 615.6875,
+          "right": 752,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 136.3125
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-768-dark-both-w380.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 375,
+      "state": "queue",
+      "paneWidth": 67,
+      "fakeWidth": null,
+      "headerWidth": 66.75,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [
+        "Đang xếp hàng · 3 lượt"
+      ],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 34.75,
+      "titleTooShort": true,
+      "rowOnOwnLine": true,
+      "rowLeftGap": 0,
+      "rowRightGap": 0,
+      "availableRowWidth": 34.75,
+      "rowWidth": 34.75,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 277.25,
+          "right": 312,
+          "top": 135.609375,
+          "bottom": 155.609375,
+          "width": 34.75
+        }
+      ],
+      "excluded": "pane-too-narrow (workbench artifact)",
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-375-dark-queue-pane.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 375,
+      "state": "queue",
+      "paneWidth": 320,
+      "fakeWidth": 320,
+      "headerWidth": 320,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 133.75,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 141.75,
+      "rowRightGap": 0,
+      "availableRowWidth": 288,
+      "rowWidth": 146.25,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 212.75,
+          "right": 359,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 146.25
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-375-dark-queue-w320.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 375,
+      "state": "queue",
+      "paneWidth": 380,
+      "fakeWidth": 380,
+      "headerWidth": 380,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Đang xếp hàng · 3 lượt",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 193.75,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 201.75,
+      "rowRightGap": 0,
+      "availableRowWidth": 348,
+      "rowWidth": 146.25,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 212.75,
+          "right": 359,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 146.25
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px"
+        ]
+      },
+      "screenshot": "r4-375-dark-queue-w380.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 375,
+      "state": "both",
+      "paneWidth": 67,
+      "fakeWidth": null,
+      "headerWidth": 66.75,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [
+        "Chờ phê duyệt"
+      ],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 34.75,
+      "titleTooShort": true,
+      "rowOnOwnLine": true,
+      "rowLeftGap": 0,
+      "rowRightGap": 0,
+      "availableRowWidth": 34.75,
+      "rowWidth": 34.75,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 277.25,
+          "right": 312,
+          "top": 134.609375,
+          "bottom": 178.609375,
+          "width": 34.75
+        }
+      ],
+      "excluded": "pane-too-narrow (workbench artifact)",
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-375-dark-both-pane.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 375,
+      "state": "both",
+      "paneWidth": 320,
+      "fakeWidth": 320,
+      "headerWidth": 320,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 143.69,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 151.69,
+      "rowRightGap": 0,
+      "availableRowWidth": 288,
+      "rowWidth": 136.31,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 222.6875,
+          "right": 359,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 136.3125
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-375-dark-both-w320.png",
+      "pageErrors": []
+    },
+    {
+      "theme": "dark",
+      "vp": 375,
+      "state": "both",
+      "paneWidth": 380,
+      "fakeWidth": 380,
+      "headerWidth": 380,
+      "headerOverflow": 0,
+      "titleRowOverlapArea": 0,
+      "titleTagOverlapAreas": [
+        {
+          "text": "Chờ phê duyệt",
+          "overlapWithTitle": 0
+        },
+        {
+          "text": "+3",
+          "overlapWithTitle": 0
+        }
+      ],
+      "tagClipped": [],
+      "tagsEscapedRightPx": 0,
+      "titleVisibleWidth": 203.69,
+      "titleTooShort": false,
+      "rowOnOwnLine": false,
+      "rowLeftGap": 211.69,
+      "rowRightGap": 0,
+      "availableRowWidth": 348,
+      "rowWidth": 136.31,
+      "rowWiderThanPane": false,
+      "rowEdgeToHeaderEdgePx": 16,
+      "wrapMisaligned": false,
+      "headerJustify": "space-between",
+      "rowJustify": "flow-end",
+      "rowLineRects": [
+        {
+          "left": 222.6875,
+          "right": 359,
+          "top": 9.296875,
+          "bottom": 29.296875,
+          "width": 136.3125
+        }
+      ],
+      "excluded": null,
+      "titleTruncated": true,
+      "rowOverflow": 0,
+      "headerLines": 1,
+      "rowLines": 1,
+      "bodyOverflowX": 0,
+      "injected": {
+        "mode": "injected",
+        "headerFlexWrap": "wrap",
+        "rowFlexShrink": "1",
+        "titleMinWidth": "0px",
+        "titleFlex": "1 1 0px",
+        "tagFontSizes": [
+          "12px",
+          "12px"
+        ]
+      },
+      "screenshot": "r4-375-dark-both-w380.png",
+      "pageErrors": []
+    }
+  ]
+}

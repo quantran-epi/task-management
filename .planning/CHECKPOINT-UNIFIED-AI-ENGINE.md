@@ -48,28 +48,19 @@ Verify: coordinator 211/211; backup/runtime/dual-write 113/113; transcript 33/33
 
 ## Phase 2 — unify runtime (ĐANG LÀM)
 
-Task 1 — ĐÃ COMMIT `0cc5711d`: conversation-keyed runtime registry.
+Task 1 — foundation code xong, vòng review code+UI đã sạch, chờ Mốc 4 (UAT thật) trên `e211f5c4`:
 
-- File: `src/components/ai/runtime/conversationRuntimeRegistry.ts` (mới), `tabRuntimes.ts`, `requestRegistry.ts`, `useChatTurn.ts`, `chatTurnRuntime.ts`, `AIChatDrawer.tsx`, `AIOfficeGame.tsx`; test mới `tests/ai/conversationRuntimeRegistry.test.ts` + cập nhật test drawer.
-- Verify: targeted 4 file 73/73; tsc sạch; scoped eslint sạch; `git diff --check` sạch.
-- Pre-existing fail ngoài scope: `tests/ai/AIChatDrawerRetry.test.tsx:176`.
+- Commits: `e812ded7` (registry), `436e26ab` (useChatTurn), `6a2e6d8c` (drawer), `d0519911` (game), `ac40083a` (app-exit/copy), `d822a6a5` (review fix A/B), `e7213ef3` (review C/D/E + UIUX), `1deefe17` (signal pin), `a4b0e437` (R2 fix), `19f21cfb` (flaky fetch), `abac68b4` (UIUX R3), `a4fcf012` (bug onFreshLookup + GroundedWiring), `36674aac` (stale test expectations), `4c1d7ba2` (Bubble export), `6fc95b55` (R4-L4 header wrap), `5abe2eba` (R4-L4 tag row co giãn), `5eea0fa5` (khôi phục 2 case chip sống + `asyncUtilTimeout: 5000`), `8e61df0d` (plan Task 2), `4e766b8a` (chốt định nghĩa 6-suite), `d6569db5` (R5-L1: cửa sổ bounded cho case refinement), `89400fd4` (R5-L1: live region sr-only), `4926e1fd` (R6-L1: siết cửa sổ về 500ms), `e211f5c4` (R6-flake: `asyncUtilTimeout` file-scope cho `AIChatDrawer.test.tsx`).
+- Kết quả: 8 finding gốc đóng hết; registry là owner duy nhất của turn lifecycle; unmount = releaseView; queue qua submit; game giữ state + Stop riêng; app-exit abortAll; DLP-shared refusal copy.
+- Định nghĩa "6 suite" chuẩn (automation-tester, chốt 2026-12-01): `AIChatDrawer` 30 + `GroundedWiring` 17 + `Retry` 6 + `ActiveAiTurnIndicator` 14 + `AiChatWidget` 19 + `aiOfficeGameFlowV3` 6 = **92** trên `5eea0fa5`. `AIChatDrawerNotification` (4) và `ChatMessageBubble` (27) vẫn chạy trong verify nhưng không tính vào con số này.
+- Baseline so sánh: `545c5404` 35 fail → `5bc4abdd` 0 fail; 0 test mới fail; 5 case test bị gỡ đã chứng minh là dead code gỡ từ `38fcd9ed` (2026-11-26, trước wave). Code reviewer Round 4 bắt 2 case trong đó phủ hành vi CÒN SỐNG (candidate chip, refinement chip) → đã khôi phục ở `5eea0fa5`, không tính là dead code nữa.
+- M-1 chốt: composer disable khi stream là hành vi đúng (guard HEAD); queue UI chỉ mở ở approval-park / retry / game chat.
+- Dead surface (KHÔNG xoá trong wave, backlog riêng): `executeGroundedTurn`, `setGroundedTurnTestHooks.*`, `routedScopeByTab`, nhánh `clarifyByTab`. LIVE (giữ): GroundedAnswerCard/EvidenceOnlyCard/SeedEntityCard render path + synthesize evidence + DLP `grounding`.
+- Đang chờ Mốc 4 trên `e211f5c4` (automation-tester): 6 suite gộp ×3–6 + regression 111 ×2 + UAT 8/8. Đã có: code-reviewer **Round 7 = ZERO**, uiux-reviewer **Round 6 = ZERO**; automation-tester 5 run suite trên `e211f5c4` đều 92/92; coordinator tự chạy 6 suite = 92/92, regression = 111/111, tsc chỉ lỗi `form.tsx` (foreign), eslint scoped sạch, `git diff --check` sạch.
+- LOW đã-biết-và-chấp-nhận (code-reviewer Round 7): cửa sổ poll 500ms của case refinement là negative assert phụ thuộc thời gian — nếu prelude vượt 500ms sau này thì test yếu đi; trần đã ghi `ponytail:` trong test. Chi phí test, không chặn push.
 
-Finding mở HIGH từ architecture review (phải fix trước khi accept Task 1):
-
-- HIGH — `useChatTurn.ts:84-156,190-194,230-235` vẫn lấy runtime từ `globalScopeTurnRuntimes`/`createChatTurnRuntime` mới, không qua `ConversationRuntimeRegistry`; `globalConversationRuntimes` chỉ khai báo + delete khi unmount, không ai set → cleanup no-op. Host unmount vẫn abort turn đang chạy.
-- HIGH — `AIChatDrawer.tsx:1425-1440` approval owner: snapshot key `conversation:<id>` nhưng patch vào store keyed tabId → `pendingConfirmation` không được clear, UI còn card ma.
-- MEDIUM — `conversationRuntimeRegistry.ts:74-83` + `AIChatDrawer.tsx:789-794` tạo deps placeholder `{} as ChatTurnRuntimeDeps` và cache vĩnh viễn → `start()` crash tại `deps.db.chatMessages`.
-
-Finding mở của Task 1 (đã giao implement, gộp vào wave fix Task 2):
-
-1. MEDIUM — `AIChatDrawer.tsx:1465,1471` vẫn gọi `runtime.start()` + guard `isRunning()`, nên tin gửi lúc AI đang trả lời bị DROP. Phải route qua `registry.submit(key, request)` với `clientTurnId`.
-2. MEDIUM — `submit()` không truyền `createDeps` → runtime deps rỗng nếu chưa `get()`. Cần deps factory ở `submit` hoặc global factory.
-3. MEDIUM — game modal (`AIOfficeGame.tsx:650-660`, `:977-990`) đóng rồi mở lại mất status/tool/running state, chưa có Stop riêng. Phải gắn registry view handle + indicator + Stop.
-4. LOW — drawer badge lệch khi hai view alias cùng conversation (`AIChatDrawer.tsx:2457-2464`); map badge từ conversation runtime.
-5. LOW — `abortAll()` chưa có call site app-exit; vẫn tồn tại nhiều owner abort.
-6. LOW — refusal copy `APPROVAL_ALREADY_PENDING` chưa có trong game modal; đưa vào shared UI helper.
-
-Task 2-4 (chưa bắt đầu): adapter 3 shell dùng chung runtime, tool parity + compaction, FIFO queue wiring, persistence game chat, UAT thật.
+Task 2 — adapter 3 shell: DESIGN khoá Rev 5, verdict APPROVE IMPLEMENT (0 HIGH / 0 MEDIUM / 3 LOW doc-only đã amend). Plan thực thi A→E ở `.workspace/implement-worker/task2-plan.md` (commit `8e61df0d`). Khởi công sau khi Task 1 accepted.
+Task 3 (team → registry) / Task 4: chưa bắt đầu.
 
 ## Phase 3 — routing/history/UAT (CHƯA LÀM)
 

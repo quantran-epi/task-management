@@ -1,0 +1,106 @@
+[
+  {
+    "label": "stream",
+    "livePresent": true,
+    "inlineStyle": "position: absolute; width: 1px; height: 1px; padding: 0px; margin: -1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); white-space: nowrap; border: 0px;",
+    "computed": {
+      "position": "absolute",
+      "width": "1px",
+      "height": "1px",
+      "clip": "rect(0px, 0px, 0px, 0px)",
+      "clipPath": "none",
+      "overflow": "hidden",
+      "margin": "-1px",
+      "padding": "0px",
+      "borderWidth": "0px",
+      "whiteSpace": "nowrap",
+      "display": "block",
+      "visibility": "visible",
+      "opacity": "1"
+    },
+    "hasSrOnlyInInlineStyle": true,
+    "role": "status",
+    "ariaLive": "polite",
+    "text": "Đang trả lời…",
+    "statuses": [
+      {
+        "testid": "ai-turn-status-live",
+        "live": "polite",
+        "text": "Đang trả lời…"
+      }
+    ],
+    "alerts": []
+  },
+  {
+    "label": "stream+queue",
+    "livePresent": true,
+    "inlineStyle": "position: absolute; width: 1px; height: 1px; padding: 0px; margin: -1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); white-space: nowrap; border: 0px;",
+    "computed": {
+      "position": "absolute",
+      "width": "1px",
+      "height": "1px",
+      "clip": "rect(0px, 0px, 0px, 0px)",
+      "clipPath": "none",
+      "overflow": "hidden",
+      "margin": "-1px",
+      "padding": "0px",
+      "borderWidth": "0px",
+      "whiteSpace": "nowrap",
+      "display": "block",
+      "visibility": "visible",
+      "opacity": "1"
+    },
+    "hasSrOnlyInInlineStyle": true,
+    "role": "status",
+    "ariaLive": "polite",
+    "text": "3 lượt đang xếp hàng — Đang trả lời…",
+    "statuses": [
+      {
+        "testid": "ai-turn-status-live",
+        "live": "polite",
+        "text": "3 lượt đang xếp hàng — Đang trả lời…"
+      }
+    ],
+    "alerts": []
+  },
+  {
+    "label": "approval+queue",
+    "livePresent": true,
+    "inlineStyle": "position: absolute; width: 1px; height: 1px; padding: 0px; margin: -1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); white-space: nowrap; border: 0px;",
+    "computed": {
+      "position": "absolute",
+      "width": "1px",
+      "height": "1px",
+      "clip": "rect(0px, 0px, 0px, 0px)",
+      "clipPath": "none",
+      "overflow": "hidden",
+      "margin": "-1px",
+      "padding": "0px",
+      "borderWidth": "0px",
+      "whiteSpace": "nowrap",
+      "display": "block",
+      "visibility": "visible",
+      "opacity": "1"
+    },
+    "hasSrOnlyInInlineStyle": true,
+    "role": "status",
+    "ariaLive": "polite",
+    "text": "Đang chờ phê duyệt — tin sẽ gửi sau khi bạn xử lý card — 3 lượt đang xếp hàng",
+    "statuses": [
+      {
+        "testid": "ai-turn-status-live",
+        "live": "polite",
+        "text": "Đang chờ phê duyệt — tin sẽ gửi sau khi bạn xử lý card — 3 lượt đang x"
+      }
+    ],
+    "alerts": [
+      "ai-mutation-approval"
+    ]
+  },
+  {
+    "label": "idle",
+    "livePresent": false,
+    "statuses": [],
+    "alerts": []
+  }
+]

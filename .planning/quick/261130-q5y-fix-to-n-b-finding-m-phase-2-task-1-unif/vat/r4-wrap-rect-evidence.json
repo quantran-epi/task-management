@@ -1,0 +1,103 @@
+{
+  "1280-1": {
+    "header": {
+      "x": 940,
+      "y": 119,
+      "w": 293,
+      "h": 68,
+      "right": 1233,
+      "bottom": 187,
+      "paddingLeft": "16px",
+      "paddingRight": "16px",
+      "justifyContent": "space-between",
+      "flexWrap": "wrap"
+    },
+    "title": {
+      "x": 956,
+      "y": 127,
+      "w": 261,
+      "h": 23,
+      "right": 1217,
+      "bottom": 150,
+      "flex": "1 1 auto",
+      "text": "global · 💬 Cuộc trò chuyện #1"
+    },
+    "row": {
+      "x": 956,
+      "y": 158,
+      "w": 146,
+      "h": 20,
+      "right": 1102,
+      "bottom": 178,
+      "flexShrink": "0",
+      "marginLeft": "0px",
+      "justifyContent": "flow-end"
+    },
+    "tags": [
+      {
+        "text": "Đang xếp hàng · 3 lượt",
+        "x": 956,
+        "y": 158,
+        "w": 146,
+        "h": 20,
+        "right": 1102,
+        "bottom": 178
+      }
+    ]
+  },
+  "1280-2": {
+    "header": {
+      "x": 940,
+      "y": 119,
+      "w": 293,
+      "h": 68,
+      "right": 1233,
+      "bottom": 187,
+      "paddingLeft": "16px",
+      "paddingRight": "16px",
+      "justifyContent": "space-between",
+      "flexWrap": "wrap"
+    },
+    "title": {
+      "x": 956,
+      "y": 127,
+      "w": 261,
+      "h": 23,
+      "right": 1217,
+      "bottom": 150,
+      "flex": "1 1 auto",
+      "text": "global · 💬 Cuộc trò chuyện #1"
+    },
+    "row": {
+      "x": 956,
+      "y": 158,
+      "w": 136,
+      "h": 20,
+      "right": 1092,
+      "bottom": 178,
+      "flexShrink": "0",
+      "marginLeft": "0px",
+      "justifyContent": "flow-end"
+    },
+    "tags": [
+      {
+        "text": "Chờ phê duyệt",
+        "x": 956,
+        "y": 158,
+        "w": 101,
+        "h": 20,
+        "right": 1057,
+        "bottom": 178
+      },
+      {
+        "text": "+3",
+        "x": 1061,
+        "y": 158,
+        "w": 32,
+        "h": 20,
+        "right": 1092,
+        "bottom": 178
+      }
+    ]
+  }
+}

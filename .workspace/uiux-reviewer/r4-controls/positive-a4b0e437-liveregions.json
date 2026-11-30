@@ -1,0 +1,100 @@
+[
+  {
+    "label": "idle",
+    "statusTagCount": 0,
+    "statusTags": [],
+    "alertCount": 0,
+    "regions": []
+  },
+  {
+    "label": "stream",
+    "statusTagCount": 1,
+    "statusTags": [
+      "ai-staged-loading"
+    ],
+    "alertCount": 0,
+    "regions": [
+      {
+        "role": "status",
+        "live": "polite",
+        "testid": "ai-staged-loading",
+        "text": ""
+      }
+    ]
+  },
+  {
+    "label": "stream+queue",
+    "statusTagCount": 2,
+    "statusTags": [
+      "ai-turn-status-live",
+      "ai-staged-loading"
+    ],
+    "alertCount": 0,
+    "regions": [
+      {
+        "role": "status",
+        "live": "polite",
+        "testid": "ai-turn-status-live",
+        "text": "3 lượt đang xếp hàng"
+      },
+      {
+        "role": "status",
+        "live": "polite",
+        "testid": "ai-staged-loading",
+        "text": ""
+      }
+    ]
+  },
+  {
+    "label": "approval+queue",
+    "statusTagCount": 1,
+    "statusTags": [
+      "ai-turn-status-live"
+    ],
+    "alertCount": 1,
+    "regions": [
+      {
+        "role": "status",
+        "live": "polite",
+        "testid": "ai-turn-status-live",
+        "text": "Đang chờ phê duyệt — tin sẽ gửi sau khi bạn xử lý card — 3 lượt đang x"
+      },
+      {
+        "role": "alert",
+        "live": "assertive",
+        "testid": "ai-mutation-approval",
+        "text": "Yêu cầu xác nhận thay đổi dữ liệuĐổi trạng thái task sang DoneTừ chốiC"
+      }
+    ]
+  },
+  {
+    "label": "approval",
+    "statusTagCount": 1,
+    "statusTags": [
+      "ai-turn-status-live"
+    ],
+    "alertCount": 1,
+    "regions": [
+      {
+        "role": "status",
+        "live": "polite",
+        "testid": "ai-turn-status-live",
+        "text": "Đang chờ phê duyệt"
+      },
+      {
+        "role": "alert",
+        "live": "assertive",
+        "testid": "ai-mutation-approval",
+        "text": "Yêu cầu xác nhận thay đổi dữ liệuĐổi trạng thái task sang DoneTừ chốiC"
+      }
+    ]
+  },
+  {
+    "tag": {
+      "text": "+3",
+      "title": null,
+      "ariaLabel": null,
+      "accessibleName": "+3"
+    }
+  }
+]

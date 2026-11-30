@@ -1,0 +1,23 @@
+{
+  "liveText": "3 lượt đang xếp hàng — Đang trả lời…",
+  "live": {
+    "display": "block",
+    "visibility": "visible",
+    "position": "static",
+    "width": "auto",
+    "height": "auto",
+    "clip": "auto",
+    "clipPath": "none",
+    "overflow": "",
+    "opacity": "1",
+    "className": "",
+    "style": "margin: 0 0 var(--gap-8); font-size: var(--font-size-small); color: rgba(0, 0, 0, 0.65);"
+  },
+  "headerTag": {
+    "text": "Đang trả lời…",
+    "display": "inline-block",
+    "clip": "auto",
+    "position": "relative",
+    "className": "ant-tag ant-tag-filled ant-tag-processing css-dev-only-do-not-override-oc1rc0 css-var-root"
+  }
+}

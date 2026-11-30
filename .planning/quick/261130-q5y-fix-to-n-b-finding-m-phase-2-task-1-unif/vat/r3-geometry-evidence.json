@@ -1,0 +1,897 @@
+[
+  {
+    "vp": 1280,
+    "state": "queue",
+    "ok": true,
+    "labelRect": {
+      "x": 956,
+      "y": 127,
+      "w": 148,
+      "h": 23,
+      "right": 1104,
+      "bottom": 150
+    },
+    "intersections": [
+      {
+        "text": "Đang xếp hàng · 3 lượt",
+        "x": 33,
+        "y": 22,
+        "area": 726
+      }
+    ],
+    "tagRects": [
+      {
+        "text": "Đang xếp hàng · 3 lượt",
+        "x": 1071,
+        "y": 127,
+        "w": 146,
+        "h": 22,
+        "right": 1217,
+        "bottom": 149
+      }
+    ],
+    "rowComputed": {
+      "flexWrap": "wrap",
+      "minWidth": "0px",
+      "flexShrink": "1",
+      "flexGrow": "0",
+      "display": "flex",
+      "justifyContent": "flow-end",
+      "overflow": "visible"
+    },
+    "labelComputed": {
+      "flexShrink": "1",
+      "minWidth": "auto",
+      "textOverflow": "ellipsis",
+      "overflow": "hidden"
+    },
+    "rowScrollW": 105,
+    "rowClientW": 105,
+    "tagStyle": {
+      "ws": "nowrap",
+      "disp": "flex"
+    },
+    "header": {
+      "x": 940,
+      "y": 119,
+      "w": 293,
+      "h": 40,
+      "right": 1233,
+      "bottom": 159
+    },
+    "row": {
+      "x": 1112,
+      "y": 127,
+      "w": 105,
+      "h": 22,
+      "right": 1217,
+      "bottom": 149
+    },
+    "label": {
+      "x": 956,
+      "y": 127,
+      "w": 148,
+      "h": 23,
+      "right": 1104,
+      "bottom": 150
+    },
+    "labelFullW": 205,
+    "tags": [
+      {
+        "text": "Đang xếp hàng · 3 lượt",
+        "x": 1071,
+        "y": 127,
+        "w": 146,
+        "h": 22,
+        "right": 1217,
+        "bottom": 149,
+        "ws": "nowrap",
+        "disp": "flex"
+      }
+    ],
+    "rowOverflow": 0,
+    "headerOverflow": 0,
+    "overlapsTitlePx": [
+      33
+    ],
+    "widgetStatusRegions": 1,
+    "liveText": "3 lượt đang xếp hàng",
+    "liveH": 19
+  },
+  {
+    "vp": 1280,
+    "state": "both",
+    "ok": true,
+    "labelRect": {
+      "x": 956,
+      "y": 140,
+      "w": 152,
+      "h": 23,
+      "right": 1108,
+      "bottom": 162
+    },
+    "intersections": [
+      {
+        "text": "Chờ phê duyệt",
+        "x": 0,
+        "y": 9,
+        "area": 0
+      },
+      {
+        "text": "+3",
+        "x": 0,
+        "y": 9,
+        "area": 0
+      }
+    ],
+    "tagRects": [
+      {
+        "text": "Chờ phê duyệt",
+        "x": 1116,
+        "y": 127,
+        "w": 101,
+        "h": 22,
+        "right": 1217,
+        "bottom": 149
+      },
+      {
+        "text": "+3",
+        "x": 1185,
+        "y": 153,
+        "w": 32,
+        "h": 22,
+        "right": 1217,
+        "bottom": 175
+      }
+    ],
+    "rowComputed": {
+      "flexWrap": "wrap",
+      "minWidth": "0px",
+      "flexShrink": "1",
+      "flexGrow": "0",
+      "display": "flex",
+      "justifyContent": "flow-end",
+      "overflow": "visible"
+    },
+    "labelComputed": {
+      "flexShrink": "1",
+      "minWidth": "auto",
+      "textOverflow": "ellipsis",
+      "overflow": "hidden"
+    },
+    "rowScrollW": 101,
+    "rowClientW": 101,
+    "tagStyle": {
+      "ws": "nowrap",
+      "disp": "flex"
+    },
+    "header": {
+      "x": 940,
+      "y": 119,
+      "w": 293,
+      "h": 65,
+      "right": 1233,
+      "bottom": 184
+    },
+    "row": {
+      "x": 1116,
+      "y": 127,
+      "w": 101,
+      "h": 48,
+      "right": 1217,
+      "bottom": 175
+    },
+    "label": {
+      "x": 956,
+      "y": 140,
+      "w": 152,
+      "h": 23,
+      "right": 1108,
+      "bottom": 162
+    },
+    "labelFullW": 205,
+    "tags": [
+      {
+        "text": "Chờ phê duyệt",
+        "x": 1116,
+        "y": 127,
+        "w": 101,
+        "h": 22,
+        "right": 1217,
+        "bottom": 149,
+        "ws": "nowrap",
+        "disp": "flex"
+      },
+      {
+        "text": "+3",
+        "x": 1185,
+        "y": 153,
+        "w": 32,
+        "h": 22,
+        "right": 1217,
+        "bottom": 175,
+        "ws": "nowrap",
+        "disp": "flex"
+      }
+    ],
+    "rowOverflow": 0,
+    "headerOverflow": 0,
+    "overlapsTitlePx": [],
+    "widgetStatusRegions": 1,
+    "liveText": "Đang chờ phê duyệt — tin sẽ gửi sau khi bạn xử lý card — 3 lượt đang xếp hàng",
+    "liveH": 39
+  },
+  {
+    "vp": 1024,
+    "state": "queue",
+    "ok": true,
+    "labelRect": {
+      "x": 764,
+      "y": 127,
+      "w": 110,
+      "h": 23,
+      "right": 874,
+      "bottom": 150
+    },
+    "intersections": [
+      {
+        "text": "Đang xếp hàng · 3 lượt",
+        "x": 59,
+        "y": 22,
+        "area": 1298
+      }
+    ],
+    "tagRects": [
+      {
+        "text": "Đang xếp hàng · 3 lượt",
+        "x": 815,
+        "y": 127,
+        "w": 146,
+        "h": 22,
+        "right": 961,
+        "bottom": 149
+      }
+    ],
+    "rowComputed": {
+      "flexWrap": "wrap",
+      "minWidth": "0px",
+      "flexShrink": "1",
+      "flexGrow": "0",
+      "display": "flex",
+      "justifyContent": "flow-end",
+      "overflow": "visible"
+    },
+    "labelComputed": {
+      "flexShrink": "1",
+      "minWidth": "auto",
+      "textOverflow": "ellipsis",
+      "overflow": "hidden"
+    },
+    "rowScrollW": 79,
+    "rowClientW": 79,
+    "tagStyle": {
+      "ws": "nowrap",
+      "disp": "flex"
+    },
+    "header": {
+      "x": 748,
+      "y": 119,
+      "w": 229,
+      "h": 40,
+      "right": 977,
+      "bottom": 159
+    },
+    "row": {
+      "x": 882,
+      "y": 127,
+      "w": 79,
+      "h": 22,
+      "right": 961,
+      "bottom": 149
+    },
+    "label": {
+      "x": 764,
+      "y": 127,
+      "w": 110,
+      "h": 23,
+      "right": 874,
+      "bottom": 150
+    },
+    "labelFullW": 205,
+    "tags": [
+      {
+        "text": "Đang xếp hàng · 3 lượt",
+        "x": 815,
+        "y": 127,
+        "w": 146,
+        "h": 22,
+        "right": 961,
+        "bottom": 149,
+        "ws": "nowrap",
+        "disp": "flex"
+      }
+    ],
+    "rowOverflow": 0,
+    "headerOverflow": 0,
+    "overlapsTitlePx": [
+      59
+    ],
+    "widgetStatusRegions": 1,
+    "liveText": "3 lượt đang xếp hàng",
+    "liveH": 19
+  },
+  {
+    "vp": 1024,
+    "state": "both",
+    "ok": true,
+    "labelRect": {
+      "x": 764,
+      "y": 140,
+      "w": 113,
+      "h": 23,
+      "right": 877,
+      "bottom": 162
+    },
+    "intersections": [
+      {
+        "text": "Chờ phê duyệt",
+        "x": 17,
+        "y": 9,
+        "area": 153
+      },
+      {
+        "text": "+3",
+        "x": 0,
+        "y": 9,
+        "area": 0
+      }
+    ],
+    "tagRects": [
+      {
+        "text": "Chờ phê duyệt",
+        "x": 860,
+        "y": 127,
+        "w": 101,
+        "h": 22,
+        "right": 961,
+        "bottom": 149
+      },
+      {
+        "text": "+3",
+        "x": 929,
+        "y": 153,
+        "w": 32,
+        "h": 22,
+        "right": 961,
+        "bottom": 175
+      }
+    ],
+    "rowComputed": {
+      "flexWrap": "wrap",
+      "minWidth": "0px",
+      "flexShrink": "1",
+      "flexGrow": "0",
+      "display": "flex",
+      "justifyContent": "flow-end",
+      "overflow": "visible"
+    },
+    "labelComputed": {
+      "flexShrink": "1",
+      "minWidth": "auto",
+      "textOverflow": "ellipsis",
+      "overflow": "hidden"
+    },
+    "rowScrollW": 76,
+    "rowClientW": 76,
+    "tagStyle": {
+      "ws": "nowrap",
+      "disp": "flex"
+    },
+    "header": {
+      "x": 748,
+      "y": 119,
+      "w": 229,
+      "h": 65,
+      "right": 977,
+      "bottom": 184
+    },
+    "row": {
+      "x": 885,
+      "y": 127,
+      "w": 76,
+      "h": 48,
+      "right": 961,
+      "bottom": 175
+    },
+    "label": {
+      "x": 764,
+      "y": 140,
+      "w": 113,
+      "h": 23,
+      "right": 877,
+      "bottom": 162
+    },
+    "labelFullW": 205,
+    "tags": [
+      {
+        "text": "Chờ phê duyệt",
+        "x": 860,
+        "y": 127,
+        "w": 101,
+        "h": 22,
+        "right": 961,
+        "bottom": 149,
+        "ws": "nowrap",
+        "disp": "flex"
+      },
+      {
+        "text": "+3",
+        "x": 929,
+        "y": 153,
+        "w": 32,
+        "h": 22,
+        "right": 961,
+        "bottom": 175,
+        "ws": "nowrap",
+        "disp": "flex"
+      }
+    ],
+    "rowOverflow": 0,
+    "headerOverflow": 0,
+    "overlapsTitlePx": [
+      17
+    ],
+    "widgetStatusRegions": 1,
+    "liveText": "Đang chờ phê duyệt — tin sẽ gửi sau khi bạn xử lý card — 3 lượt đang xếp hàng",
+    "liveH": 39
+  },
+  {
+    "vp": 768,
+    "state": "queue",
+    "ok": true,
+    "labelRect": {
+      "x": 572,
+      "y": 127,
+      "w": 73,
+      "h": 23,
+      "right": 645,
+      "bottom": 150
+    },
+    "intersections": [
+      {
+        "text": "Đang xếp hàng · 3 lượt",
+        "x": 73,
+        "y": 22,
+        "area": 1606
+      }
+    ],
+    "tagRects": [
+      {
+        "text": "Đang xếp hàng · 3 lượt",
+        "x": 559,
+        "y": 127,
+        "w": 146,
+        "h": 22,
+        "right": 705,
+        "bottom": 149
+      }
+    ],
+    "rowComputed": {
+      "flexWrap": "wrap",
+      "minWidth": "0px",
+      "flexShrink": "1",
+      "flexGrow": "0",
+      "display": "flex",
+      "justifyContent": "flow-end",
+      "overflow": "visible"
+    },
+    "labelComputed": {
+      "flexShrink": "1",
+      "minWidth": "auto",
+      "textOverflow": "ellipsis",
+      "overflow": "hidden"
+    },
+    "rowScrollW": 52,
+    "rowClientW": 52,
+    "tagStyle": {
+      "ws": "nowrap",
+      "disp": "flex"
+    },
+    "header": {
+      "x": 556,
+      "y": 119,
+      "w": 165,
+      "h": 40,
+      "right": 721,
+      "bottom": 159
+    },
+    "row": {
+      "x": 653,
+      "y": 127,
+      "w": 52,
+      "h": 22,
+      "right": 705,
+      "bottom": 149
+    },
+    "label": {
+      "x": 572,
+      "y": 127,
+      "w": 73,
+      "h": 23,
+      "right": 645,
+      "bottom": 150
+    },
+    "labelFullW": 205,
+    "tags": [
+      {
+        "text": "Đang xếp hàng · 3 lượt",
+        "x": 559,
+        "y": 127,
+        "w": 146,
+        "h": 22,
+        "right": 705,
+        "bottom": 149,
+        "ws": "nowrap",
+        "disp": "flex"
+      }
+    ],
+    "rowOverflow": 0,
+    "headerOverflow": 0,
+    "overlapsTitlePx": [
+      86
+    ],
+    "widgetStatusRegions": 1,
+    "liveText": "3 lượt đang xếp hàng",
+    "liveH": 19
+  },
+  {
+    "vp": 768,
+    "state": "both",
+    "ok": true,
+    "labelRect": {
+      "x": 572,
+      "y": 140,
+      "w": 75,
+      "h": 23,
+      "right": 647,
+      "bottom": 162
+    },
+    "intersections": [
+      {
+        "text": "Chờ phê duyệt",
+        "x": 43,
+        "y": 9,
+        "area": 387
+      },
+      {
+        "text": "+3",
+        "x": 0,
+        "y": 9,
+        "area": 0
+      }
+    ],
+    "tagRects": [
+      {
+        "text": "Chờ phê duyệt",
+        "x": 604,
+        "y": 127,
+        "w": 101,
+        "h": 22,
+        "right": 705,
+        "bottom": 149
+      },
+      {
+        "text": "+3",
+        "x": 673,
+        "y": 153,
+        "w": 32,
+        "h": 22,
+        "right": 705,
+        "bottom": 175
+      }
+    ],
+    "rowComputed": {
+      "flexWrap": "wrap",
+      "minWidth": "0px",
+      "flexShrink": "1",
+      "flexGrow": "0",
+      "display": "flex",
+      "justifyContent": "flow-end",
+      "overflow": "visible"
+    },
+    "labelComputed": {
+      "flexShrink": "1",
+      "minWidth": "auto",
+      "textOverflow": "ellipsis",
+      "overflow": "hidden"
+    },
+    "rowScrollW": 50,
+    "rowClientW": 50,
+    "tagStyle": {
+      "ws": "nowrap",
+      "disp": "flex"
+    },
+    "header": {
+      "x": 556,
+      "y": 119,
+      "w": 165,
+      "h": 65,
+      "right": 721,
+      "bottom": 184
+    },
+    "row": {
+      "x": 655,
+      "y": 127,
+      "w": 50,
+      "h": 48,
+      "right": 705,
+      "bottom": 175
+    },
+    "label": {
+      "x": 572,
+      "y": 140,
+      "w": 75,
+      "h": 23,
+      "right": 647,
+      "bottom": 162
+    },
+    "labelFullW": 205,
+    "tags": [
+      {
+        "text": "Chờ phê duyệt",
+        "x": 604,
+        "y": 127,
+        "w": 101,
+        "h": 22,
+        "right": 705,
+        "bottom": 149,
+        "ws": "nowrap",
+        "disp": "flex"
+      },
+      {
+        "text": "+3",
+        "x": 673,
+        "y": 153,
+        "w": 32,
+        "h": 22,
+        "right": 705,
+        "bottom": 175,
+        "ws": "nowrap",
+        "disp": "flex"
+      }
+    ],
+    "rowOverflow": 0,
+    "headerOverflow": 0,
+    "overlapsTitlePx": [
+      43
+    ],
+    "widgetStatusRegions": 1,
+    "liveText": "Đang chờ phê duyệt — tin sẽ gửi sau khi bạn xử lý card — 3 lượt đang xếp hàng",
+    "liveH": 58
+  },
+  {
+    "vp": 375,
+    "state": "queue",
+    "ok": true,
+    "labelRect": {
+      "x": 277,
+      "y": 104,
+      "w": 16,
+      "h": 23,
+      "right": 293,
+      "bottom": 127
+    },
+    "intersections": [
+      {
+        "text": "Đang xếp hàng · 3 lượt",
+        "x": 16,
+        "y": 22,
+        "area": 352
+      }
+    ],
+    "tagRects": [
+      {
+        "text": "Đang xếp hàng · 3 lượt",
+        "x": 166,
+        "y": 104,
+        "w": 146,
+        "h": 22,
+        "right": 312,
+        "bottom": 126
+      }
+    ],
+    "rowComputed": {
+      "flexWrap": "wrap",
+      "minWidth": "0px",
+      "flexShrink": "1",
+      "flexGrow": "0",
+      "display": "flex",
+      "justifyContent": "flow-end",
+      "overflow": "visible"
+    },
+    "labelComputed": {
+      "flexShrink": "1",
+      "minWidth": "auto",
+      "textOverflow": "ellipsis",
+      "overflow": "hidden"
+    },
+    "rowScrollW": 11,
+    "rowClientW": 11,
+    "tagStyle": {
+      "ws": "nowrap",
+      "disp": "flex"
+    },
+    "header": {
+      "x": 261,
+      "y": 96,
+      "w": 67,
+      "h": 40,
+      "right": 328,
+      "bottom": 136
+    },
+    "row": {
+      "x": 301,
+      "y": 104,
+      "w": 11,
+      "h": 22,
+      "right": 312,
+      "bottom": 126
+    },
+    "label": {
+      "x": 277,
+      "y": 104,
+      "w": 16,
+      "h": 23,
+      "right": 293,
+      "bottom": 127
+    },
+    "labelFullW": 205,
+    "tags": [
+      {
+        "text": "Đang xếp hàng · 3 lượt",
+        "x": 166,
+        "y": 104,
+        "w": 146,
+        "h": 22,
+        "right": 312,
+        "bottom": 126,
+        "ws": "nowrap",
+        "disp": "flex"
+      }
+    ],
+    "rowOverflow": 0,
+    "headerOverflow": 0,
+    "overlapsTitlePx": [
+      127
+    ],
+    "widgetStatusRegions": 1,
+    "liveText": "3 lượt đang xếp hàng",
+    "liveH": 39
+  },
+  {
+    "vp": 375,
+    "state": "both",
+    "ok": true,
+    "labelRect": {
+      "x": 277,
+      "y": 117,
+      "w": 16,
+      "h": 23,
+      "right": 293,
+      "bottom": 139
+    },
+    "intersections": [
+      {
+        "text": "Chờ phê duyệt",
+        "x": 16,
+        "y": 9,
+        "area": 144
+      },
+      {
+        "text": "+3",
+        "x": 13,
+        "y": 9,
+        "area": 117
+      }
+    ],
+    "tagRects": [
+      {
+        "text": "Chờ phê duyệt",
+        "x": 211,
+        "y": 104,
+        "w": 101,
+        "h": 22,
+        "right": 312,
+        "bottom": 126
+      },
+      {
+        "text": "+3",
+        "x": 280,
+        "y": 130,
+        "w": 32,
+        "h": 22,
+        "right": 312,
+        "bottom": 152
+      }
+    ],
+    "rowComputed": {
+      "flexWrap": "wrap",
+      "minWidth": "0px",
+      "flexShrink": "1",
+      "flexGrow": "0",
+      "display": "flex",
+      "justifyContent": "flow-end",
+      "overflow": "visible"
+    },
+    "labelComputed": {
+      "flexShrink": "1",
+      "minWidth": "auto",
+      "textOverflow": "ellipsis",
+      "overflow": "hidden"
+    },
+    "rowScrollW": 11,
+    "rowClientW": 11,
+    "tagStyle": {
+      "ws": "nowrap",
+      "disp": "flex"
+    },
+    "header": {
+      "x": 261,
+      "y": 96,
+      "w": 67,
+      "h": 65,
+      "right": 328,
+      "bottom": 161
+    },
+    "row": {
+      "x": 301,
+      "y": 104,
+      "w": 11,
+      "h": 48,
+      "right": 312,
+      "bottom": 152
+    },
+    "label": {
+      "x": 277,
+      "y": 117,
+      "w": 16,
+      "h": 23,
+      "right": 293,
+      "bottom": 139
+    },
+    "labelFullW": 205,
+    "tags": [
+      {
+        "text": "Chờ phê duyệt",
+        "x": 211,
+        "y": 104,
+        "w": 101,
+        "h": 22,
+        "right": 312,
+        "bottom": 126,
+        "ws": "nowrap",
+        "disp": "flex"
+      },
+      {
+        "text": "+3",
+        "x": 280,
+        "y": 130,
+        "w": 32,
+        "h": 22,
+        "right": 312,
+        "bottom": 152,
+        "ws": "nowrap",
+        "disp": "flex"
+      }
+    ],
+    "rowOverflow": 0,
+    "headerOverflow": 0,
+    "overlapsTitlePx": [
+      82,
+      13
+    ],
+    "widgetStatusRegions": 1,
+    "liveText": "Đang chờ phê duyệt — tin sẽ gửi sau khi bạn xử lý card — 3 lượt đang xếp hàng",
+    "liveH": 155
+  }
+]

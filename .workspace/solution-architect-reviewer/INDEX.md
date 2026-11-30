@@ -4,23 +4,74 @@ Cập nhật: 2026-11-30 · Branch `pre-v1.6-baseline` · Coordinator: `task-man
 
 ## Mục tiêu hiện tại
 
-Rà thiết kế `DESIGN.md` (8 finding Phase 2 Task 1). Không sửa code, không sửa DESIGN.md — chỉ báo findings.
+Rà thiết kế AI engine. Không sửa code, không sửa DESIGN — chỉ báo findings.
 
-## Trạng thái
+## Task 1 — (đang dọn test, chưa accepted)
 
-- Đang chạy: đọc DESIGN.md + code liên quan, ghi `DESIGN-REVIEW.md`.
-- Output dự kiến: `.planning/quick/261130-q5y-fix-to-n-b-finding-m-phase-2-task-1-unif/DESIGN-REVIEW.md`.
+Round 1: 3 HIGH / 4 MEDIUM / 4 LOW → Round 2: 2 HIGH / 3 MEDIUM / 2 LOW → Round 3: 1 HIGH / 2 MEDIUM / 2 LOW → Round 4 (Rev 7): 0 HIGH / 1 MEDIUM hẹp / 3 LOW → khuyến nghị approve.
 
-## Findings còn mở
+## Task 2 — DESIGN review
 
-- (chưa có — đang rà)
+Full: `.planning/quick/261201-t2a-…/DESIGN-REVIEW-TASK2.md`, response: `…/DESIGN-REVIEW-RESPONSE.md`.
 
-## Mục lục file chi tiết
+### Vòng 1 (Rev 1): 3 BLOCKER / 4 HIGH / 4 MEDIUM / 3 LOW
+B1 DLP bypass (grounding/generatedFiles), B2 backup không bump, B3 clear/cascade entityId; H1 user row khác shell, H2 regex hẹp, H3 compaction race, H4 adapter byte-identical; M1 roster intercept, M2 gameKey loading, M3 history tools, M4 clear khi running.
 
-| File | Nội dung | Cập nhật |
-|---|---|---|
-| [review-log.md](review-log.md) | Checklist đã rà, findings theo mức, kết luận | 2026-11-30 |
+### Vòng 2 (Rev 2): 1 BLOCKER / 2 HIGH / 3 MEDIUM / 3 LOW
+Xác nhận vòng 1 đóng THẬT (B2 lõi đúng, B3 hướng đúng + verify không helper khác, H1/H2/H3, M/L). Claim coordinator `teamRunCoordinator:1451,1944` metadata-only **xác nhận đúng** (đọc code). 2 test schema pre-existing **xác nhận** (chạy: 2 failed, pin 30/31 vs latest 32).
+
+Finding mới:
+- **R2-BLOCKER-1** §1: `buildTurn` bước 0–6 (compaction/history) chạy NGOÀI slot nếu đọc literal ⇒ tái xuất race Task 1 A2b (prelude chồng). Chốt: DB read/mutate phải ở TRONG `prepare(slot)`.
+- **R2-HIGH-1** §1/§2: golden "byte-identical" không khả thi — prompt nhúng `now.format('HH:mm')/dddd/todayStr` + graphiti/conventions segments (DB) không có trong `DrawerHostContext` ⇒ flaky. Inject clock/date + segments.
+- **R2-HIGH-2** §0.3: "mọi row chatMessages qua một cửa chatRepo" SAI — `teamTranscriptRepo.ts:168,234,291,418,445` ghi thẳng content; structure test allowlist chỉ kể coordinator :1451,1944 ⇒ pass giả. Scope lại + allowlist tường minh teamTranscriptRepo (Task 3).
+- **R2-MEDIUM-1**: `getThreadById` không tồn tại (chỉ `getThreadByScope`).
+- **R2-MEDIUM-2**: bump 15→16 fail `validateBackup.test.ts:153,202` (pin 15) — không trong §5.4 list.
+- **R2-MEDIUM-3**: `clearGameChatThread` làm fail `aiOfficeGameFlowV3.test.ts:95`.
+- **R2-LOW-1**: schema pin — `LATEST_SCHEMA_VERSION` đổi tautology; nên pin literal 33, dọn kèm không deliverable.
+- **R2-LOW-2**: `extraToolHandlers` trùng tên che tool thật — assert allowlist.
+- **R2-LOW-3**: conn-string mask cần hint CONN_STRING giữ scheme/host, test.
+
+### Vòng 3 (Rev 3): 1 HIGH / 5 MEDIUM / 3 LOW
+Xác nhận R2-B1 (prelude trong slot — cơ chế đúng: `TurnSlot` chỉ `isCancelled`, pump serialize), R2-H1 hướng đúng, R2-H2 gần đúng, R2-M1 P1 `get(threadId)` đúng. Finding mới:
+- **R3-HIGH-1** `gameChatKey(threadId)` per-thread + `gameTurnHolder` đơn ⇒ 2 lượt game khác team chạy SONG SONG (registry serialize theo key) đè holder ⇒ `office_roster` đọc roster sai team. Do refactor GAME_CHAT_KEY→per-thread sinh ra. Fix: holder `Map<key,ctx>` hoặc abort lượt cũ khi đổi team.
+- **R3-MEDIUM-1** WRITE_ALLOWLIST thiếu `teamRunCoordinator:1944` (trong `buildRuntimeDeps`, không phải `finalizeAttempt`) ⇒ writer thứ 9 không khớp entry.
+- **R3-MEDIUM-2** `TurnSlot` không lộ AbortSignal; game không có host controller ⇒ Stop giữa P3 compaction/P6 discovery không huỷ fetch.
+- **R3-MEDIUM-3** DoD grep `clearGameTeamTranscript src/components → rỗng` tự mâu thuẫn (helper giữ ở `aiOfficeGameFlow.ts`).
+- **R3-MEDIUM-4** Xoá thread giữa P1/P7 (deleteTeam không gate phase) ⇒ row mồ côi; M4 chỉ gate Clear.
+- **R3-MEDIUM-5** DoD grep `chatMessages.(add|update)` quét cả `__tests__` ⇒ trúng `aiOfficeGameFlowClear.test.ts:28,29` ⇒ fail.
+- **R3-LOW-1..3** golden game thiếu; P1 không assert scopeType/scopeKey; `aiOfficeGameFlowV3.test.ts:95` phải bỏ cả import.
+
+### Vòng 4 (Rev 4, 564 dòng): 1 HIGH / 2 MEDIUM / 4 LOW — CHƯA approve
+Scoped verify 9 fix vòng 3: R3-HIGH-1 (Map gameTurnContexts, deps closure giữ key) ĐÚNG; M-1 (allowlist 9 writer) ĐÚNG grep; M-3/M-4/M-5 ĐÚNG; L-1/L-3 ĐÚNG; 3 điều chỉnh coordinator: (c) giữ updateChatMessageGrounding ĐÚNG.
+- **R4-HIGH-1** L-2 assert scope P1 mâu thuẫn chính cơ chế per-tab thread (`thread.scopeKey = cr:<id>:chat:<uuid>` ≠ `input.scopeKey = cr:<id>`) ⇒ implement literal chặn MỌI lượt drawer. Fix: chấp nhận `scopeKey.startsWith(input.scopeKey + ':chat:')`.
+- **R4-MEDIUM-2a** `TurnSlot.signal` buộc sửa `conversationRuntimeRegistry.ts` (Task 1 đã land, KHÔNG trong Files Task A) + `discover*` không nhận signal (`mcpClient.ts` không trong Files) ⇒ tsc đỏ / P6-abort bất khả thi.
+- **R4-MEDIUM-2b** backlog xếp `GroundedAnswerCard`/`EvidenceOnlyCard`/`SeedEntityCard` render path là dead, nhưng ĐANG SỐNG (ChatMessageBubble:824,839 + groundedCallbacks:2581 + synthesize :2042) ⇒ xoá sẽ gãy row legacy + nút synthesize.
+- **LOW**: đếm allowlist lẫn (7/9/10/12); guard test mô tả cũ (getThreadByScope); restoreBackup bulkAdd không gate + dán nhãn delete sai; 68 chỗ test saveMessage cần seed thread (spot-check OK).
+
+**Verdict: chưa APPROVE — sửa HIGH-1 (1 dòng) + 2 MEDIUM (Files + backlog) rồi chốt; 4 LOW tài liệu.**
+
+### Vòng 5 (Rev 5, 591 dòng): APPROVE IMPLEMENT — 0 HIGH / 0 MEDIUM / 3 LOW (doc-only)
+3 dòng spec vòng 4 đóng thật:
+1. R4-HIGH-1 ✔ assert scope P1 đúng cả 2 nhánh (`=== input.scopeKey || startsWith(input.scopeKey+':chat:')`; game `'game:'+teamId`); test `cr:ab` vs `cr:abc` không nhầm prefix; khớp `chatTabRepo.ts:51` + `buildScopeKey chatRepo.ts:42`.
+2. R4-MEDIUM-2a ✔ bỏ `TurnSlot.signal`; Files/verify Task A không còn `conversationRuntimeRegistry.ts`/`mcpClient.ts`; P3 dùng `input.signal`, P6 trần "settle ≤10s" + backlog.
+3. R4-MEDIUM-2b ✔ DEAD (`executeGroundedTurn` 0 caller, `setGroundedTurnTestHooks`, `routedScopeByTab`/`clarifyByTab`) / KEEP (`GroundedAnswerCard`/`EvidenceOnlyCard`/`SeedEntityCard` render + synthesize) tách đúng; mâu thuẫn (a)/(b)/(c) hết.
+LOW cũ: allowlist 14 entry nhất quán (9 writer); guard test `get(threadId)`; restore `restore:true` trusted; 68 test note. ✔
+LOW mới (doc): (1) zod enum `backupSchemas.ts:184` phải thêm `'game'` (test round-trip bắt); (2) `ChatScope` type không tồn tại → dùng `ActiveScope`; (3) nguồn `input.signal` game chưa nêu (AbortController không abort).
+
+**Verdict: APPROVE IMPLEMENT (Rev 5)** — 3 LOW doc-only, không chặn.
+
+## Kết luận hiện tại
+
+Task 2 Rev 5: **APPROVE IMPLEMENT**. 0 HIGH/MEDIUM; 3 LOW doc-only. Task 1 vẫn chưa accepted — Task 2 khởi công chỉ sau Task 1 accepted (DESIGN §7).
+
+## Mục lục file
+
+| File | Nội dung |
+|---|---|
+| [review-log.md](review-log.md) | Task 1 4 vòng + Task 2 2 vòng |
+| Task 1 full | `.planning/quick/261130-q5y-…/DESIGN-REVIEW.md` |
+| Task 2 full | `.planning/quick/261201-t2a-…/DESIGN-REVIEW-TASK2.md` |
 
 ## Bước tiếp theo
 
-Ghi findings → báo coordinator qua SendMessage `task-management-67` → idle.
+Báo coordinator vòng 3. Idle.
