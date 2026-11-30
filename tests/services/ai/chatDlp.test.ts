@@ -314,20 +314,25 @@ describe('chatDlp — row sanitization', () => {
     ] satisfies Array<keyof ChatMessage>;
 
     // GATED — free text that goes through `sanitizeChatRow`/`sanitizeGrounding`.
-    const GATED = ['content', 'agentName', 'generatedFiles', 'grounding'];
-    // NOT_FREE_TEXT — ids, enums, numbers, booleans, timestamps, or paths the tool layer re-opens
-    // verbatim (`attachments`: masking a path would silently break re-reading the file).
+    const GATED = ['content', 'generatedFiles', 'grounding'];
+    // NOT_FREE_TEXT — ids, enums, numbers, booleans, timestamps, and labels that must round-trip:
+    //  - `attachments`: paths the tool layer re-opens verbatim; masking breaks re-reading.
+    //  - `agentName`: the employee's display name, keyed by `agentId`; masking breaks UI
+    //    attribution and the name is not user-authored content (D-M2).
+    //  - `generatedFiles[].images[].alt`: a model-authored label, never re-read by machine.
     const NOT_FREE_TEXT = ALL_CHATMESSAGE_KEYS.filter((key) => !GATED.includes(key));
 
     // Every key is accounted for; no key is in both lists or neither.
     expect([...GATED, ...NOT_FREE_TEXT].sort()).toEqual([...ALL_CHATMESSAGE_KEYS].sort());
     expect(NOT_FREE_TEXT.filter((key) => GATED.includes(key))).toEqual([]);
 
-    // Probe a real row carrying a secret in every GATED text slot; the un-gated ones must keep
-    // their value verbatim, which is what "NOT_FREE_TEXT" claims and this asserts.
+    // Both directions in ONE probe: a secret in every gated slot gets masked, and the same
+    // secret in the un-gated labels survives verbatim — which is what pins D-M2 (agentName and
+    // alt are deliberately NOT masked). Putting a real secret in them is what makes that a
+    // decision under test rather than an accident nobody would notice.
     const probed = sanitizeChatRow({
       content: `body ${PAN_DIGITS}`,
-      agentName: 'Lan',
+      agentName: `Lan ${PAN_DIGITS}`,
       generatedFiles: [
         {
           id: 'f-2',
@@ -336,14 +341,21 @@ describe('chatDlp — row sanitization', () => {
           sizeBytes: 1,
           content: `file ${PAN_DIGITS}`,
           images: [
-            { src: 'i', data: '', extension: 'png' as const, width: 1, height: 1, alt: 'alt Lan' },
+            {
+              src: 'i',
+              data: '',
+              extension: 'png' as const,
+              width: 1,
+              height: 1,
+              alt: `alt ${PAN_DIGITS}`,
+            },
           ],
         },
       ],
     });
     expect(probed.content).not.toContain(PAN_DIGITS);
     expect(probed.generatedFiles[0]!.content).not.toContain(PAN_DIGITS);
-    expect(probed.agentName).toBe('Lan');
-    expect(probed.generatedFiles[0]!.images![0]!.alt).toBe('alt Lan');
+    expect(probed.agentName).toBe(`Lan ${PAN_DIGITS}`);
+    expect(probed.generatedFiles[0]!.images![0]!.alt).toBe(`alt ${PAN_DIGITS}`);
   });
 });
