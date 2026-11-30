@@ -613,3 +613,12 @@ phạm** để test rule, không phải nợ; `npm run lint` chỉ chạy `eslin
 **Backlog mới (không làm trong Task 4)**: validate `scopeType` khi đọc hash popout và localStorage rehydrate.
 Hai nguồn này hiện cho phép `type:'team'` lọt vào drawer. Guard send-path chặn hậu quả, nhưng nguồn vẫn bẩn.
 Fix đúng: whitelist `ChatScopeType` ở cả 2 chỗ đọc.
+
+## Gate "test:foundation" — 2 fail pre-existing, 1 cần fix
+`npm run test:foundation` trên HEAD (sau khi thêm `.github` vào export): **105/107**.
+1. `guardConfig.test.ts > has no remote CI invocation…` — **harness**: `readdirSync('.github/workflows')`
+   cần thư mục đó trong cây chạy. Export recipe phải `cp -R .github /tmp/xN/.github`. Không phải app hỏng.
+2. `inlineStyleSweep.test.ts > finds no token-valued inline style…` — **nợ thật, nhỏ**:
+   `src/components/ai/ChatMessageBubble.tsx:1310` dùng `gap: 6` literal (rule D-10 bắt `\bgap:\s*\d+\b`).
+   Token có sẵn (`src/styles/tokens.ts:190` `'--gap-6': '6px'`). Dòng này có từ `060bf272`; đo tại
+   `44702411` cũng fail y hệt ⇒ pre-existing. Fix: Task 3.18 (1 dòng).
