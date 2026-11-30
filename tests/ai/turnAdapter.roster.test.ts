@@ -107,9 +107,29 @@ describe('turnAdapter roster allowlist (Task A tier)', () => {
     ).rejects.toThrow('EXTRA_TOOL_NOT_ALLOWLISTED: mystery_tool');
   });
 
-  it('accepts the allowlisted handler', async () => {
+  it('refuses an allowlisted handler that advertises no matching tool (B-M1)', async () => {
+    // A handler with no tool card is unreachable, and the key-set check must not be skipped just
+    // because `extraTools` is empty — gating the check on the tool list was the hole.
+    await expect(
+      buildTurn(input({ extraToolHandlers: { office_roster: async () => '[]' } }))
+    ).rejects.toThrow('KEY_SET_MISMATCH');
+  });
+
+  it('accepts the allowlisted handler when its tool is advertised too', async () => {
     const turn = await buildTurn(
-      input({ extraToolHandlers: { office_roster: async () => '[]' } })
+      input({
+        extraTools: [
+          {
+            type: 'function',
+            function: {
+              name: 'office_roster',
+              description: 'roster',
+              parameters: { type: 'object', properties: {} },
+            },
+          },
+        ],
+        extraToolHandlers: { office_roster: async () => '[]' },
+      })
     );
     await expect(turn.prepare({ isCancelled: () => false })).resolves.toBeTruthy();
   });

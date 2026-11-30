@@ -196,6 +196,16 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
     },
   ];
 
+  // A backup from a NEWER app version fails the envelope check alone: every row is fine, only
+  // the reader is old. Listing table/field errors there would imply the file is corrupt, so this
+  // case gets its own explanation and no error table.
+  // Branch on the machine code, never on the copy: rewording the message must not silently send
+  // a "newer app" file back to the row-error table.
+  const newerAppVersion = validationResult.errors.some((err) => err.code === 'SCHEMA_TOO_NEW');
+  // The version gate is the only complaint ⇒ the file is intact, just newer: nothing to tabulate.
+  const newerAppVersionOnly = newerAppVersion
+    && validationResult.errors.every((err) => err.code === 'SCHEMA_TOO_NEW');
+
   const errorColumns = [
     {
       title: 'Vị trí',
@@ -256,23 +266,39 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
 
         {!validationResult.valid ? (
           <div>
-            <Alert
-              type="error"
-              showIcon
-              message="Tệp sao lưu không hợp lệ"
-              description={
-                validationResult.errors.some((err) => err.message.includes('Backup phiên bản cũ'))
-                  ? LEGACY_BACKUP_MESSAGE
-                  : 'Tệp sao lưu có cấu trúc không đúng định dạng hoặc vi phạm tính toàn vẹn quan hệ. Dữ liệu hiện tại trong máy hoàn toàn an toàn và không bị thay đổi.'
-              }
-              style={{ marginBottom: 12 }}
-            />
-            <Table
-              size="small"
-              dataSource={validationResult.errors.map((err, idx) => ({ ...err, key: idx }))}
-              columns={errorColumns}
-              pagination={{ pageSize: 5 }}
-            />
+            {/* Decision: a newer-app file shows the update hint and hides the row table ONLY when
+                the version gate is the sole problem. If rows are broken too, both are shown —
+                hiding real corruption to show a friendlier message would be the worse bug. */}
+            {newerAppVersion && (
+              <Alert
+                type="warning"
+                showIcon
+                message="Bản sao lưu đến từ phiên bản ứng dụng mới hơn"
+                description="Tệp này được tạo bởi một bản TaskMate mới hơn bản đang chạy. Hãy cập nhật ứng dụng rồi nhập lại. Dữ liệu hiện tại trong máy hoàn toàn an toàn và không bị thay đổi."
+                style={{ marginBottom: newerAppVersionOnly ? 0 : 12 }}
+              />
+            )}
+            {!newerAppVersionOnly && (
+              <>
+                <Alert
+                  type="error"
+                  showIcon
+                  message="Tệp sao lưu không hợp lệ"
+                  description={
+                    validationResult.errors.some((err) => err.code === 'SCHEMA_TOO_OLD')
+                      ? LEGACY_BACKUP_MESSAGE
+                      : 'Tệp sao lưu có cấu trúc không đúng định dạng hoặc vi phạm tính toàn vẹn quan hệ. Dữ liệu hiện tại trong máy hoàn toàn an toàn và không bị thay đổi.'
+                  }
+                  style={{ marginBottom: 12 }}
+                />
+                <Table
+                  size="small"
+                  dataSource={validationResult.errors.filter((err) => !newerAppVersion || err.code !== 'SCHEMA_TOO_NEW').map((err, idx) => ({ ...err, key: idx }))}
+                  columns={errorColumns}
+                  pagination={{ pageSize: 5 }}
+                />
+              </>
+            )}
           </div>
         ) : (
           <div>

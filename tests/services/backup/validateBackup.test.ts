@@ -148,9 +148,10 @@ describe('validateBackupPayload', () => {
     expect(result.errors.some((e) => e.field === 'app')).toBe(true);
   });
 
-  // QRN-05: v13 → v14 normalizes legacy link fields; the current envelope is now v15.
-  it('normalizes v13 link fields and pins the current envelope at v15', () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(15);
+  // QRN-05: v13 → v14 normalizes legacy link fields; 261201-t2a bumps the envelope to v16
+  // (the `'game'` chat-thread scope). Keep this a LITERAL pin so a bump cannot slip by.
+  it('normalizes v13 link fields and pins the current envelope at v16', () => {
+    expect(CURRENT_SCHEMA_VERSION).toBe(16);
     const v13 = { ...validPayload, schemaVersion: 13 };
     expect(validateBackupPayload(v13).valid).toBe(true);
   });
@@ -199,7 +200,7 @@ describe('validateBackupPayload', () => {
       const result = validateBackupPayload({ ...validPayload, schemaVersion: 14 });
       expect(result.valid).toBe(true);
       expect(result.errors).toEqual([]);
-      expect(result.envelope?.schemaVersion).toBe(15);
+      expect(result.envelope?.schemaVersion).toBe(16);
       expect(result.envelope?.tables.crMilestones).toEqual([]);
       expect(result.envelope?.counts.crMilestones).toBe(0);
     });
@@ -243,10 +244,24 @@ describe('validateBackupPayload', () => {
     });
   });
 
-  it('rejects payloads with future/newer schemaVersion', () => {
+  it('rejects payloads with future/newer schemaVersion and codes the reason', () => {
     const result = validateBackupPayload({ ...validPayload, schemaVersion: 999 });
     expect(result.valid).toBe(false);
-    expect(result.errors.some((e) => e.field === 'schemaVersion')).toBe(true);
+    // The import modal branches on this code, never on the Vietnamese copy.
+    const versionError = result.errors.find((e) => e.field === 'schemaVersion');
+    expect(versionError?.code).toBe('SCHEMA_TOO_NEW');
+  });
+
+  it('codes a legacy envelope as SCHEMA_TOO_OLD, distinct from a newer-app file', () => {
+    const result = validateBackupPayload({ ...validPayload, schemaVersion: 12 });
+    const versionError = result.errors.find((e) => e.field === 'schemaVersion');
+    expect(versionError?.code).toBe('SCHEMA_TOO_OLD');
+  });
+
+  it('leaves a valid current-version payload without any envelope version code', () => {
+    const result = validateBackupPayload(validPayload);
+    expect(result.valid).toBe(true);
+    expect(result.errors.some((e) => e.code === 'SCHEMA_TOO_NEW' || e.code === 'SCHEMA_TOO_OLD')).toBe(false);
   });
 
   it('rejects a version-12 envelope with the existing legacy message and names schemaVersion', () => {

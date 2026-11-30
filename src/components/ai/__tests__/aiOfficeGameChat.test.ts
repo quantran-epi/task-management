@@ -19,47 +19,79 @@ const loop = vi.hoisted(() => vi.fn(async (_options?: any) => ({
 vi.mock('../../../services/ai/aiOrchestratorLoop', () => ({ runAiOrchestratorLoop: loop }));
 const cancelToolCall = vi.hoisted(() => vi.fn(async (_callId: string) => true));
 vi.mock('../../../services/sshService', () => ({ cancelToolCall }));
-const saveMessage = vi.hoisted(() => vi.fn(async () => ({ id: 'no-op' } as any)));
-vi.mock('../../../db/repositories/chatRepo', () => ({ saveMessage }));
+// Real DB: the adapter's P1 thread guard and P4 history read IndexedDB, so a `{}` stub cannot
+// stand in for it any more. `saveMessage` is the real repo (also DLP-gated now).
+import { TaskPlannerDatabase } from '../../../db';
+import { createOrGetThread } from '../../../db/repositories/chatRepo';
 
 import {
-  GAME_CHAT_KEY,
   gameCapabilities,
   gameCapabilityPrompt,
-  gameTurnHolder,
+  gameChatKey,
   gameToolsForTurn,
+  parseGameOutcome,
   prepareGameChatTurn,
+  readGameTurnContext,
+  type GameTurnContext,
 } from '../aiOfficeGameChat';
 import { createTabTurnRegistry } from '../runtime/tabRuntimes';
 import { resetSharedRegistry, awaitRetiredRegistries } from '../runtime/conversationRuntimeRegistry';
 
-const db = {} as Parameters<typeof gameCapabilities>[0];
+const TEAM_ID = '44444444-4444-4444-8444-444444444444';
+let db: TaskPlannerDatabase;
+let GAME_THREAD_ID: string;
+let GAME_KEY: ReturnType<typeof gameChatKey>;
 
 /** A turn through the registry, the same way the modal runs it. */
 async function runGameTurn(
   registry: ReturnType<typeof createTabTurnRegistry>,
   text: string,
-  ctx: Omit<Parameters<typeof prepareGameChatTurn>[1], 'lastUserText'>,
+  ctx: Omit<GameTurnContext, 'lastUserText'>,
   clientTurnId = 't1'
 ): Promise<string> {
-  const prepared = prepareGameChatTurn(db, { ...ctx, lastUserText: text }, clientTurnId);
-  const outcome = await registry.submit(GAME_CHAT_KEY, prepared.prepare, {
+  const prepared = await prepareGameChatTurn(
+    db,
+    GAME_THREAD_ID,
+    { ...ctx, lastUserText: text },
+    clientTurnId,
+    new AbortController().signal
+  );
+  const outcome = await registry.submit(GAME_KEY, prepared.prepare, {
     createDeps: () => prepared.deps,
     viewId: 'test-view',
     clientTurnId,
   });
-  return prepared.parseOutcome(outcome);
+  return parseGameOutcome(outcome);
 }
 
 const baseCtx = {
+  teamId: TEAM_ID,
+  model: 'gpt-4o',
   history: [] as Array<{ role: 'user' | 'agent'; text: string }>,
   recipients: [{ id: 'a1', name: 'An', role: 'dev' }],
   channel: 'a1',
   roster: [] as never[],
-  conversationId: 'ai-office-game',
 };
 
 describe('AI Office game chat capability', () => {
+  beforeEach(async () => {
+    db = new TaskPlannerDatabase(`game-chat-${Date.now()}-${Math.random()}`);
+    await db.open();
+    await db.aiTeams.add({
+      id: TEAM_ID, name: 'Team', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    } as never);
+    const thread = await createOrGetThread({ scopeType: 'game', entityId: TEAM_ID }, db);
+    GAME_THREAD_ID = thread.id;
+    GAME_KEY = gameChatKey(GAME_THREAD_ID);
+  });
+
+  afterEach(async () => {
+    resetSharedRegistry('app-exit');
+    await awaitRetiredRegistries();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    db.close();
+  });
+
   it('prompt nói rõ Oracle/SSH thật, không phủ nhận capability', async () => {
     const capability = await gameCapabilities(db);
     expect(capability).toEqual({ oracleReady: true, sshReady: true });
@@ -83,27 +115,19 @@ describe('AI Office game chat capability', () => {
     expect(names.length).toBeGreaterThan(30);
   });
 
-  afterEach(async () => {
-    resetSharedRegistry('app-exit');
-    await awaitRetiredRegistries();
-  });
-
   it('turn đi qua engine loop thật với system prompt + tools, history role assistant', async () => {
     const registry = createTabTurnRegistry(() => {
       throw new Error('game passes createDeps');
     });
-    await runGameTurn(registry, 'có kết nối main1 không?', {
-      ...baseCtx,
-      history: [{ role: 'agent', text: 'chào' }],
-    });
+    await runGameTurn(registry, 'có kết nối main1 không?', baseCtx);
     const options = loop.mock.calls.at(-1)?.[0];
     const messages = options?.messages as Array<{ role: string; content: string }>;
     expect(messages[0]?.role).toBe('system');
     expect(messages[0]?.content).toContain('oracle_query');
-    expect(messages).toContainEqual({ role: 'assistant', content: 'chào' });
     expect(options?.tools.some((tool: { function: { name: string } }) => tool.function.name === 'oracle_query')).toBe(true);
+    // `autoApprove` is a request-level flag; the loop options never carry it. What parks the
+    // mutation is the presence of the shared approval hook.
     expect(typeof options?.onMutationCheck).toBe('function');
-    expect(options?.autoApprove).toBeUndefined();
   });
 
   it('mutation tool đi approval chung, không bị deny cứng; resolve xong thì tiếp tục', async () => {
@@ -117,20 +141,29 @@ describe('AI Office game chat capability', () => {
     const registry = createTabTurnRegistry(() => {
       throw new Error('game passes createDeps');
     });
-    const prepared = prepareGameChatTurn(db, { ...baseCtx, lastUserText: 'tạo task' }, 'approve-1');
-    const started = registry.submit(GAME_CHAT_KEY, prepared.prepare, {
+    const prepared = await prepareGameChatTurn(
+      db,
+      GAME_THREAD_ID,
+      { ...baseCtx, lastUserText: 'tạo task' },
+      'approve-1',
+      new AbortController().signal
+    );
+    const started = registry.submit(GAME_KEY, prepared.prepare, {
       createDeps: () => prepared.deps,
       viewId: 'test-view',
       clientTurnId: 'approve-1',
     });
-    await vi.waitFor(() => expect(registry.getViewState(GAME_CHAT_KEY)?.pendingApproval?.toolName).toBe('create_task'));
-    approvals.push(registry.getViewState(GAME_CHAT_KEY)!.pendingApproval!.toolName);
+    await vi.waitFor(() => expect(registry.getViewState(GAME_KEY)?.pendingApproval?.toolName).toBe('create_task'));
+    approvals.push(registry.getViewState(GAME_KEY)!.pendingApproval!.toolName);
     expect(checks).toEqual([]);
-    registry.peek(GAME_CHAT_KEY)?.resolveApproval(true);
+    registry.peek(GAME_KEY)?.resolveApproval(true);
     const outcome = await started;
-    expect(prepared.parseOutcome(outcome)).toBe('đã tạo');
+    expect(parseGameOutcome(outcome)).toBe('đã tạo');
     expect(checks).toEqual([{ proceed: true }]);
-    expect(saveMessage).not.toHaveBeenCalled();
+    // The game now PERSISTS its transcript (Task D), so the user + assistant rows exist. The
+    // old "never saves" pin was the React-state-only contract that persistence replaced.
+    const rows = await db.chatMessages.where('threadId').equals(GAME_THREAD_ID).toArray();
+    expect(rows.filter((row) => row.role === 'user').map((row) => row.content)).toContain('tạo task');
   });
 
   it('component render tên agent + markdown pipeline, không in id thô', () => {
@@ -143,10 +176,10 @@ describe('AI Office game chat capability', () => {
     expect(source).not.toContain('chatApproval');
     expect(source).not.toContain('gameChatRef');
     // R2-M1: layout signal only — the modal must not subscribe to per-token streaming text.
-    expect(source).toContain('getUiSignal(GAME_CHAT_KEY)');
-    expect(source).not.toContain('getViewState(GAME_CHAT_KEY)');
+    expect(source).toContain('registry.getUiSignal(gameKey)');
+    expect(source).not.toContain('getViewState(');
     expect(source).not.toContain('EMPTY_VIEW_STATE');
-    expect(source).toContain('registry.abort(GAME_CHAT_KEY');
+    expect(source).toContain('registry.abort(gameKey');
     expect(source).not.toContain('streamChatCompletion({');
   });
 
@@ -172,13 +205,20 @@ describe('AI Office game chat capability', () => {
     expect(seen.some((entry) => entry.includes('GAME_TURN_CONTEXT_MISSING'))).toBe(false);
   });
 
-  it('hai createGameTurnDeps qua prepare dùng chung một module holder', () => {
-    const first = prepareGameChatTurn(db, { ...baseCtx, lastUserText: 'x' }, 'h1');
-    const second = prepareGameChatTurn(db, { ...baseCtx, lastUserText: 'y' }, 'h2');
+  it('per-key context: two threads hold their own context (R3-HIGH-1)', async () => {
+    const first = await prepareGameChatTurn(
+      db, GAME_THREAD_ID, { ...baseCtx, lastUserText: 'x' }, 'h1', new AbortController().signal
+    );
+    const otherThread = '66666666-6666-4666-8666-666666666666';
+    const second = await prepareGameChatTurn(
+      db, otherThread, { ...baseCtx, lastUserText: 'y' }, 'h2', new AbortController().signal
+    );
     expect(first.deps).not.toBe(second.deps);
-    expect(typeof gameTurnHolder.set).toBe('function');
-    gameTurnHolder.set({ ...baseCtx, lastUserText: 'set-by-test' });
-    expect(gameTurnHolder.current?.lastUserText).toBe('set-by-test');
+    await first.prepare({ isCancelled: () => true }).catch(() => {});
+    await second.prepare({ isCancelled: () => true }).catch(() => {});
+    // Each prepare published THIS thread's context, keyed by its own conversation key.
+    expect(readGameTurnContext(gameChatKey(GAME_THREAD_ID))?.lastUserText).toBe('x');
+    expect(readGameTurnContext(gameChatKey(otherThread))?.lastUserText).toBe('y');
   });
 
   it('Stop huỷ tool đang chạy theo call id thật, kể cả khi host có hook (D-M1/R2-H1)', async () => {
@@ -202,23 +242,28 @@ describe('AI Office game chat capability', () => {
     // Mirror production: AIOfficeGame always passes a hook (for the conflict banner). It must
     // compose with the tracker, never replace it (R2-H1).
     const forwarded = vi.fn();
-    const prepared = prepareGameChatTurn(db, { ...baseCtx, lastUserText: 'query oracle' }, 'abort-1', {
-      onToolEvent: forwarded,
-    });
+    const prepared = await prepareGameChatTurn(
+      db,
+      GAME_THREAD_ID,
+      { ...baseCtx, lastUserText: 'query oracle' },
+      'abort-1',
+      new AbortController().signal,
+      { onToolEvent: forwarded }
+    );
     void registry
-      .submit(GAME_CHAT_KEY, prepared.prepare, {
+      .submit(GAME_KEY, prepared.prepare, {
         createDeps: () => prepared.deps,
         viewId: 'test-view',
         clientTurnId: 'abort-1',
       })
       .catch(() => {});
 
-    await vi.waitFor(() => expect(registry.getViewState(GAME_CHAT_KEY)?.toolEvents.length).toBe(1));
-    expect(registry.peek(GAME_CHAT_KEY)?.getStatus()).toBe('tool');
+    await vi.waitFor(() => expect(registry.getViewState(GAME_KEY)?.toolEvents.length).toBe(1));
+    expect(registry.peek(GAME_KEY)?.getStatus()).toBe('tool');
     expect(forwarded).toHaveBeenCalledWith(expect.objectContaining({ id: 'call-oracle-1', phase: 'call' }));
     expect(cancelToolCall).not.toHaveBeenCalled();
 
-    registry.abort(GAME_CHAT_KEY, 'user-stop');
+    registry.abort(GAME_KEY, 'user-stop');
     release();
 
     await vi.waitFor(() => expect(cancelToolCall).toHaveBeenCalledWith('call-oracle-1'));
@@ -229,19 +274,21 @@ describe('AI Office game chat capability', () => {
     const registry = createTabTurnRegistry(() => {
       throw new Error('game passes createDeps');
     });
-    const prepared = prepareGameChatTurn(db, { ...baseCtx, lastUserText: 'treo' }, 'v1');
+    const prepared = await prepareGameChatTurn(
+      db, GAME_THREAD_ID, { ...baseCtx, lastUserText: 'treo' }, 'v1', new AbortController().signal
+    );
     // The loop never settles; abort is authoritative for the runtime regardless (37.1).
-    void registry.submit(GAME_CHAT_KEY, prepared.prepare, {
+    void registry.submit(GAME_KEY, prepared.prepare, {
       createDeps: () => prepared.deps,
       viewId: 'game-modal',
       clientTurnId: 'v1',
     }).catch(() => {});
-    await vi.waitFor(() => expect(registry.peek(GAME_CHAT_KEY)?.isRunning()).toBe(true));
-    registry.releaseView(GAME_CHAT_KEY, 'game-modal');
-    expect(registry.peek(GAME_CHAT_KEY)?.isRunning()).toBe(true);
-    registry.abort(GAME_CHAT_KEY, 'user-stop');
-    expect(registry.peek(GAME_CHAT_KEY)?.getStatus()).toBe('aborted');
-    expect(registry.peek(GAME_CHAT_KEY)?.isRunning()).toBe(false);
+    await vi.waitFor(() => expect(registry.peek(GAME_KEY)?.isRunning()).toBe(true));
+    registry.releaseView(GAME_KEY, 'game-modal');
+    expect(registry.peek(GAME_KEY)?.isRunning()).toBe(true);
+    registry.abort(GAME_KEY, 'user-stop');
+    expect(registry.peek(GAME_KEY)?.getStatus()).toBe('aborted');
+    expect(registry.peek(GAME_KEY)?.isRunning()).toBe(false);
   });
 
   it('markdown pipeline dùng chung renderSafeMarkdown, render được heading/bold', async () => {

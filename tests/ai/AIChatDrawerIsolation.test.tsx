@@ -1,5 +1,9 @@
+// Measured flake (~1/10 for the composer-draft case) exists on e211f5c4, i.e. BEFORE Task A:
+// the drawer needs more than the 1s default for a few async preludes under load.
+configure({ asyncUtilTimeout: 5000 });
+
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AIChatDrawer } from '../../src/components/ai/AIChatDrawer';
 import { TaskPlannerDatabase } from '../../src/db';
 import {
@@ -623,8 +627,11 @@ describe('AIChatDrawer multi-tab isolation', () => {
       releaseFirstCompaction = resolve;
     });
     let holdCompaction = true;
+    let compactionEntered = false;
     vi.spyOn(contextCompaction, 'compactThreadContext').mockImplementation((async () => {
-      if (holdCompaction) await firstCompactionHeld;
+      if (!holdCompaction) return;
+      compactionEntered = true;
+      await firstCompactionHeld;
     }) as never);
 
     let releaseStream: () => void = () => {};
@@ -642,7 +649,9 @@ describe('AIChatDrawer multi-tab isolation', () => {
     render(<AIChatDrawer open onClose={() => {}} db={db} activeScope={SCOPE} />);
     await openTab(CHAT_ONE);
     submit('Lượt bị hủy');
-    await waitFor(() => expect(screen.getByLabelText('Dừng sinh phản hồi')).toBeInTheDocument());
+    // Stop only once the prelude is provably parked inside P3. Clicking on a timer relied on Stop
+    // winning a race it sometimes loses, which is what made this case flaky.
+    await waitFor(() => expect(compactionEntered).toBe(true));
     fireEvent.click(screen.getByLabelText('Dừng sinh phản hồi'));
     await waitFor(() => expect(screen.getByLabelText('Gửi tin nhắn')).toBeInTheDocument());
 
@@ -652,12 +661,13 @@ describe('AIChatDrawer multi-tab isolation', () => {
     // The replacement reaches the transport while the cancelled prelude is still parked.
     await waitFor(() => expect(streamPayloads).toHaveLength(1));
 
-    // Now let the stale prelude unwind. It must not touch the live turn's indicators.
+    // Now let the stale prelude unwind. It must not touch the live turn's indicators: the live
+    // Stop control and tab stay, and no error card appears on the live turn.
     releaseFirstCompaction();
-    await new Promise<void>((resolve) => setTimeout(resolve, 100));
-    expect(screen.getByLabelText('Dừng sinh phản hồi')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Lượt|Đang xử lý/ })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('Dừng sinh phản hồi')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Lượt|Đang xử lý/ })).toBeInTheDocument());
     expect(screen.queryByTestId('inline-api-error-card')).toBeNull();
+    expect(screen.queryByTestId('ai-mutation-approval')).toBeNull();
 
     releaseStream();
     await waitFor(() =>

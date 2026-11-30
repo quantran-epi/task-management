@@ -10,6 +10,7 @@ import {
   buildTurn,
   MissingApiKeyError,
   type AdapterInput,
+  type DrawerHostContext,
 } from '../../src/components/ai/runtime/turnAdapter';
 import { TurnAbortedError } from '../../src/components/ai/runtime/conversationRuntimeRegistry';
 import * as nineRouterTokenService from '../../src/services/ai/nineRouterTokenService';
@@ -34,7 +35,7 @@ function input(overrides: Partial<AdapterInput> = {}): AdapterInput {
     hostViewId: 'view-1',
     hostContext: {
       shell: 'drawer',
-      scope: { type: 'cr', id: CR_ID, title: 'Golden CR' },
+      scope: { type: 'cr', id: CR_ID, title: 'Golden CR' } as DrawerHostContext['scope'],
       clock: { todayStr: '2026-01-15', weekday: 'thứ năm', time: '09:30' },
       referencedFilesBlock: '',
       resolveSystemInstruction: async () => '',
@@ -121,7 +122,7 @@ describe('turnAdapter guards', () => {
       input({
         threadId: 'thread-abc',
         scopeKey: 'cr:ab',
-        hostContext: { ...input().hostContext, scope: { type: 'cr', id: 'ab' } },
+        hostContext: { ...(input().hostContext as DrawerHostContext), scope: { type: 'cr', id: 'ab' } } as DrawerHostContext,
       })
     );
     await expect(turn.prepare({ isCancelled: () => false })).rejects.toThrow(
@@ -158,7 +159,7 @@ describe('turnAdapter guards', () => {
       input({
         threadId: thread.id,
         hostContext: {
-          ...input().hostContext,
+          ...(input().hostContext as DrawerHostContext),
           // Stop lands while the resolver is awaiting. The resolver itself still RESOLVES ''
           // (the shell swallows failures); the abort must come from the adapter's next checkpoint,
           // proving the checkpoint is not inside — and therefore not swallowed by — the resolver.
@@ -166,7 +167,7 @@ describe('turnAdapter guards', () => {
             cancelled = true;
             return '';
           },
-        },
+        } as DrawerHostContext,
       })
     );
     await expect(turn.prepare({ isCancelled: () => cancelled })).rejects.toBeInstanceOf(

@@ -66,6 +66,34 @@ export async function sendCeoCommand(
   return coordinator.send(text, undefined, correlation);
 }
 
+/**
+ * Delete THIS team's game chat only — messages + the game thread itself. Never touches the real
+ * team transcript (`team:<id>`), which `clearGameTeamTranscript` still owns.
+ *
+ * The thread row is removed too (not left empty): a reload then has no thread to resume, and the
+ * next open creates a fresh one with a fresh conversation key, so no stale registry entry is
+ * reused.
+ */
+export async function clearGameChatThread(
+  db: TaskPlannerDatabase,
+  teamId: string
+): Promise<number> {
+  // ponytail: scoping is via the thread row. If that row is already gone, its messages cannot be
+  // attributed to a team any more (chatMessages has no scope column), so they are not swept here;
+  // every other deleter (cascade, restore) removes row + messages together. Add a message-level
+  // scope column only if orphans are ever observed in the wild.
+  const threads = await db.chatThreads
+    .filter((t) => t.scopeType === 'game' && t.scopeKey === `game:${teamId}`)
+    .toArray();
+  await db.transaction('rw', [db.chatMessages, db.chatThreads], async () => {
+    for (const thread of threads) {
+      await db.chatMessages.where('threadId').equals(thread.id).delete();
+      await db.chatThreads.delete(thread.id);
+    }
+  });
+  return threads.length;
+}
+
 /** Clear BOTH projections of a team transcript + cursors, in one transaction. */
 export async function clearGameTeamTranscript(
   db: TaskPlannerDatabase,

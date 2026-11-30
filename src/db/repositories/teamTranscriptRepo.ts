@@ -165,6 +165,7 @@ export async function saveTeamMessage(
   };
 
   await db.transaction('rw', [db.chatMessages, db.chatThreads], async () => {
+    // ponytail: Task 3 — team về một cửa ghi (bypasses the DLP gate at chatRepo.saveMessage).
     await db.chatMessages.add(message);
     await db.chatThreads.update(input.threadId, { updatedAt: now });
   });
@@ -231,6 +232,7 @@ export async function saveRuntimeTeamMessage(
     ...(replyToId ? { replyToId } : {}),
   };
   await db.transaction('rw', [db.chatMessages, db.chatThreads, db.teamMessages], async () => {
+    // ponytail: Task 3 — team về một cửa ghi (bypasses the DLP gate at chatRepo.saveMessage).
     await db.chatMessages.add(row);
     await db.chatThreads.update(input.threadId, { updatedAt: now });
     await appendProjectionInTransaction(row, { ...input, replyToId }, db, db);
@@ -288,6 +290,7 @@ export async function dualWriteTeamMessage(
     'rw',
     [db.chatMessages, db.chatThreads, db.teamMessages],
     async () => {
+      // ponytail: Task 3 — team về một cửa ghi (bypasses the DLP gate at chatRepo.saveMessage).
       await db.chatMessages.add(chat);
       await db.chatThreads.update(input.threadId, { updatedAt: now });
       if (replyToId !== undefined && replyToId !== chat.id) {
@@ -415,6 +418,7 @@ export async function insertReportMessage(
     messageKind: 'report',
     ...linkFields(input),
   };
+  // ponytail: Task 3 — team về một cửa ghi (bypasses the DLP gate at chatRepo.saveMessage).
   await db.chatMessages.add(message);
   return message;
 }
@@ -442,6 +446,7 @@ export async function supersedeTeamMessage(
     supersededByMessageId,
     supersededAt: new Date().toISOString(),
   };
+  // ponytail: Task 3 — team về một cửa ghi (bypasses the DLP gate at chatRepo.saveMessage).
   await db.chatMessages.put(updated);
   notifyAIChatSync({ type: 'message_saved', threadId: row.threadId });
   return updated;

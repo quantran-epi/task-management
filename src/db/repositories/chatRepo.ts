@@ -13,6 +13,21 @@ import {
 } from '../../services/ai/groundedAnswerSchemas';
 import { generateId } from '../../utils/uuid';
 import { notifyAIChatSync } from '../../services/ai/aiSyncChannel';
+import { sanitizeChatRow, sanitizeGrounding } from '../../services/ai/dlp/chatDlp';
+
+/**
+ * Written a message row whose thread is gone (deleted team, cleared transcript elsewhere, a
+ * restore). Raised INSIDE the same transaction as the insert, before it, so a turn can never
+ * leave a row pointing at nothing.
+ */
+export class ThreadMissingError extends Error {
+  readonly threadId: string;
+  constructor(threadId: string) {
+    super(`THREAD_MISSING: ${threadId}`);
+    this.name = 'ThreadMissingError';
+    this.threadId = threadId;
+  }
+}
 
 export interface CreateOrGetThreadInput {
   scopeType: ChatScopeType;
@@ -99,30 +114,43 @@ export async function saveMessage(
   }
 
   const now = new Date().toISOString();
+  // DLP runs at the repository boundary, before the row exists, so no caller of this shell path
+  // can write a raw secret to disk. `sanitizeChatRow` covers content, generated files and grounding.
+  const sanitized = sanitizeChatRow({
+    content: input.content,
+    ...(input.agentName ? { agentName: input.agentName } : {}),
+    ...(input.generatedFiles ? { generatedFiles: input.generatedFiles } : {}),
+    ...(input.grounding ? { grounding: input.grounding } : {}),
+  });
   const message: ChatMessage = {
     id: generateId(),
     threadId: input.threadId,
     role: input.role,
-    content: input.content,
+    content: sanitized.content,
     createdAt: now,
     ...(input.isContextBoundary ? { isContextBoundary: true } : {}),
     ...(typeof input.durationMs === 'number' ? { durationMs: input.durationMs } : {}),
     ...(input.tokenUsage ? { tokenUsage: input.tokenUsage } : {}),
-    ...(input.generatedFiles && input.generatedFiles.length > 0
-      ? { generatedFiles: input.generatedFiles }
+    ...(sanitized.generatedFiles && sanitized.generatedFiles.length > 0
+      ? { generatedFiles: sanitized.generatedFiles }
       : {}),
     ...(input.attachments && input.attachments.length > 0
       ? { attachments: [...input.attachments] }
       : {}),
-    ...(input.grounding ? { grounding: input.grounding } : {}),
+    ...(sanitized.grounding ? { grounding: sanitized.grounding } : {}),
     ...(input.agentId ? { agentId: input.agentId } : {}),
-    ...(input.agentName ? { agentName: input.agentName } : {}),
+    ...(sanitized.agentName ? { agentName: sanitized.agentName } : {}),
     ...(input.agentKind ? { agentKind: input.agentKind } : {}),
     ...(input.messageKind ? { messageKind: input.messageKind } : {}),
     ...(input.replyToId ? { replyToId: input.replyToId } : {}),
   };
 
   await db.transaction('rw', [db.chatMessages, db.chatThreads], async () => {
+    // R3-MEDIUM-4: assert the thread INSIDE the transaction, before the insert. `update()` on a
+    // deleted thread silently no-ops, which used to leave an orphan row. Data safety over
+    // convenience: a turn saving into a deleted thread must fail loudly, not write a stranded row.
+    const thread = await db.chatThreads.get(input.threadId);
+    if (!thread) throw new ThreadMissingError(input.threadId);
     await db.chatMessages.add(message);
     await db.chatThreads.update(input.threadId, { updatedAt: now });
   });
@@ -133,6 +161,31 @@ export async function saveMessage(
   });
 
   return message;
+}
+
+/**
+ * The grounded update path. `AIChatDrawer` used to call `db.chatMessages.update(... grounding)`
+ * directly, which bypassed the DLP gate at `saveMessage`. This is now the ONE place a grounding is
+ * written after the fact, so a legacy row's grounding (restored from an old backup, or re-saved by
+ * the "Tạo câu trả lời từ bằng chứng" button) is masked by the same rules as a fresh message.
+ *
+ * Kept even though the grounded submit pipeline was removed: existing IndexedDB rows and old
+ * backups still carry `grounding`, and the UI still renders and rewrites them.
+ */
+export async function updateChatMessageGrounding(
+  messageId: string,
+  grounding: ChatMessageGrounding,
+  db: TaskPlannerDatabase = defaultDb
+): Promise<void> {
+  const parseResult = ChatMessageGroundingSchema.safeParse(grounding);
+  if (!parseResult.success) {
+    const error = new Error(`Malformed message grounding: ${parseResult.error.message}`);
+    (error as Error & { code: string }).code = 'INVALID_GROUNDING';
+    throw error;
+  }
+  await db.chatMessages.update(messageId, { grounding: sanitizeGrounding(grounding) });
+  const row = await db.chatMessages.get(messageId);
+  if (row?.threadId) notifyAIChatSync({ type: 'message_saved', threadId: row.threadId });
 }
 
 export async function getMessagesByThreadId(

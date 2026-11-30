@@ -224,4 +224,10 @@ export const SCHEMA_V32 = {
   ...SCHEMA_V31,
 } as const;
 
-export const LATEST_SCHEMA_VERSION = 32;
+// V33 (261201-t2a): payload-only bump. The game transcript reuses `chatThreads`/`chatMessages`
+// under a new `scopeType: 'game'`, which is a payload value, not an index — no store drama.
+export const SCHEMA_V33 = {
+  ...SCHEMA_V32,
+} as const;
+
+export const LATEST_SCHEMA_VERSION = 33;

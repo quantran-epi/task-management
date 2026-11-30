@@ -15,6 +15,7 @@ import {
   getMessagesByThreadId,
   clearThreadMessages,
   clearAllChatHistory,
+  updateChatMessageGrounding,
 } from '../../db/repositories/chatRepo';
 import {
   getNineRouterApiKey,
@@ -1913,7 +1914,9 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       if (!target) {
         throw new Error('Không tìm thấy kết quả bằng chứng cần tổng hợp.');
       }
-      await db.chatMessages.update(target.id, { grounding: res.grounding });
+      // Goes through the repo so the DLP gate masks this grounding too (it is the same kind of
+      // text as a fresh message's, and legacy rows restored from old backups still hit this path).
+      await updateChatMessageGrounding(target.id, res.grounding, db);
     } catch (err: any) {
       setEvidenceSynthesisError({
         id: evidenceId,

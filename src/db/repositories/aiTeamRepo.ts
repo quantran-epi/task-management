@@ -547,7 +547,13 @@ export async function deleteTeam(id: string, db: TaskPlannerDatabase = defaultDb
       // D-10: read the team row before anything is deleted — its `docsFolderId` is the only
       // handle on the tree. The shared `AI Teams` root and its setting are never touched.
       const existing = await db.aiTeams.get(id);
-      const threads = await db.chatThreads.where('scopeKey').equals(`team:${id}`).toArray();
+      // Both transcript scopes cascade: the real team chat (`team:<id>`) and the AI Office game
+      // chat (`game:<id>`). Leaving the game thread behind would keep a deleted team's roster
+      // conversation restorable from IndexedDB (and exportable).
+      const threads = await db.chatThreads
+        .where('scopeKey')
+        .anyOf([`team:${id}`, `game:${id}`])
+        .toArray();
       for (const thread of threads) {
         await db.chatMessages.where('threadId').equals(thread.id).delete();
         await db.chatTabs.where('threadId').equals(thread.id).delete();

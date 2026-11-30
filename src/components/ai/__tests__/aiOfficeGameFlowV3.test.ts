@@ -92,8 +92,11 @@ describe('office flow v3 — CEO → Leader', () => {
     expect(src).toContain('>Giao cho Leader</button>');
     expect(src).toContain('Không có leader để ủy quyền. Không giao cho agent rảnh thay thế.');
     expect(src).toContain('replyNeedInput');
-    expect(src).toContain('clearGameTeamTranscript');
-    expect(src).toContain('Xác nhận xoá');
+    // Task D: Clear wipes the game thread only — teamMessages is a different store and must not
+    // be touched by the chat modal's Clear.
+    expect(src).toContain('clearGameChatThread');
+    expect(src).not.toContain('clearGameTeamTranscript');
+    expect(src).toContain('Xác nhận xoá hội thoại văn phòng');
     expect(src).toContain('void clearTranscript()');
     expect(src).toContain('row?.needInputMessageId');
     expect(src).not.toContain('row?.reportMessageId');

@@ -10,6 +10,12 @@ import * as nineRouterTokenService from '../../src/services/ai/nineRouterTokenSe
 import * as conventionService from '../../src/services/conventionService';
 import * as graphitiRules from '../../src/services/ai/graphitiRules';
 import * as mcpClient from '../../src/services/ai/mcpClient';
+import { gamePrompt } from '../../src/components/ai/runtime/gamePrompt';
+import {
+  GAME_CAPABILITY_GOLDEN,
+  GAME_PROMPT_GOLDEN,
+  assertGamePromptGolden,
+} from './__fixtures__/gamePrompt.golden';
 
 let db: TaskPlannerDatabase;
 
@@ -105,12 +111,61 @@ describe('turnAdapter contract', () => {
     );
   });
 
-  it('rejects a game shell in Task A instead of half-building a turn', async () => {
-    await expect(
-      buildTurn(
-        input({ hostContext: { ...input().hostContext, shell: 'game' } as never })
-      )
-    ).rejects.toThrow('ADAPTER_SHELL_NOT_SUPPORTED_IN_TASK_A');
+  it('accepts a game shell and dispatches to the game prelude (Task D)', async () => {
+    // Task A rejected this shell; Task D routes it. The game needs its own thread because P1's
+    // guard requires `scopeType:'game'` + `scopeKey:'game:<teamId>'`.
+    const teamId = '33333333-3333-4333-8333-333333333333';
+    const now = new Date().toISOString();
+    await db.chatThreads.add({
+      id: 'game-thread-1',
+      scopeKey: `game:${teamId}`,
+      scopeType: 'game',
+      entityId: teamId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const turn = await buildTurn(
+      input({
+        threadId: 'game-thread-1',
+        scopeKey: `game:${teamId}`,
+        text: 'Chào cả phòng',
+        hostContext: {
+          shell: 'game',
+          teamId,
+          channel: 'broadcast',
+          recipients: [{ id: 'a1', name: 'Lan', role: 'dev' }],
+          roster: [],
+          lastUserText: 'Chào cả phòng',
+        },
+      })
+    );
+    const request = await turn.prepare({ isCancelled: () => false });
+    expect(request.threadId).toBe('game-thread-1');
+    expect(request.text).toBe('Chào cả phòng');
+    // Game turns always park mutations on the host approval card.
+    expect(request.mutationPolicy).toBe('approve');
+    expect(request.autoApprove).toBe(false);
+    // Its own prompt shape, not the drawer's.
+    expect(request.systemMessages.length).toBeGreaterThan(1);
+    expect(request.systemMessages[0]?.content).toContain('Văn phòng AI');
+  });
+
+  it('keeps the game prompt byte-identical to 4e0d5558 for broadcast and directed', () => {
+    // Both combos, compared to the captured fixture.
+    assertGamePromptGolden();
+    expect(GAME_PROMPT_GOLDEN.sourceCommit).toBe('4e0d5558');
+    // And the pure composer is what the adapter publishes: no extra block, no reordering.
+    const broadcast = gamePrompt({
+      capability: GAME_CAPABILITY_GOLDEN,
+      channel: 'broadcast',
+      recipients: GAME_PROMPT_GOLDEN.roster.map((agent) => ({
+        id: agent.id,
+        name: agent.name,
+        role: agent.role,
+      })),
+      roster: GAME_PROMPT_GOLDEN.roster,
+    });
+    expect(broadcast).toEqual(GAME_PROMPT_GOLDEN.broadcast);
   });
 
   it('rejects a missing thread id and a missing client turn id synchronously', async () => {

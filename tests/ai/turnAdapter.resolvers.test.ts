@@ -8,7 +8,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { TaskPlannerDatabase } from '../../src/db';
 import { createOrGetThread } from '../../src/db/repositories/chatRepo';
-import { buildTurn, type AdapterInput } from '../../src/components/ai/runtime/turnAdapter';
+import {
+  buildTurn,
+  type DrawerHostContext,
+} from '../../src/components/ai/runtime/turnAdapter';
 import { ordinaryPrompt } from '../../src/components/ai/runtime/turnPrompt';
 import { resolveTurnConventions } from '../../src/components/ai/AIChatDrawer';
 import * as nineRouterTokenService from '../../src/services/ai/nineRouterTokenService';
@@ -21,7 +24,7 @@ const CR_ID = '22222222-2222-4222-8222-222222222222';
 let db: TaskPlannerDatabase;
 let threadId: string;
 
-function input(hostContext: Partial<AdapterInput['hostContext']> = {}, text = 'Xin chào') {
+function input(hostContext: Partial<DrawerHostContext> = {}, text = 'Xin chào') {
   return {
     db,
     threadId,
@@ -45,7 +48,7 @@ function input(hostContext: Partial<AdapterInput['hostContext']> = {}, text = 'X
       attachedPaths: null,
       tabConfigMcpEnabled: false,
       ...hostContext,
-    },
+    } as DrawerHostContext,
     ui: { resolveModel: () => 'gpt-4o', createDeps: () => ({ db }) as never },
   };
 }

@@ -153,6 +153,8 @@ describe('turnAdapter compaction (Task C)', () => {
     // The boundary is appended AFTER the summarized turns, so the very next turn sees an empty
     // dialogue segment — that is the point of pruning, not a bug.
     expect(request.history).toEqual([]);
+    // One summarize call for this thread, not one per message and not zero.
+    expect(compactionCalls(vi.mocked(nineRouterClient.completeJson))).toHaveLength(1);
     expect(boundaries[0]!.id).toBe(rows[rows.length - 1]!.id);
 
     // A turn that happens after the boundary sees exactly the newer pairs.
@@ -176,6 +178,8 @@ describe('turnAdapter compaction (Task C)', () => {
     const next = await buildTurn(
       input({ clientTurnId: 'client-2', text: 'lượt kế' })
     ).then((turn) => turn.prepare({ isCancelled: () => false }));
+    // The configured window survives all the way to the request the loop reads (C-LOW-2).
+    expect(next.contextWindowTokens).toBe(64000);
     expect(next.history.map((turn) => turn.content)).toEqual(['câu hỏi mới', 'trả lời mới']);
     // The short segment is below the trigger, so no second boundary appears.
     const after = await getMessagesByThreadId(threadId, db);

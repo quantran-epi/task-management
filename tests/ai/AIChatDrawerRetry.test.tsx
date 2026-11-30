@@ -1,5 +1,8 @@
+// Measured ~1/21 flake when the 6 suites run together; same dose as AIChatDrawer.test.tsx.
+configure({ asyncUtilTimeout: 5000 });
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AIChatDrawer } from '../../src/components/ai/AIChatDrawer';
 import { createRequestRegistry } from '../../src/components/ai/runtime/requestRegistry';
 import { TaskPlannerDatabase } from '../../src/db';

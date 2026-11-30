@@ -151,12 +151,16 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
     errors.push({
       table: 'envelope',
       field: 'schemaVersion',
+      ...(typeof candidate.schemaVersion === 'number' && candidate.schemaVersion > CURRENT_SCHEMA_VERSION
+        ? { code: 'SCHEMA_TOO_NEW' as const }
+        : {}),
       message: `Phiên bản sơ đồ (${String(candidate.schemaVersion)}) không tương thích (chỉ hỗ trợ phiên bản ${CURRENT_SCHEMA_VERSION})`,
     });
   } else if (candidate.schemaVersion < CURRENT_SCHEMA_VERSION && candidate.schemaVersion < 13) {
     errors.push({
       table: 'envelope',
       field: 'schemaVersion',
+      code: 'SCHEMA_TOO_OLD',
       message: LEGACY_BACKUP_MESSAGE,
     });
   }
@@ -848,6 +852,19 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
     }
     if (thread.scopeKey !== `team:${String(entityId)}`) {
       errors.push({ table: 'chatThreads', recordId: thread.id, field: 'scopeKey', message: 'Team ChatThread scopeKey must be exactly "team:<entityId>"' });
+    }
+  }
+  // 261201-t2a: the game transcript mirrors the team rule, but on its own scope key. Separate
+  // from the loop above on purpose — a game thread must never be accepted as a team thread (or
+  // the restore would merge the office chat into the real team ledger).
+  for (const thread of chatThreads ?? []) {
+    if (thread.scopeType !== 'game') continue;
+    const entityId = thread.entityId;
+    if (entityId === undefined || !aiTeamIds.has(entityId)) {
+      errors.push({ table: 'chatThreads', recordId: thread.id, field: 'entityId', message: `Game ChatThread references entityId "${String(entityId)}" not found in aiTeams` });
+    }
+    if (thread.scopeKey !== `game:${String(entityId)}`) {
+      errors.push({ table: 'chatThreads', recordId: thread.id, field: 'scopeKey', message: 'Game ChatThread scopeKey must be exactly "game:<entityId>"' });
     }
   }
 

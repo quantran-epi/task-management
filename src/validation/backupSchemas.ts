@@ -181,7 +181,9 @@ export const BackupChatThreadRecordSchema = z
   .object({
     id: uuidSchema,
     scopeKey: z.string().min(1),
-    scopeType: z.enum(['global', 'task', 'cr', 'system', 'document', 'team', 'remote']),
+    // Literal list on purpose (L1): zod needs the values at runtime, so this cannot reuse
+    // the TS `ChatScopeType` type. 'game' added in 261201-t2a alongside BACKUP_SCHEMA_VERSION 16.
+    scopeType: z.enum(['global', 'task', 'cr', 'system', 'document', 'team', 'remote', 'game']),
     entityId: uuidSchema.optional(),
     title: z.string().optional(),
     createdAt: z.string(),
@@ -934,8 +936,12 @@ export const BackupCrMilestoneRecordSchema = z.object({
  *
  * Phase 52: v15 adds the `crMilestones` table; v14 payloads are normalized to it in
  * `validateBackup` so they stay restorable.
+ *
+ * 261201-t2a: v16 adds the `'game'` value to the chat-thread `scopeType` enum. This IS a
+ * meaning change — a v16 payload can carry a row a v15 app cannot name — so the bump is
+ * warranted, and v15 payloads stay valid (the enum only widened).
  */
-export const BACKUP_SCHEMA_VERSION = 15 as const;
+export const BACKUP_SCHEMA_VERSION = 16 as const;
 
 export const BackupEnvelopeSchema = z.object({
   app: z.literal('personal-task-planner'),

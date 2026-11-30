@@ -16,7 +16,19 @@ export type DlpCategory =
  * Field provenance for scanned text.
  * Only user-authored fields enter scanning (D-17).
  */
-export type OutboundFieldType = 'set_name' | 'doc_title' | 'doc_body' | 'doc_tag';
+/**
+ * Field kinds the DLP scanner knows how to label. Document fields came first; the chat kinds
+ * (261201-t2a) let `chatRepo` run the same scanner at its write gate. Additive on purpose —
+ * every consumer treats this as an opaque label.
+ */
+export type OutboundFieldType =
+  | 'set_name'
+  | 'doc_title'
+  | 'doc_body'
+  | 'doc_tag'
+  | 'chat_body'
+  | 'chat_grounding'
+  | 'chat_file';
 
 export interface OutboundTextField {
   documentId?: string | undefined; // Optional if set-level text like set_name
@@ -50,6 +62,12 @@ export interface DlpFinding {
   startOffset: number; // 0-based UTF-16 character offset in field text
   endOffset: number; // 0-based UTF-16 character offset in field text
   maskedContext: string; // Capped context with redacted secret
+  /**
+   * Sub-kind the scanner matched (e.g. `CONN_STRING`). Needed by the mask step because some
+   * categories mask differently per kind — a connection string keeps `scheme://` and `@host`.
+   * Not persisted in audit records (those never carry secrets or raw text).
+   */
+  replacementHint?: string | undefined;
 }
 
 /**

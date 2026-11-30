@@ -32,6 +32,7 @@ import {
   SCHEMA_V30,
   SCHEMA_V31,
   SCHEMA_V32,
+  SCHEMA_V33,
 } from './schema';
 import type {
   Task,
@@ -743,6 +744,10 @@ export class TaskPlannerDatabase extends Dexie {
 
     // 261129-v3o: additive optional `needInputMessageId` on aiTeamAssignments; no backfill.
     this.version(32).stores(SCHEMA_V32);
+
+    // 261201-t2a: payload-only bump for the game chat thread (`scopeType: 'game'`). No index
+    // changes, so there is no upgrade hook — the row shape (chatThreads/chatMessages) is shared.
+    this.version(33).stores(SCHEMA_V33);
 
     // Multi-tab concurrency handlers (DATA-04, D-09, D-10)
     this.on('blocked', () => {

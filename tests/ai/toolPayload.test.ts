@@ -139,6 +139,32 @@ describe('buildToolPayload', () => {
     expect(Object.keys(GAME_EXTRA_TOOL_HANDLERS)).toEqual(['office_roster']);
   });
 
+  it('refuses a set comparison defeated by a comma in a handler name (B-LOW-1)', () => {
+    // `['a','b']` and `['a,b']` used to compare equal through join(','). A handler key can
+    // legitimately be any string, so the comparison must be element-wise.
+    const toolA = {
+      type: 'function' as const,
+      function: { name: 'a', description: '', parameters: { type: 'object' as const, properties: {} } },
+    };
+    const toolB = {
+      type: 'function' as const,
+      function: { name: 'b', description: '', parameters: { type: 'object' as const, properties: {} } },
+    };
+    expect(() =>
+      assertExtraToolKeySetMatches([toolA, toolB], { 'a,b': () => '' } as Record<string, () => string>)
+    ).toThrow(ExtraToolNotAllowlistedError);
+  });
+
+  it('refuses a duplicated extra tool instead of advertising two cards (B-LOW-2)', () => {
+    expect(() => assertExtraToolKeySetMatches([rosterTool(), rosterTool()], { office_roster: () => '' }))
+      .toThrow('EXTRA_TOOL_DUPLICATE: office_roster');
+    // The bare builder must refuse it too: a caller that passes no handlers never reaches the
+    // key-set check, and two identical cards would still be advertised.
+    expect(() =>
+      buildToolPayload({ ...BASE, shell: 'game', dynamicMcpTools: [], extraTools: [rosterTool(), rosterTool()] })
+    ).toThrow('EXTRA_TOOL_DUPLICATE: office_roster');
+  });
+
   it('refuses an allowlisted handler whose tool set differs from the handler set', () => {
     expect(() =>
       assertExtraToolKeySetMatches([rosterTool()], { office_roster: () => '' })

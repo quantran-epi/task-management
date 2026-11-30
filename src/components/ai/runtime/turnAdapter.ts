@@ -20,13 +20,16 @@ import {
   sanitizeHistoryTurns,
 } from '../../../services/ai/contextCompaction';
 import { getMessagesByThreadId } from '../../../db/repositories/chatRepo';
+import { logAiChatError } from '../aiChatDiagnostics';
 import { getNineRouterApiKey, getNineRouterConfig } from '../../../services/ai/nineRouterTokenService';
 import { routeIntent, type IntentLabel } from '../../../services/ai/intentRouter';
 import { getMcpServers, discoverGatedMcpTools, discoverGraphitiSqlMcpTools } from '../../../services/ai/mcpClient';
 import { SOURCE_TOOL_NAMES } from '../../../services/ai/graphitiRules';
+import { gameRosterToolDefinition, type GameRosterEntry } from './gameRoster';
+import { gamePrompt } from './gamePrompt';
+import { buildToolPayload } from './toolPayload';
 import { getOracleToolConfig } from '../../../services/ai/oracleSqlclService';
 import { getSshFsToolConfig } from '../../../services/ai/sshFsToolService';
-import { getToolsForTurnWithRemote } from '../../../services/ai/chatTurnTools';
 import type { ChatTurnRequest, ChatTurnRuntimeDeps } from './chatTurnRuntime';
 import type { AiToolDefinition } from '../../../services/ai/aiTools';
 import type { TurnSlot } from './conversationRuntimeRegistry';
@@ -82,6 +85,21 @@ export interface DrawerHostContext {
   tabConfigMcpEnabled: boolean;
 }
 
+/**
+ * The AI Office game turn's host context. No prompt fragments to resolve — the game prompt is a
+ * pure function of capability + channel + recipients + roster — so it carries no resolvers.
+ */
+export interface GameHostContext {
+  shell: 'game';
+  teamId: string;
+  channel: string;
+  recipients: ReadonlyArray<{ id: string; name: string; role: string }>;
+  roster: readonly GameRosterEntry[];
+  lastUserText: string;
+  // No `clock`: the pre-adapter game prompt carried no date/time, and adding one would change
+  // what the model sees. Drawer-only concern (its prompt opens with the current date).
+}
+
 export interface BaseAdapterInput {
   db: TaskPlannerDatabase;
   threadId: string;
@@ -90,6 +108,8 @@ export interface BaseAdapterInput {
   clientTurnId: string;
   /** Used by P3 compaction only: discovery cannot be cancelled (documented ceiling). */
   signal: AbortSignal;
+  /** Whether gated MCP tools are advertised this turn (per-tab toggle for drawer, default on). */
+  tabConfigMcpEnabled?: boolean;
   retryUserMessageId?: string | undefined;
   /**
    * Drawer only: the eager user row is written before the slot opens, so its id is known only
@@ -104,7 +124,7 @@ export interface BaseAdapterInput {
 }
 
 export type AdapterInput = BaseAdapterInput & {
-  hostContext: DrawerHostContext;
+  hostContext: DrawerHostContext | GameHostContext;
   ui: DrawerAdapterUiHooks;
   /** View id the host's deps factory is keyed by (the drawer tab id). */
   hostViewId: string;
@@ -148,23 +168,22 @@ export const ADAPTER_EXTRA_TOOL_HANDLERS = GAME_EXTRA_TOOL_HANDLERS;
 export async function buildTurn(input: AdapterInput): Promise<TurnAdapterOutput> {
   if (!input.threadId) throw new Error('ADAPTER_INPUT_MISSING_THREAD_ID');
   if (!input.clientTurnId) throw new Error('ADAPTER_INPUT_MISSING_CLIENT_TURN_ID');
-  if (input.hostContext.shell !== 'drawer') throw new Error('ADAPTER_SHELL_NOT_SUPPORTED_IN_TASK_A');
-  // Handlers must be allowlisted. The extra tools/handlers KEY SET must also match, but only
-  // when extra tools are advertised: the drawer passes neither, and a handler-only call is the
-  // Task A shape (the game passes both at Task D).
+  // Handlers must be allowlisted, and the tool/handler KEY SET must match. Checked
+  // unconditionally: gating it on `extraTools.length > 0` let a handler-only call skip the check
+  // entirely, which is exactly the shape a future shell would arrive in. Both empty (drawer)
+  // compares equal, so this costs the drawer nothing.
   assertExtraToolHandlersAllowlisted(input.extraToolHandlers);
-  if (input.extraTools && input.extraTools.length > 0) {
-    assertExtraToolKeySetMatches(input.extraTools, input.extraToolHandlers);
-  }
+  assertExtraToolKeySetMatches(input.extraTools, input.extraToolHandlers);
 
-  const { db, hostContext } = input;
-  const isStandaloneChat = hostContext.isStandaloneChat;
+  const { db } = input;
 
   const discardIfCancelled = (slot: TurnSlot) => {
     if (slot.isCancelled()) throw new TurnAbortedError('user-stop');
   };
 
-  async function prepare(slot: TurnSlot): Promise<ChatTurnRequest> {
+  async function prepareDrawer(slot: TurnSlot): Promise<ChatTurnRequest> {
+    const hostContext = input.hostContext as DrawerHostContext;
+    const isStandaloneChat = hostContext.isStandaloneChat;
     // ---- P1: the thread row must exist and belong to this shell's scope ----------------
     const thread = await db.chatThreads.get(input.threadId);
     if (!thread) throw new Error(`THREAD_MISSING: ${input.threadId}`);
@@ -235,8 +254,10 @@ export async function buildTurn(input: AdapterInput): Promise<TurnAdapterOutput>
           model: input.ui.resolveModel(),
           signal: input.signal,
         });
-      } catch {
-        // Best-effort, exactly like the pre-refactor drawer.
+      } catch (compactionError) {
+        // Best-effort: compaction never blocks the turn, but a silent catch used to make a
+        // repeatedly failing compactor invisible in diagnostics.
+        logAiChatError('Auto context compaction check error', compactionError);
       }
     }
     discardIfCancelled(slot);
@@ -290,7 +311,7 @@ export async function buildTurn(input: AdapterInput): Promise<TurnAdapterOutput>
       sourceEnabled &&
       !dynamicMcpTools.some((tool) => SOURCE_TOOL_NAMES.includes(tool.function.name as never));
     if (missingSourceTool) input.ui.onSourceToolsMissing?.();
-    if (hostContext.tabConfigMcpEnabled) {
+    if (input.tabConfigMcpEnabled ?? hostContext.tabConfigMcpEnabled) {
       try {
         dynamicMcpTools = [...dynamicMcpTools, ...(await discoverGatedMcpTools(db))];
       } catch {
@@ -303,7 +324,11 @@ export async function buildTurn(input: AdapterInput): Promise<TurnAdapterOutput>
       getOracleToolConfig(db).catch(() => null),
       getSshFsToolConfig(db).catch(() => null),
     ]);
-    const toolsForTurn = getToolsForTurnWithRemote({
+    // Through the shared builder, NOT `getToolsForTurnWithRemote` directly: the whole point of
+    // Task B is that drawer and game produce the payload in ONE place. With no `extraTools` this
+    // is a pass-through, so the golden prompt stays byte-identical.
+    const toolsForTurn = buildToolPayload({
+      shell: 'drawer',
       effectiveAnalysisMode: true,
       dynamicMcpTools,
       standaloneCapability: isStandaloneChat,
@@ -353,6 +378,161 @@ export async function buildTurn(input: AdapterInput): Promise<TurnAdapterOutput>
       ...(hostContext.attachedPaths ? { attachedPaths: hostContext.attachedPaths } : {}),
     };
   }
+
+  /**
+   * The game prelude: P1 thread guard → P2 config → P3 compaction → P4 history → P6 discovery +
+   * payload → P7 assembly. It skips P2' resolvers (no prompt fragments) and P5 intent (the game
+   * payload is fixed). Checkpoint after each heavy step, same density as the drawer.
+   */
+  async function prepareGame(slot: TurnSlot): Promise<ChatTurnRequest> {
+    const hostContext = input.hostContext as GameHostContext;
+
+    // ---- P1: the thread must exist and be THIS team's game thread -----------------------
+    const thread = await db.chatThreads.get(input.threadId);
+    if (!thread) throw new Error(`THREAD_MISSING: ${input.threadId}`);
+    const expectedScopeKey = `game:${hostContext.teamId}`;
+    if (thread.scopeType !== 'game' || thread.scopeKey !== expectedScopeKey) {
+      throw new Error(
+        `THREAD_SCOPE_MISMATCH: thread=${thread.scopeType}/${thread.scopeKey} turn=game/${expectedScopeKey}`
+      );
+    }
+    discardIfCancelled(slot);
+
+    // ---- P2: config + api key ---------------------------------------------------------
+    const apiKey = await getNineRouterApiKey(db);
+    const config = await getNineRouterConfig(db);
+    discardIfCancelled(slot);
+    input.ui.onConfigResolved?.({
+      endpoint: config.endpoint,
+      ...(config.contextWindowTokens ? { contextWindowTokens: config.contextWindowTokens } : {}),
+      ...(config.defaultModel ? { defaultModel: config.defaultModel } : {}),
+    });
+    discardIfCancelled(slot);
+    if (!apiKey) throw new MissingApiKeyError();
+
+    // ---- P3: compaction (same engine-owned step as the drawer) -------------------------
+    if (apiKey && config.endpoint) {
+      try {
+        await compactThreadContext({
+          threadId: input.threadId,
+          db,
+          endpoint: config.endpoint,
+          apiKey,
+          model: input.ui.resolveModel(),
+          signal: input.signal,
+        });
+      } catch (compactionError) {
+        // Best-effort: a compaction failure never blocks the turn — but log it, so a broken
+        // compactor does not look like "context just grows".
+        logAiChatError('Auto context compaction check error', compactionError);
+      }
+    }
+    discardIfCancelled(slot);
+
+    // ---- P4: history from the persisted thread (the game transcript is durable now) -----
+    const allThreadMsgs = await getMessagesByThreadId(input.threadId, db);
+    let boundaryIndex = -1;
+    for (let i = allThreadMsgs.length - 1; i >= 0; i--) {
+      if (allThreadMsgs[i]?.isContextBoundary) {
+        boundaryIndex = i;
+        break;
+      }
+    }
+    const historyMsgs = boundaryIndex >= 0 ? allThreadMsgs.slice(boundaryIndex + 1) : allThreadMsgs;
+    const retryUserMessageId =
+      input.retryUserMessageId ?? (await input.resolveRetryUserMessageId?.());
+    const historyTurns = sanitizeHistoryTurns(historyMsgs, retryUserMessageId ?? undefined);
+    discardIfCancelled(slot);
+
+    // ---- P6: discovery + payload (buildToolPayload, shell:'game') ----------------------
+    let dynamicMcpTools: AiToolDefinition[] = [];
+    try {
+      dynamicMcpTools = await discoverGraphitiSqlMcpTools(db);
+    } catch {
+      // Discovery failure degrades to no MCP tools; the turn still runs.
+    }
+    if (input.tabConfigMcpEnabled !== false) {
+      try {
+        dynamicMcpTools = [...dynamicMcpTools, ...(await discoverGatedMcpTools(db))];
+      } catch {
+        // Gated discovery failure leaves the graphiti/sql set only.
+      }
+    }
+    discardIfCancelled(slot);
+
+    const [oracleCfg, sshFsCfg] = await Promise.all([
+      getOracleToolConfig(db).catch(() => null),
+      getSshFsToolConfig(db).catch(() => null),
+    ]);
+    const extraTools = hostContext.roster.length > 0 ? [gameRosterToolDefinition()] : [];
+    // Throws EXTRA_TOOL_COLLIDES_WITH_BASE if a real MCP tool advertises office_roster, so the
+    // turn stops with a clear error rather than running with a mismatched roster card.
+    const toolsForTurn = buildToolPayload({
+      shell: 'game',
+      effectiveAnalysisMode: true,
+      dynamicMcpTools,
+      standaloneCapability: false,
+      globalSshConfigReady: Boolean(sshFsCfg?.sshConfigId),
+      hasRemoteTarget: false,
+      oracleConfigReady: Boolean(oracleCfg?.sshConfigId && oracleCfg?.connectionString),
+      // No intent is ever classified for the game, so the field is omitted rather than passed as
+      // null: `getToolsForTurnWithRemote` treats both the same, but the shape should say what the
+      // shell actually did.
+      ...(extraTools.length > 0 ? { extraTools } : {}),
+    });
+    discardIfCancelled(slot);
+
+    // ---- P7: synchronous final assembly ------------------------------------------------
+    const capability = {
+      oracleReady: Boolean(oracleCfg?.sshConfigId && oracleCfg?.connectionString),
+      sshReady: Boolean(sshFsCfg?.sshConfigId),
+    };
+    const systemMessages = gamePrompt({
+      capability,
+      channel: hostContext.channel,
+      recipients: hostContext.recipients,
+      roster: hostContext.roster,
+    });
+
+    input.ui.onTurnStarted?.({
+      scope: `game:${hostContext.teamId}`,
+      model: input.ui.resolveModel(),
+      systemPrompt: systemMessages.map((m) => m.content).join('\n\n'),
+      userText: hostContext.lastUserText,
+      history: historyTurns,
+      tools: toolsForTurn,
+    });
+    discardIfCancelled(slot);
+
+    return {
+      threadId: input.threadId,
+      scopeKey: input.scopeKey,
+      clientTurnId: input.clientTurnId,
+      text: hostContext.lastUserText,
+      // Directed channel: persist who answered so a reload can restore the right tab. The user
+      // row carries no channel (engine-owned shape), so it shows in every tab on restore.
+      ...(hostContext.channel !== 'broadcast' && hostContext.recipients.length === 1
+        ? {
+            agentId: hostContext.recipients[0]!.id,
+            agentName: hostContext.recipients[0]!.name,
+            agentKind: 'employee' as const,
+          }
+        : {}),
+      ...(retryUserMessageId ? { retryUserMessageId, persistUserMessage: false } : {}),
+      autoApprove: false,
+      mutationPolicy: 'approve',
+      model: input.ui.resolveModel(),
+      endpoint: config.endpoint,
+      apiKey,
+      systemMessages,
+      history: historyTurns,
+      tools: toolsForTurn,
+      ...(config.contextWindowTokens ? { contextWindowTokens: config.contextWindowTokens } : {}),
+    };
+  }
+
+  const prepare =
+    input.hostContext.shell === 'game' ? prepareGame : prepareDrawer;
 
   // The host owns the tab-scoped deps (UI fan-out, debug rail, server-empty notice). The
   // adapter's contract is request assembly; passing the host's own factory keeps behaviour

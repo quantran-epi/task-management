@@ -30,6 +30,14 @@ export class ExtraToolNotAllowlistedError extends Error {
   }
 }
 
+/** The same extra tool advertised twice would render two cards and run one handler. */
+export class ExtraToolDuplicateError extends Error {
+  constructor(name: string) {
+    super(`EXTRA_TOOL_DUPLICATE: ${name}`);
+    this.name = 'ExtraToolDuplicateError';
+  }
+}
+
 /**
  * An extra tool whose name already exists in the base payload. Refused rather than deduped:
  * extra handlers run BEFORE `dispatchAiToolCall`, so letting the MCP card through while the
@@ -70,11 +78,25 @@ export function assertExtraToolKeySetMatches(
   tools: readonly AiToolDefinition[] | undefined,
   handlers: Readonly<Record<string, unknown>> | undefined
 ): void {
-  const toolNames = [...new Set((tools ?? []).map((tool) => tool.function.name))].sort();
+  const toolNames = (tools ?? []).map((tool) => tool.function.name);
+  // A duplicated name would pass a join() comparison by accident (`a,a` vs `a`) — compare sets,
+  // then refuse the duplicate explicitly instead of silently advertising two cards.
+  const uniqueToolNames = [...new Set(toolNames)].sort();
+  if (uniqueToolNames.length !== toolNames.length) {
+    const seen = new Set<string>();
+    for (const name of toolNames) {
+      if (seen.has(name)) throw new ExtraToolDuplicateError(name);
+      seen.add(name);
+    }
+  }
   const handlerNames = Object.keys(handlers ?? {}).sort();
-  if (toolNames.join(',') !== handlerNames.join(',')) {
+  // Element-wise, never `join(',')`: a handler literally named `a,b` used to compare equal to
+  // two handlers named `a` and `b`.
+  const sameLength = uniqueToolNames.length === handlerNames.length;
+  const sameNames = sameLength && uniqueToolNames.every((name, i) => name === handlerNames[i]);
+  if (!sameNames) {
     throw new ExtraToolNotAllowlistedError(
-      `KEY_SET_MISMATCH tools=[${toolNames.join(',')}] handlers=[${handlerNames.join(',')}]`
+      `KEY_SET_MISMATCH tools=[${uniqueToolNames.join(',')}] handlers=[${handlerNames.join(',')}]`
     );
   }
 }
@@ -94,6 +116,13 @@ export function buildToolPayload(input: ToolPayloadInput): AiToolDefinition[] {
   if (!extraTools || extraTools.length === 0) return base;
 
   assertExtraToolsAllowlisted(extraTools);
+  // Refuse a duplicate here too: `assertExtraToolKeySetMatches` runs in the adapter only when the
+  // caller passes handlers, so a bare `buildToolPayload` call could otherwise ship two cards.
+  const seenExtras = new Set<string>();
+  for (const tool of extraTools) {
+    if (seenExtras.has(tool.function.name)) throw new ExtraToolDuplicateError(tool.function.name);
+    seenExtras.add(tool.function.name);
+  }
 
   // Refuse a name collision instead of deduping: extra handlers dispatch BEFORE
   // `dispatchAiToolCall`, so a base tool (e.g. an MCP server advertising `office_roster`) would

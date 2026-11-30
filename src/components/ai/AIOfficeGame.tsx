@@ -10,11 +10,14 @@ import { useThemeMode } from '../../hooks/useThemeMode';
 import type { AiTeamAssignment, AiTeamBatch, AiTeamMember } from '../../types/aiOffice';
 import { MarkdownContentRenderer } from './ChatMessageBubble';
 import {
-  GAME_CHAT_KEY,
-  GAME_CHAT_CONVERSATION_ID,
+  clearGameTurnContext,
+  gameChatKey,
+  parseGameOutcome,
   prepareGameChatTurn,
   type GameTurnContext,
 } from './aiOfficeGameChat';
+import { createOrGetThread, getMessagesByThreadId, getThreadByScope } from '../../db/repositories/chatRepo';
+import { getNineRouterConfig } from '../../services/ai/nineRouterTokenService';
 import {
   EMPTY_UI_SIGNAL,
   acquireSharedRegistry,
@@ -31,7 +34,7 @@ import {
 } from '../../types/notifications';
 import { dispatchAgentNotice, needsInputTransitions, type AgentNoticeSettings } from './aiOfficeGameNotifications';
 import {
-  clearGameTeamTranscript,
+  clearGameChatThread,
   gameFlowContext,
   gameLeaderSkills,
   sendCeoCommand,
@@ -47,9 +50,6 @@ import {
   appendTimelineEvent,
   assignmentCommand,
   assignmentSourceState,
-  attributeBroadcastReply,
-  clearChatHistoryOnly,
-  compactChatHistory,
   decodeAssignmentDrafts,
   decodeGameSession,
   deriveGameView,
@@ -355,16 +355,39 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const [chatDraft, setChatDraft] = useState('');
   const [chatError, setChatError] = useState('');
   const [conflictNotice, setConflictNotice] = useState(false);
+  // Durable game thread for the active team. The conversation key is derived from it, so a
+  // clear (which deletes the thread) yields a fresh key on the next open.
+  const [gameThreadId, setGameThreadId] = useState<string | null>(null);
   // One shared registry per db; the game only attaches a view alias to its conversation.
   const registry = useMemo(() => acquireSharedRegistry(db), [db]);
+  // Per-submit host controller (L3): the adapter's P3 compaction receives this signal, so Stop
+  // can abort a compaction LLM call instead of waiting out its 10s bound.
+  const gameAbortRef = useRef<AbortController | null>(null);
+  const hostSignal = (): AbortSignal => {
+    if (!gameAbortRef.current || gameAbortRef.current.signal.aborted) {
+      gameAbortRef.current = new AbortController();
+    }
+    return gameAbortRef.current.signal;
+  };
+  // The adapter resolves the model through this callback, so the game uses the SAME value the
+  // engine writes on the request (`config.defaultModel`).
+  const gameModelRef = useRef('');
+  const resolveGameModel = () => gameModelRef.current;
+  const loadGameModel = useCallback(async () => {
+    const config = await getNineRouterConfig(db).catch(() => null);
+    if (config?.defaultModel) gameModelRef.current = config.defaultModel;
+  }, [db]);
   // R2-M1: the modal is ~2800 lines plus a Three.js scene, so it subscribes to the layout
   // signal (status/phase/queue/tool steps), never to per-token streaming text.
+  const gameKey = gameThreadId ? gameChatKey(gameThreadId) : null;
+  // M2: no thread yet ⇒ never subscribe to a key that does not exist. The fallbacks keep
+  // `useSyncExternalStore` stable while the thread is being created.
   const viewState: ConversationUiSignal = useSyncExternalStore(
     useCallback(
-      (cb) => registry.subscribeUiSignal(GAME_CHAT_KEY, 'game-modal', cb),
-      [registry]
+      (cb) => (gameKey ? registry.subscribeUiSignal(gameKey, 'game-modal', cb) : () => {}),
+      [registry, gameKey]
     ),
-    () => registry.getUiSignal(GAME_CHAT_KEY) ?? EMPTY_UI_SIGNAL,
+    () => (gameKey ? registry.getUiSignal(gameKey) : undefined) ?? EMPTY_UI_SIGNAL,
     () => EMPTY_UI_SIGNAL
   );
 
@@ -973,16 +996,111 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     setChatError('');
   }, [viewState.phase]);
 
+  /**
+   * Rebuild the transcript from the DATABASE. One source of truth: DLP masks rows on write, so a
+   * content-based dedupe against optimistic state would silently fail and double a message whose
+   * secret got masked. Re-reading instead means the UI always shows exactly what was persisted.
+   *
+   * Scope of each projection:
+   *  - `broadcast` (default view): every row.
+   *  - a directed tab (`channel === agentId`): the user's rows (they have no channel) plus the
+   *    assistant rows attributed to that agent.
+   */
+  // Roster objects are rebuilt every frame while agents walk/work; the transcript projection only
+  // cares WHICH agent ids exist. Keying the callback on the id list stops a full
+  // `getMessagesByThreadId` scan + `setChatHistory` on every pose tick.
+  const gameAgentIdsKey = view.agents.map((agent) => agent.id).join(',');
+  const gameAgentIds = useMemo(
+    () => gameAgentIdsKey.split(',').filter((id) => Boolean(id) && id !== 'broadcast'),
+    [gameAgentIdsKey]
+  );
+
+  const refreshGameHistory = useCallback(async (threadId: string) => {
+    const rows = await getMessagesByThreadId(threadId, db);
+    const next: Record<string, Array<{ role: 'user' | 'agent'; text: string; agentId?: string | undefined }>> = {
+      broadcast: [],
+    };
+    for (const row of rows) {
+      if (row.role !== 'user' && row.role !== 'assistant') continue;
+      const text = row.content;
+      if (!text.trim()) continue;
+      const turn =
+        row.role === 'user'
+          ? { role: 'user' as const, text }
+          : {
+              role: 'agent' as const,
+              text,
+              ...(row.agentId ? { agentId: row.agentId } : {}),
+            };
+      next.broadcast!.push(turn);
+      // User rows belong to every directed tab; assistant rows only to their own agent's tab.
+      if (row.role === 'user') {
+        for (const agentId of gameAgentIds) {
+          (next[agentId] ??= []).push(turn);
+        }
+      } else if (row.agentId) {
+        (next[row.agentId] ??= []).push(turn);
+      }
+    }
+    setChatHistory(next);
+  }, [db, gameAgentIds]);
+
+  // Restore the transcript from the DB whenever the team or thread changes (mount, team switch,
+  // after a clear). Without this a remount shows an empty chat even though the rows exist.
+  useEffect(() => {
+    if (!gameThreadId) {
+      setChatHistory({});
+      return;
+    }
+    void refreshGameHistory(gameThreadId);
+  }, [gameThreadId, refreshGameHistory]);
+
+  // Re-read on the phase transitions that change what is persisted: `running` lands the user
+  // row (bubble appears immediately instead of waiting for the turn), `idle` lands the assistant
+  // row. Re-reading, never appending, keeps the UI a projection of the DB.
+  useEffect(() => {
+    if (!gameThreadId) return;
+    if (viewState.phase !== 'running' && viewState.phase !== 'idle') return;
+    void refreshGameHistory(gameThreadId);
+  }, [gameThreadId, viewState.phase, refreshGameHistory]);
+
+  // A team with an existing game thread gets its id resolved before the first send, so a reload
+  // restores the transcript without waiting for the user to type.
+  useEffect(() => {
+    if (!flowContext.teamId) return;
+    let cancelled = false;
+    void (async () => {
+      const existing = await getThreadByScope(`game:${flowContext.teamId}`, db);
+      if (cancelled) return;
+      // Switch to a team that has no thread yet: drop the previous team's id and transcript,
+      // otherwise team A's chat stays on screen (and the adapter would then reject team B's
+      // send with THREAD_SCOPE_MISMATCH).
+      setGameThreadId(existing?.id ?? null);
+      if (!existing) setChatHistory({});
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [flowContext.teamId, db]);
+
   const clearTranscript = useCallback(async () => {
-    setChatHistory({});
     if (!flowContext.teamId) return;
     try {
-      await clearGameTeamTranscript(db, flowContext.teamId);
-      pushToast('success', 'Đã xoá chatMessages + teamMessages');
+      // M4: stop the running turn first — its pending save would otherwise race the delete and
+      // fail with THREAD_MISSING (a confusing error for a user who just clicked Clear).
+      if (gameKey) {
+        registry.abort(gameKey, 'user-stop');
+        await registry.peek(gameKey)?.drainPersistence();
+        clearGameTurnContext(gameKey);
+      }
+      setChatHistory({});
+      await clearGameChatThread(db, flowContext.teamId);
+      setGameThreadId(null);
+      pushToast('success', 'Đã xoá hội thoại văn phòng');
     } catch {
-      pushToast('error', 'Không xoá được transcript nhóm');
+      pushToast('error', 'Không xoá được hội thoại văn phòng');
     }
-  }, [db, data.assignments, pushToast]);
+  }, [db, flowContext.teamId, gameKey, registry, pushToast]);
 
   const sendGameChat = useCallback(async () => {
     const text = chatDraft.trim();
@@ -990,9 +1108,6 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     const channel = chatChannel;
     const roster = view.agents;
     const recipients = channel === 'broadcast' ? roster : roster.filter((agent) => agent.id === channel);
-    const history = compactChatHistory(chatHistoryRef.current[channel] ?? []) as Array<{
-      role: 'user' | 'agent'; text: string; agentId?: string | undefined;
-    }>;
     const rosterSnapshot = roster.map((agent) => ({
       id: agent.id,
       name: agent.name,
@@ -1003,46 +1118,56 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       ...(leaderSkills[agent.id] ?? agent.skill ? { skill: leaderSkills[agent.id] ?? agent.skill } : {}),
       ...(agent.isLead ? { isLead: true } : {}),
     }));
-    setChatHistory((old) => ({
-      ...old,
-      [channel]: [...history, { role: 'user', text }],
-    }));
     setChatDraft('');
 
-    // Same engine/tools/capability as the drawer; the shared registry serializes game turns
-    // so a send while busy queues behind the active one. Transcript stays in React state.
-    const context: GameTurnContext = {
-      history,
-      recipients,
-      channel,
-      roster: rosterSnapshot,
-      conversationId: GAME_CHAT_CONVERSATION_ID,
-      lastUserText: text,
-    };
+    if (!flowContext.teamId) return;
+    await loadGameModel();
     const clientTurnId = crypto.randomUUID();
-    const prepared = prepareGameChatTurn(db, context, clientTurnId, {
-      onToolEvent: (event) => {
-        if (isApprovalAlreadyPending(event.result)) setConflictNotice(true);
-      },
-    });
     try {
-      const outcome = await registry.submit(GAME_CHAT_KEY, prepared.prepare, {
+      // Thread FIRST: the adapter's P1 guard requires a real `game:<teamId>` row, and the
+      // conversation key is derived from it.
+      const thread =
+        (gameThreadId ? await db.chatThreads.get(gameThreadId) : undefined) ??
+        (await createOrGetThread({ scopeType: 'game', entityId: flowContext.teamId }));
+      if (thread.id !== gameThreadId) setGameThreadId(thread.id);
+      const key = gameChatKey(thread.id);
+      // Same engine/tools/capability as the drawer; the shared registry serializes game turns so
+      // a send while busy queues behind the active one.
+      const context: GameTurnContext = {
+        teamId: flowContext.teamId,
+        model: resolveGameModel(),
+        recipients,
+        channel,
+        roster: rosterSnapshot,
+        lastUserText: text,
+      };
+      const prepared = await prepareGameChatTurn(
+        db,
+        thread.id,
+        context,
+        clientTurnId,
+        hostSignal(),
+        {
+          onToolEvent: (event) => {
+            if (isApprovalAlreadyPending(event.result)) setConflictNotice(true);
+          },
+        }
+      );
+      const outcome = await registry.submit(key, prepared.prepare, {
         createDeps: () => prepared.deps,
         viewId: 'game-modal',
         clientTurnId,
       });
-      const replies = attributeBroadcastReply(prepared.parseOutcome(outcome), recipients);
-      setChatHistory((old) => ({
-        ...old,
-        [channel]: [...(old[channel] ?? []), ...replies],
-      }));
+      // The turn is stored by now (engine writes the assistant row); the phase effect below
+      // re-reads the thread, so there is no optimistic copy to reconcile. `error` throws into the
+      // catch; the other non-complete phases have no assistant row, so surface their notice here.
+      const notice = parseGameOutcome(outcome);
+      if (outcome.phase !== 'complete') setChatError(notice);
     } catch (error) {
       if (isTurnAbortedError(error)) return;
       setChatError(error instanceof Error ? error.message : String(error));
     }
-    // Holder intentionally not cleared: pump serialized turns, and a stale context is only
-    // read by a runLoop that ran right after its own prepare() overwrote it.
-  }, [chatDraft, chatChannel, view.agents, db, leaderSkills, registry]);
+  }, [chatDraft, chatChannel, view.agents, db, leaderSkills, registry, flowContext.teamId, gameThreadId, loadGameModel]);
 
   // --- three.js scene, mounted once. Static furniture merged by material. ---
   useEffect(() => {
@@ -2493,23 +2618,6 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     }, 3300);
     return () => window.clearTimeout(timer);
   }, [toasts]);
-  // Auto-compact old chat turns in the background; Clear stays a pure history reset.
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setChatHistory((old) => {
-        let changed = false;
-        const next: typeof old = {};
-        for (const [channel, messages] of Object.entries(old)) {
-          const compacted = compactChatHistory(messages);
-          if (compacted !== messages) changed = true;
-          next[channel] = compacted as typeof messages;
-        }
-        return changed ? next : old;
-      });
-    }, 600);
-    return () => window.clearTimeout(timer);
-  }, [chatHistory]);
-
   const chatAuthor = useCallback((agentId?: string) => {
     if (!agentId) return { name: 'Văn phòng AI', color: '#4668d8', initials: 'AI' };
     const agent = view.agents.find((candidate) => candidate.id === agentId);
@@ -2648,10 +2756,16 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
               onClick={() => {
                 if (!confirmClear) { setConfirmClear(true); return; }
                 setConfirmClear(false);
-                setChatHistory((old) => clearChatHistoryOnly({ history: old, session: null }, chatChannel).history);
                 void clearTranscript();
               }}
-              title={confirmClear ? 'Xác nhận xoá chatMessages + teamMessages' : 'Xoá lịch sử chat và transcript addressing của nhóm'}
+              disabled={viewState.phase !== 'idle' || viewState.queuedCount > 0}
+              title={
+                viewState.phase !== 'idle' || viewState.queuedCount > 0
+                  ? 'Dừng lượt đang chạy trước khi xoá'
+                  : confirmClear
+                    ? 'Xác nhận xoá hội thoại văn phòng'
+                    : 'Xoá hội thoại AI Office của nhóm (không đụng transcript team)'
+              }
             >{confirmClear ? 'Xác nhận xoá' : 'Clear'}</button>
             <button type="button" className="ai-office-game__chat-close" onClick={closeChatModal} aria-label="Đóng hội thoại">✕</button>
             <span className="ai-office-game__chat-avatar" aria-hidden="true">💬</span>
@@ -2710,11 +2824,11 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
               <div className="ai-office-game__chat-head-actions">
                 <Button
                   danger
-                  onClick={() => registry.peek(GAME_CHAT_KEY)?.resolveApproval(false)}
+                  onClick={() => registry.peek(gameKey!)?.resolveApproval(false)}
                 >Từ chối</Button>
                 <Button
                   type="primary"
-                  onClick={() => registry.peek(GAME_CHAT_KEY)?.resolveApproval(true)}
+                  onClick={() => registry.peek(gameKey!)?.resolveApproval(true)}
                 >Chấp thuận</Button>
               </div>
             </div>
@@ -2784,7 +2898,10 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
                   type="button"
                   className="ai-office-game__chat-stop"
                   title="Dừng lượt đang chạy và bỏ mọi tin đang xếp hàng"
-                  onClick={() => registry.abort(GAME_CHAT_KEY, 'user-stop')}
+                  onClick={() => {
+                    gameAbortRef.current?.abort();
+                    if (gameKey) registry.abort(gameKey, 'user-stop');
+                  }}
                 >Dừng</button>
               ) : null}
               {viewState.queuedCount > 0 ? (

@@ -133,6 +133,12 @@ export interface ValidationErrorDetail {
   recordId?: string;
   field: string;
   message: string;
+  /**
+   * Machine-readable reason for callers that branch on the KIND of failure. Optional so every
+   * existing error keeps working; today only the envelope version gate sets it, because the
+   * import modal must tell "from a newer app" apart from "corrupt" without matching copy text.
+   */
+  code?: 'SCHEMA_TOO_NEW' | 'SCHEMA_TOO_OLD';
 }
 
 export interface BackupValidationResult {

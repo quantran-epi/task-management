@@ -1,0 +1,166 @@
+/**
+ * Chat DLP gate (DESIGN Rev 9c §5.1): every string leaf of a chat row is masked before it can
+ * reach IndexedDB, on both roles. Assertions are on the MASKED OUTPUT, never on "a function was
+ * called" — the previous stub (`scanOutboundUserText` returning `[]`) is exactly what a call-count
+ * test would have called green.
+ */
+import { describe, it, expect } from 'vitest';
+import {
+  maskChatText,
+  redactRanges,
+  sanitizeChatRow,
+  sanitizeGrounding,
+} from '../../../src/services/ai/dlp/chatDlp';
+import { scanField } from '../../../src/services/dlp/dlpScanner';
+import type { ChatMessage } from '../../../src/types/models';
+
+const PAN = '4111 1111 1111 1111';
+const PAN_DIGITS = '4111111111111111';
+
+describe('chatDlp — body masking', () => {
+  it('masks a PAN in chat body and never leaves the raw digits', () => {
+    const out = maskChatText(`thẻ của tôi là ${PAN} nhé`, 'chat_body');
+    expect(out).not.toContain(PAN_DIGITS);
+    expect(out).not.toContain('4111 1111');
+    expect(out).toContain('411111');
+    expect(out).toContain('1111');
+    expect(out).toContain('nhé');
+  });
+
+  it('masks only user:pass in a connection string, keeping scheme and host legible', () => {
+    const out = maskChatText('oracle://scott:tiger@db1:1521/XE', 'chat_body');
+    expect(out).toBe('oracle://•••:•••@db1:1521/XE');
+  });
+
+  it('leaves a URL that is not a credential pair untouched', () => {
+    const url = 'https://host:8080/path?a=b:c';
+    expect(maskChatText(url, 'chat_body')).toBe(url);
+    const noCreds = 'oracle://db1:1521/XE';
+    expect(maskChatText(noCreds, 'chat_body')).toBe(noCreds);
+  });
+
+  it('returns empty and plain text unchanged', () => {
+    expect(maskChatText('', 'chat_body')).toBe('');
+    expect(maskChatText('không có gì nhạy cảm', 'chat_body')).toBe('không có gì nhạy cảm');
+  });
+
+  it('redactRanges keeps offsets valid when several findings sit in one string', () => {
+    // A bare `user:pass@host` with no scheme is NOT a connection string (no scheme to keep), so
+    // the second finding must come from a real URL.
+    const text = `A ${PAN_DIGITS} B oracle://scott:tiger@x C 4111111111111112`;
+    const findings = scanField({ fieldType: 'chat_body', text });
+    expect(findings.length).toBeGreaterThan(1);
+    const out = redactRanges(text, findings);
+    expect(out).not.toContain(PAN_DIGITS);
+    // A Luhn-invalid neighbour must survive: masking is category-driven, not "digit-like".
+    expect(out).toContain('4111111111111112');
+    expect(out).toContain('oracle://•••:•••@x');
+    expect(out.startsWith('A ')).toBe(true);
+  });
+});
+
+describe('chatDlp — row sanitization', () => {
+  it('masks content, generatedFiles content and image alt', () => {
+    const row = {
+      content: `số thẻ ${PAN_DIGITS}`,
+      generatedFiles: [
+        {
+          id: 'file-1',
+          filename: 'a.md',
+          format: 'md',
+          sizeBytes: 10,
+          content: `dump: ${PAN_DIGITS}`,
+          images: [
+            {
+              src: 'img-1',
+              data: '',
+              extension: 'png' as const,
+              width: 1,
+              height: 1,
+              alt: `ảnh thẻ ${PAN_DIGITS}`,
+            },
+          ],
+        },
+      ],
+    };
+    const out = sanitizeChatRow(row);
+    expect(out.content).not.toContain(PAN_DIGITS);
+    expect(out.generatedFiles[0]!.content).not.toContain(PAN_DIGITS);
+    expect(out.generatedFiles![0]!.images![0]!.alt).not.toContain(PAN_DIGITS);
+    // Shape is preserved: every original key survives, masking only rewrites the text carrier.
+    expect(out.generatedFiles![0]!.images![0]!).toMatchObject({ extension: 'png', width: 1 });
+    expect(out.generatedFiles![0]!.filename).toBe('a.md');
+    expect(out.generatedFiles[0]!.filename).toBe('a.md');
+  });
+
+  it('masks grounding leaves and keeps the structure', () => {
+    const grounding = {
+      answer: {
+        conclusion: `kết luận ${PAN_DIGITS}`,
+        claims: [{ text: `claim ${PAN_DIGITS}`, citations: [] }],
+        hypotheses: [],
+        unsupportedParts: [],
+      },
+      citations: [],
+      coverage: { warnings: [`cảnh báo ${PAN_DIGITS}`] },
+    } as never;
+    const out = sanitizeGrounding(grounding) as unknown as {
+      answer: { conclusion: string; claims: Array<{ text: string }> };
+      coverage: { warnings: string[] };
+    };
+    expect(out.answer.conclusion).not.toContain(PAN_DIGITS);
+    expect(out.answer.claims[0]!.text).not.toContain(PAN_DIGITS);
+    expect(out.coverage.warnings[0]).not.toContain(PAN_DIGITS);
+    expect(out.answer.claims).toHaveLength(1);
+  });
+
+  it('sanitizeChatRow leaves rows without optional fields alone in shape', () => {
+    const out = sanitizeChatRow({ content: 'bình thường' });
+    expect(Object.keys(out)).toEqual(['content']);
+  });
+
+  it('classifies every ChatMessage key so a new free-text field cannot slip past the gate', () => {
+    // The full key set, built from the interface it must mirror (src/types/models.ts ChatMessage).
+    // A field added there and NOT declared here fails `toEqual` — that is the point: the review
+    // surface for "does this new column carry secrets?" is this list, not a silent write path.
+    const ALL_CHATMESSAGE_KEYS = [
+      'id', 'threadId', 'role', 'content', 'createdAt', 'isContextBoundary', 'durationMs',
+      'tokenUsage', 'generatedFiles', 'attachments', 'grounding', 'agentId', 'agentName',
+      'agentKind', 'messageKind', 'targetAgentId', 'batchId', 'assignmentId', 'attemptNo',
+      'runStatus', 'stopReason', 'incomplete', 'replyToId', 'supersededByMessageId',
+      'supersededAt',
+    ] satisfies Array<keyof ChatMessage>;
+
+    // GATED — free text that goes through `sanitizeChatRow`/`sanitizeGrounding`.
+    const GATED = ['content', 'agentName', 'generatedFiles', 'grounding'];
+    // NOT_FREE_TEXT — ids, enums, numbers, booleans, timestamps, or paths the tool layer re-opens
+    // verbatim (`attachments`: masking a path would silently break re-reading the file).
+    const NOT_FREE_TEXT = ALL_CHATMESSAGE_KEYS.filter((key) => !GATED.includes(key));
+
+    // Every key is accounted for; no key is in both lists or neither.
+    expect([...GATED, ...NOT_FREE_TEXT].sort()).toEqual([...ALL_CHATMESSAGE_KEYS].sort());
+    expect(NOT_FREE_TEXT.filter((key) => GATED.includes(key))).toEqual([]);
+
+    // Probe a real row carrying a secret in every gated text slot (nested grounded fields are
+    // covered by the dedicated grounding case above). Assert masked OUTPUT.
+    const probed = sanitizeChatRow({
+      content: `body ${PAN_DIGITS}`,
+      agentName: `agent ${PAN_DIGITS}`,
+      generatedFiles: [
+        {
+          id: 'f-2',
+          filename: 'b.md',
+          format: 'md',
+          sizeBytes: 1,
+          content: `file ${PAN_DIGITS}`,
+          images: [
+            { src: 'i', data: '', extension: 'png' as const, width: 1, height: 1, alt: `alt ${PAN_DIGITS}` },
+          ],
+        },
+      ],
+    });
+    const serialized = JSON.stringify(probed);
+    expect(serialized).not.toContain(PAN_DIGITS);
+    expect(probed.agentName).not.toContain(PAN_DIGITS);
+  });
+});

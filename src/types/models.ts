@@ -240,13 +240,23 @@ export interface NoteAttachment {
   filePath?: string | undefined; // Local disk file path
 }
 
-export type ChatScopeType = 'global' | 'task' | 'cr' | 'system' | 'document' | 'team' | 'remote';
+export type ChatScopeType =
+  | 'global'
+  | 'task'
+  | 'cr'
+  | 'system'
+  | 'document'
+  | 'team'
+  | 'remote'
+  // 261201-t2a: the AI Office game transcript. Its own thread (`game:<teamId>`) so it never
+  // shares rows with the real team transcript, which is `team:<teamId>`.
+  | 'game';
 
 export interface ChatThread {
   id: string; // RFC 4122 v4 UUID
-  scopeKey: string; // Unique index: 'global' | 'task:<taskId>' | 'cr:<crId>' | 'system:<systemId>' | 'document:<docId>' | 'team:<teamId>' | 'remote:<targetUuid>'
+  scopeKey: string; // Unique index: 'global' | 'task:<taskId>' | 'cr:<crId>' | 'system:<systemId>' | 'document:<docId>' | 'team:<teamId>' | 'remote:<targetUuid>' | 'game:<teamId>'
   scopeType: ChatScopeType;
-  entityId?: string | undefined; // Optional reference to Task/CR/System id| undefined; // Target task/CR/system id (undefined if global)
+  entityId?: string | undefined; // Optional reference to Task/CR/System id (undefined if global)
   title?: string | undefined;
   createdAt: string; // ISO string metadata
   updatedAt: string; // ISO string metadata

@@ -98,6 +98,9 @@ export function getMaskedReplacement(
     case 'HSM_KEY':
       return maskHsmKey(extraHint);
     case 'CREDENTIAL':
+      // `CONN_STRING` masks the `user:pass` pair in place, keeping `scheme://` and `@host`
+      // legible (DESIGN §5.1 L3). Every other credential kind stays fully redacted.
+      if (extraHint === 'CONN_STRING') return '•••:•••';
       return maskCredential(extraHint);
     case 'PII': {
       if (extraHint === 'EMAIL') return maskPii('EMAIL', rawSpan);

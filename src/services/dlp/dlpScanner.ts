@@ -95,6 +95,12 @@ export function getLineAndColumn(
 const PRIVATE_KEY_REGEX = /-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----/g;
 const BEARER_TOKEN_REGEX = /\bBearer\s+([A-Za-z0-9_\-\.]{20,})\b/gi;
 const PASSWORD_FIELD_REGEX = /(?:["']?(?:password|passwd|pwd|client_secret|api_key|secret_key|private_key)["']?\s*[:=]\s*["'])([^"'\r\n]{4,})(?:["'])/gi;
+/**
+ * Connection strings with inline credentials: `scheme://user:pass@host...`.
+ * 261201-t2a (DESIGN §5.1 L3): only the `user:pass` pair is masked; the scheme and host stay so
+ * an answer like "kết nối tới db1" still reads correctly. A URL without `@` does not match.
+ */
+const CONN_STRING_CREDENTIAL_REGEX = /\b([A-Za-z][A-Za-z0-9+.-]*):\/\/([^\s:@/]+):([^\s@/]+)@/g;
 
 // 2. HSM KEYS
 const HSM_KEY_REGEX = /\b(ZPK|LMK|ZMK|BDK|PEK|CVK|PVK|ZEK|DEK)\s*[:=]\s*([0-9a-fA-F]{16,64})\b/gi;
@@ -165,6 +171,17 @@ function scanStringCandidates(text: string): RawFindingCandidate[] {
       const secretStart = match.index + fullMatch.indexOf(secret);
       pushMatch('CREDENTIAL', secretStart, secretStart + secret.length, 'PASSWORD');
     }
+  }
+
+  // 1b. CONNECTION STRINGS — mask only the `user:pass` pair, keep `scheme://` and `@host`.
+  CONN_STRING_CREDENTIAL_REGEX.lastIndex = 0;
+  while ((match = CONN_STRING_CREDENTIAL_REGEX.exec(text)) !== null) {
+    const user = match[2];
+    const pass = match[3];
+    if (!user || pass === undefined) continue;
+    const userStart = match.index + match[0].indexOf('://') + 3;
+    const passEnd = match.index + match[0].length - 1; // exclusive of the trailing '@'
+    pushMatch('CREDENTIAL', userStart, passEnd, 'CONN_STRING');
   }
 
   // 2. HSM KEYS
@@ -387,6 +404,7 @@ export function scanField(field: OutboundTextField): DlpFinding[] {
       startOffset: target.candidate.startOffset,
       endOffset: target.candidate.endOffset,
       maskedContext,
+      ...(target.candidate.extraHint ? { replacementHint: target.candidate.extraHint } : {}),
     };
   });
 }
