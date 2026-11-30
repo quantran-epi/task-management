@@ -19,6 +19,7 @@ Implement 5 task A→E theo `DESIGN.md` Rev 8 (fix 8 finding Phase 2 Task 1).
 | review round C/D/E + UIUX | ✅ verify sạch | `e7213ef3` |
 | test UI-signal unsubscribe + shape | ✅ | `1deefe17` |
 | review round 2 (R2-H1/R2-M1/R2-M2) | ✅ verify sạch | `a4b0e437` |
+| flaky AIChatDrawer: stub fetch | ✅ 30/30 ×5 | `19f21cfb` |
 
 ## Kết quả verify (scoped, sau `e7213ef3`)
 
@@ -46,6 +47,10 @@ không có turn game khi game chạy một mình — Task 2).
 ## Findings còn mở
 
 - **Môi trường test hỏng do file ngoài scope**: `src/components/ui/form.tsx` (mtime 20:50, WIP của session khác) import `./native/classNames` + `./openidea/Input.module.css` — chỉ có trên `feature/intellij-workbench`. Mọi test kéo chuỗi UI barrel fail resolve import: `AIChatDrawer.test.tsx`, `AIChatDrawerGroundedWiring`, `ActiveAiTurnIndicator`, `TeamWorkspaceApprovalConflict`. Đã chứng minh fail cả khi stash wave về HEAD. KHÔNG sửa (ngoài scope wave).
+- `AIChatDrawerRetry.test.tsx` "retries with a new request and keeps exactly one user row" — fail cả ở HEAD
+  (không phải flaky fetch: `failNext = 2` + `streamChatEvents` throw ⇒ retry không tới lượt thứ 3).
+- `tests/components/ai/AIChatDrawerNotification.test.ts` 2/4 fail cả ở HEAD, deterministic
+  (`sendDesktopNotification` 0 call) — không phải flaky fetch; chưa sửa, báo coordinator.
 - `AiChatWidget.test.tsx` "renders exactly one approval control set…" fail cả ở HEAD (assert `toHaveBeenCalledWith(true)` trong khi widget gọi `(true, undefined)` — sửa test là 1 dòng, chưa làm vì nằm ngoài phạm vi finding); `AIChatDrawerRetry.test.tsx:176` và `aiOfficeGameFlowV3` source-assert `correlation?.assignmentId` cũng pre-existing.
 
 ## Mục lục file chi tiết
@@ -80,6 +85,10 @@ Wave A–E xong, chờ reviewer/UAT của coordinator. Trước khi chạy full 
 `/tmp/vitest-shim/foreign-form.config.mts` — Vite plugin `resolveId/load` stub
 `./native/classNames` + `./openidea/Input.module.css` chỉ khi importer là `form.tsx`.
 Không sửa file trong repo, không stash.
+
+Flaky `AIChatDrawer.test.tsx` (fetch thật từ `routeIntent → completeJson`): đã stub `fetch` reject
+trong `beforeEach` + `vi.unstubAllGlobals()` trong `afterEach`, chỉ trong 2 file test. Sau fix:
+`AIChatDrawer.test.tsx` 30/30 ×5 lần; `AIChatDrawerRetry.test.tsx` vẫn 1 fail (pre-existing, xem dưới).
 
 LOW còn ghi nhận: R2-L1 `--danger` light `#d1484f` = 4.42:1 (token toàn app, ngoài wave);
 R2-L3 chỉ game chạy thì chưa có indicator (Task 2); R2-L4 `indexOf` thừa (đã bỏ khi R2-M2 rewrite).
