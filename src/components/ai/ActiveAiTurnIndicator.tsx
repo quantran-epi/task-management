@@ -3,6 +3,7 @@ import { Badge, Button, Dropdown, Popconfirm, Tooltip, Typography, useAntdToken 
 import type { MenuProps } from 'antd';
 import { SyncOutlined, StopOutlined, CloseCircleOutlined, TeamOutlined } from '../ui/icon';
 import { aiTurnManager, useActiveAiTurns, type ActiveAiTurn } from '../../services/ai/aiTurnManager';
+import { abortAllChatTurns } from './runtime/conversationRuntimeRegistry';
 import { formatElapsedTicker } from '../../utils/time';
 import { useAIChat, type ActiveScope } from '../../context/AIChatContext';
 import { useLayoutStore } from '../../workbench/store/layoutStore';
@@ -292,7 +293,12 @@ export const ActiveAiTurnIndicator: React.FC<ActiveAiTurnIndicatorProps> = ({ co
       label: (
         <div
           style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap-8)', justifyContent: 'center', padding: '2px 0' }}
-          onClick={() => aiTurnManager.abortAll()}
+          onClick={() => {
+            // The registry owns every chat turn — including game chat, which never registers
+            // with aiTurnManager — so "Dừng tất cả" must go through it first.
+            abortAllChatTurns('user-stop');
+            aiTurnManager.abortAll();
+          }}
         >
           <CloseCircleOutlined />
           <span>Dừng tất cả tiến trình AI</span>

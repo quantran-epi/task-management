@@ -40,6 +40,7 @@ import {
 import { getMcpServers, toggleMcpServer, setGatedMcpServersEnabled, MCP_SERVERS_SETTINGS_KEY, type McpServerConfig } from '../../../services/ai/mcpClient';
 import { McpSettingsModal } from '../McpSettingsModal';
 import { getGlobalBudgetWarnThresholdPct } from '../../../services/ai/budgetWarnSettings';
+import { APPROVAL_CONFLICT_COPY, isApprovalAlreadyPending } from '../runtime/approvalConflict';
 import {
   createTeamRunCoordinator,
   type TeamRunCoordinator,
@@ -103,24 +104,13 @@ const EMPTY_SNAPSHOT: TeamRunSnapshot = {
   memberUsage: [],
 };
 
-export const APPROVAL_CONFLICT_COPY =
-  'Lượt này đang chờ phê duyệt một thao tác khác. Hãy quyết định card hiện tại trước khi gửi thao tác mới.';
+export { APPROVAL_CONFLICT_COPY };
 
 /** Fixed reason only — raw tool output/message is untrusted and never reaches the UI. */
 export function hasApprovalConflict(snapshot: TeamRunSnapshot): boolean {
   for (const agent of snapshot.agents) {
     for (const step of agent.steps ?? []) {
-      if (step.resultPreview === undefined) continue;
-      try {
-        const payload: unknown = JSON.parse(step.resultPreview);
-        if (
-          typeof payload === 'object' && payload !== null &&
-          (payload as { cancelled?: unknown }).cancelled === true &&
-          (payload as { code?: unknown }).code === 'APPROVAL_ALREADY_PENDING'
-        ) return true;
-      } catch {
-        // A non-JSON preview is an ordinary tool result, not a conflict signal.
-      }
+      if (isApprovalAlreadyPending(step.resultPreview)) return true;
     }
   }
   return false;
