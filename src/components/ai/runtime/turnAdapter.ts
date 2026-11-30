@@ -32,6 +32,14 @@ import type { AiToolDefinition } from '../../../services/ai/aiTools';
 import type { TurnSlot } from './conversationRuntimeRegistry';
 import { TurnAbortedError } from './conversationRuntimeRegistry';
 import { ordinaryPrompt, standalonePrompt, type DrawerPromptContext } from './turnPrompt';
+import {
+  GAME_EXTRA_TOOL_HANDLERS,
+  ExtraToolNotAllowlistedError,
+  assertExtraToolHandlersAllowlisted,
+  assertExtraToolKeySetMatches,
+} from './toolPayload';
+
+export { ExtraToolNotAllowlistedError };
 
 /**
  * P2 refused because no NineRouter key is stored. The drawer renders its own "open Settings"
@@ -91,6 +99,8 @@ export interface BaseAdapterInput {
   resolveRetryUserMessageId?: (() => Promise<string | undefined>) | undefined;
   /** Extra tool handlers dispatched BEFORE dispatchAiToolCall (allowlist enforced). */
   extraToolHandlers?: Record<string, (args: Record<string, unknown>) => Promise<string> | string>;
+  /** Extra tool definitions advertised alongside those handlers (same key set). */
+  extraTools?: AiToolDefinition[];
 }
 
 export type AdapterInput = BaseAdapterInput & {
@@ -131,34 +141,21 @@ export interface TurnAdapterOutput {
   deps: ChatTurnRuntimeDeps;
 }
 
-/** Extra tool handlers must be declared in this allowlist or the adapter refuses the turn. */
-export const ADAPTER_EXTRA_TOOL_HANDLERS: Readonly<Record<string, true>> = Object.freeze({
-  office_roster: true,
-});
-
-export class ExtraToolNotAllowlistedError extends Error {
-  constructor(name: string) {
-    super(`EXTRA_TOOL_NOT_ALLOWLISTED: ${name}`);
-    this.name = 'ExtraToolNotAllowlistedError';
-  }
-}
-
-function assertExtraToolAllowlist(
-  handlers: AdapterInput['extraToolHandlers']
-): void {
-  for (const name of Object.keys(handlers ?? {})) {
-    if (!Object.hasOwn(ADAPTER_EXTRA_TOOL_HANDLERS, name)) {
-      throw new ExtraToolNotAllowlistedError(name);
-    }
-  }
-}
+/** Re-exported for the roster tests; the allowlist itself lives with the payload builder. */
+export const ADAPTER_EXTRA_TOOL_HANDLERS = GAME_EXTRA_TOOL_HANDLERS;
 
 /** Synchronous validation only: no awaits, no DB, so callers can build inside render paths. */
 export async function buildTurn(input: AdapterInput): Promise<TurnAdapterOutput> {
   if (!input.threadId) throw new Error('ADAPTER_INPUT_MISSING_THREAD_ID');
   if (!input.clientTurnId) throw new Error('ADAPTER_INPUT_MISSING_CLIENT_TURN_ID');
   if (input.hostContext.shell !== 'drawer') throw new Error('ADAPTER_SHELL_NOT_SUPPORTED_IN_TASK_A');
-  assertExtraToolAllowlist(input.extraToolHandlers);
+  // Handlers must be allowlisted. The extra tools/handlers KEY SET must also match, but only
+  // when extra tools are advertised: the drawer passes neither, and a handler-only call is the
+  // Task A shape (the game passes both at Task D).
+  assertExtraToolHandlersAllowlisted(input.extraToolHandlers);
+  if (input.extraTools && input.extraTools.length > 0) {
+    assertExtraToolKeySetMatches(input.extraTools, input.extraToolHandlers);
+  }
 
   const { db, hostContext } = input;
   const isStandaloneChat = hostContext.isStandaloneChat;
