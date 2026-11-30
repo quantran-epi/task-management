@@ -517,3 +517,9 @@ Nếu muốn tự phục hồi: launchd/cron restart, chưa làm vì ngoài ph�
 - Telegram bridge đã chết lúc ~05:00, restart 05:51, đã drain. Nếu sáng sếp thấy thiếu báo cáo 05:00–05:45
   thì đó là lý do.
 - Đĩa: ~5.2–5.6GB trống, dao động theo export tạm. Mọi export đã dọn.
+
+## Đĩa: export tạm là nguồn ăn đĩa số 1
+Đo 06:03: `/tmp/debt` 888MB (tester) + `/tmp/t36*`, `/tmp/t37c`, `/tmp/t37v`, `/tmp/t38v` (676MB, worker)
+⇒ đĩa còn 4.1GB. Đã xoá 4 export của worker.
+Quy tắc: export phải xoá NGAY sau khi verify (`rm -rf /tmp/xNN` cùng lệnh với lần chạy cuối). Không
+để export qua đêm. `/tmp/debt` của tester đang chạy nên giữ.
