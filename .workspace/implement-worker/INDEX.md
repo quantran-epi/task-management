@@ -145,3 +145,16 @@ R2-L3 chỉ game chạy thì chưa có indicator (Task 2); R2-L4 `indexOf` thừ
 Chưa commit (foreign): `src/components/ui/form.tsx`, sha1 `88b24935188ff465722f87457ced8c79d51769f0`.
 
 Đang chờ: `task-2d-review.md`, `task-2e-review.md` (code-reviewer) + UAT đợt 2 trên `22352dd8`.
+
+## Task 3.1 — DLP cho team/office (`d8eef052`, chưa push)
+
+Gate: `buildTeamMessageRow` (choke point, phủ `appendMessage` log-only) + 4 creation site
+trong `teamTranscriptRepo` mask một lần; `dualWriteTeamMessage` dùng CÙNG biến cho chat row
+và log row. `saveRuntimeTeamMessage` là site design bỏ sót (nhánh `teamRunCoordinator:1907`
+gọi nó với content raw) — coordinator đã xác nhận design sai, giữ site này.
+
+**Cách mutation đúng cho test "hai projection một nguồn"** (đừng làm yếu test):
+- Mutate **cục bộ một bên** (`dualWrite` chat raw / log masked) ⇒ case phải đỏ.
+- Bỏ mask ở CẢ HAI nơi thì case vẫn XANH, vì `appendTeamMessageRow` mask hộ ở choke point.
+  Nếu ai "đơn giản hoá" mutation thành bỏ cả hai rồi thấy xanh mà tưởng test yếu, đó là
+  hiểu nhầm — test đang chứng minh đúng thứ nó cần (hai projection cùng một chuỗi đã mask).
