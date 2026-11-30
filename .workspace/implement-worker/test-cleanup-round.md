@@ -118,3 +118,31 @@ một lượt thật để có `lastSubmittedText`, click ⇒ loop dispatch lầ
 images?, db?)`; `handleDownloadGeneratedFile` truyền đủ 6 tham số. Test cũ pin 4 ⇒ luôn fail
 (không liên quan thay đổi của wave này — chứng minh bằng cách chạy trên `abac68b4`, vẫn fail 1).
 Sửa: pin đủ 6 vị trí, `images` là `undefined` khi file không có ảnh, `db` là `expect.anything()`.
+
+## 10. BLOCKER mở lại: 2 case chip bị xoá nhầm (code reviewer đúng)
+
+`render path of a persisted grounding` có thêm lại:
+
+- `NEEDS_CLARIFICATION candidate chip re-sends the resolved URN through the send path` —
+  `ChatMessageBubble:760-766` dựng `CandidateChipList` khi outcome `NEEDS_CLARIFICATION`,
+  click ⇒ `onCandidateSelect` ⇒ `AIChatDrawer:2110-2114` ⇒ `handleSendTurn`. Case mới pin việc
+  chip chạy thêm một lượt qua loop và nội dung gửi KHÔNG phải nhãn hiển thị.
+  ⚠️ Ghi nhận (không sửa trong wave test-only): id gửi đi là `sectionAnchor` ('Section 1'), không
+  phải URN tài liệu — thứ tự ưu tiên ở `ChatMessageBubble:755-758`
+  (`sectionAnchor || citedExcerpt || urn:...`). Đây là chất lượng dữ liệu gửi lên model, cần
+  architect chốt riêng.
+- `NO_EVIDENCE refinement chip fills the composer and never auto-sends` —
+  `ChatMessageBubble:771-783` ⇒ `onRefinementSelect` ⇒ `AIChatDrawer:2115-2119` ⇒
+  `setExternalInputValue`; assert composer nhận label và loop KHÔNG chạy.
+
+## 11. MEDIUM: timeout khi chạy 6 suite gộp
+
+`findBy*` của file này dùng mặc định 1s của Testing Library; chạy gộp 6 suite trên một worker
+kéo lần paint đầu quá 1s ⇒ fail chỉ trong run gộp (`:402,444,519` cũ). Sửa: `configure({
+asyncUtilTimeout: 5000 })` **trong file test này** (không đụng `tests/setup.ts`, không đổi mặc
+định của suite khác). Đã chứng minh bằng run gộp.
+
+## 12. LOW: khôi phục assert âm `grounded-bubble`
+
+Case "a manually typed message still reaches the loop verbatim" thêm kiểm tra số `grounded-bubble`
+không tăng sau lượt gõ tay (đếm trước/sau vì card SEED_ONLY đã seed sẵn trên màn hình).

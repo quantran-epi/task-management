@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AIChatDrawer } from '../../src/components/ai/AIChatDrawer';
 import { TaskPlannerDatabase } from '../../src/db/index';
 import {
@@ -21,6 +21,11 @@ import * as nineRouterClient from '../../src/services/ai/nineRouterClient';
 vi.mock('../../src/utils/pptxExport', () => ({
   exportPresentationAsFile: vi.fn(),
 }));
+
+// This suite mounts the whole drawer (tabs + Dexie + AntD). Running merged with five other
+// suites on one worker stretches first paint past Testing Library's 1s default, so `findBy*`
+// timed out only in the merged run. Raise THIS file's async budget, not the global default.
+configure({ asyncUtilTimeout: 5000 });
 
 /**
  * Grounding reachable from the AI Chat drawer AFTER 261126-diw (`38fcd9ed`) removed the
@@ -276,6 +281,67 @@ describe('AIChatDrawer grounded rendering and turn ownership', () => {
       expect(messages.at(-1)).toEqual({ role: 'user', content: 'CYTP1002 là gì?' });
     });
 
+    it('NEEDS_CLARIFICATION candidate chip re-sends the resolved URN through the send path', async () => {
+      const run = loopSpy();
+      const ambiguity = (citations: ChatMessageGrounding['citations']) => ({
+        ...validGroundedAnswer,
+        outcome: 'NEEDS_CLARIFICATION' as const,
+        answer: null,
+        citations,
+      });
+      const candidates = [
+        {
+          citationId: 'S1',
+          documentId: '10000000-0000-4000-8000-000000000001',
+          documentTitle: 'CYTP1002 Spec V1',
+          sectionAnchor: 'Section 1',
+          lineStart: 1,
+          lineEnd: 5,
+          authority: 'server' as const,
+          evidenceClass: 'OBSERVED' as const,
+          snapshotId: 'gsnap_11111111',
+          publishedContentHash: 'a'.repeat(64),
+          citedExcerpt: 'Khách hàng xác thực OTP qua SMS.',
+        },
+      ];
+      await seedAssistantGrounding(ambiguity(candidates));
+
+      render(<AIChatDrawer open onClose={() => {}} db={testDb} />);
+
+      fireEvent.click(await screen.findByText('CYTP1002 Spec V1'));
+
+      await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+      const messages = run.mock.calls[0]?.[0]?.messages as Array<{ role: string; content: string }>;
+      // The chip sends the candidate's identifier, never its display label. NOTE: for a
+      // persisted citation that identifier is `sectionAnchor`, not a document URN — the chip
+      // builder prefers the anchor (ChatMessageBubble:755-758). Reported to coordinator as a
+      // separate quality concern; this test pins today's wiring, not the anchor choice.
+      expect(messages.at(-1)?.content).toBe('Section 1');
+      expect(messages.at(-1)?.content).not.toBe('CYTP1002 Spec V1');
+    });
+
+    it('NO_EVIDENCE refinement chip fills the composer and never auto-sends', async () => {
+      const run = loopSpy();
+      await seedAssistantGrounding({
+        ...validGroundedAnswer,
+        outcome: 'NO_EVIDENCE',
+        answer: null,
+        coverageWarnings: ['Mở rộng phạm vi tìm kiếm'],
+      });
+
+      render(<AIChatDrawer open onClose={() => {}} db={testDb} />);
+
+      fireEvent.click(await screen.findByText('Mở rộng phạm vi tìm kiếm'));
+
+      await waitFor(() =>
+        expect(
+          (screen.getByLabelText('Nội dung tin nhắn trò chuyện AI') as HTMLTextAreaElement).value
+        ).toBe('Mở rộng phạm vi tìm kiếm')
+      );
+      // UI-SPEC: a refinement populates the input for the user to edit — no turn starts.
+      expect(run).not.toHaveBeenCalled();
+    });
+
     it('ERROR_AUTH repair CTA opens settings', async () => {
       const onOpenSettings = vi.fn();
       await seedAssistantGrounding({
@@ -467,6 +533,9 @@ describe('AIChatDrawer grounded rendering and turn ownership', () => {
       const run = loopSpy();
 
       render(<AIChatDrawer open onClose={() => {}} db={testDb} />);
+      // The seeded SEED_ONLY card must be on screen before the count is meaningful.
+      await screen.findByTestId('grounded-bubble');
+      const groundedBubblesBefore = screen.queryAllByTestId('grounded-bubble').length;
       submitMessage('MAIN1.EVT_EVENT được dùng ở đâu?');
 
       await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
@@ -475,6 +544,9 @@ describe('AIChatDrawer grounded rendering and turn ownership', () => {
         role: 'user',
         content: 'MAIN1.EVT_EVENT được dùng ở đâu?',
       });
+      // A typed send starts a normal turn and adds no grounded card of its own (the seeded
+      // SEED_ONLY card is still on screen, so compare counts rather than absence).
+      expect(screen.queryAllByTestId('grounded-bubble')).toHaveLength(groundedBubblesBefore);
     });
   });
 
