@@ -88,8 +88,9 @@ describe('office flow v3 — CEO → Leader', () => {
     expect(src).toContain('Ủy quyền cho Leader');
     expect(src).toContain('chờ rationale + duyệt');
     expect(src).toContain('Đã gửi leader · chưa dispatch');
-    expect(src).toContain('Ủy quyền nhanh cho Leader');
-    expect(src).toContain('Không có task/leader để ủy quyền; không tự giao agent rảnh.');
+    expect(src).not.toContain('Ủy quyền nhanh cho Leader');
+    expect(src).toContain('>Giao cho Leader</button>');
+    expect(src).toContain('Không có leader để ủy quyền. Không giao cho agent rảnh thay thế.');
     expect(src).toContain('replyNeedInput');
     expect(src).toContain('clearGameTeamTranscript');
     expect(src).toContain('Xoá lịch sử hội thoại');
@@ -103,7 +104,8 @@ describe('office flow v3 — CEO → Leader', () => {
     expect(src).toContain('chưa có phiên leader');
     expect(src).toContain('nổi bật trạng thái đáng chú ý');
     expect(src).not.toContain('8 chờ');
-    expect(src).toContain("id: 'all', label: '04 · Tất cả việc'");
+    expect(src).toContain('<h3>Tất cả việc</h3>');
+    expect(src).not.toContain("id: 'all', label: '04 · Tất cả việc'");
     expect(src).toContain('CEO_PALETTE_COMMANDS');
     expect(src).not.toContain('className="ai-office-game__ceo-commands"');
     expect(src).toContain("id: 'brainstorm'");
@@ -119,10 +121,12 @@ describe('office flow v3 — CEO → Leader', () => {
     expect(model).toContain("if (code === 'Digit4') return 'all';");
     expect(src).toContain('aria-label="Hướng dẫn nhanh"');
     expect(src).not.toContain("getItem(ONBOARD_KEY) !== '1'");
-    expect(src).toContain('1/2/3/4 đổi tab');
-    expect(src).toContain('1/2/3/4 tab');
+    expect(src).toContain('1/2/3/4 trong chi tiết');
+    expect(src).toContain('phaseFromKey(event.code)');
     expect(src).toContain("event.key === 'Escape'");
-    expect(src).toContain('useEffect(() => { setCeoPaletteOpen(false); }, [phase]);');
+    expect(src).toContain('if (detailAgentId) closeDetail();');
+    expect(src).not.toContain('useEffect(() => { setCeoPaletteOpen(false); }, [phase]);');
+    expect(src).toContain('setDetailAgentId(null)');
     expect(src).toContain('replyNeedInputRef.current(need.id, need.active.assignmentId, text)');
     expect(src).toContain('bubble.textContent = `💬 ${IDLE_LINES[index % IDLE_LINES.length] ?? IDLE_LINES[0]!}`');
     expect(src).toContain('chatComposerRef.current?.focus()');
