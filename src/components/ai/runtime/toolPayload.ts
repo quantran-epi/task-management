@@ -30,6 +30,18 @@ export class ExtraToolNotAllowlistedError extends Error {
   }
 }
 
+/**
+ * An extra tool whose name already exists in the base payload. Refused rather than deduped:
+ * extra handlers run BEFORE `dispatchAiToolCall`, so letting the MCP card through while the
+ * game handler answers would advertise one thing and run another.
+ */
+export class ExtraToolCollidesWithBaseError extends Error {
+  constructor(name: string) {
+    super(`EXTRA_TOOL_COLLIDES_WITH_BASE: ${name}`);
+    this.name = 'ExtraToolCollidesWithBaseError';
+  }
+}
+
 /** Throws for any extra tool definition whose name is not in the declared allowlist. */
 export function assertExtraToolsAllowlisted(tools: readonly AiToolDefinition[] | undefined): void {
   for (const tool of tools ?? []) {
@@ -83,14 +95,15 @@ export function buildToolPayload(input: ToolPayloadInput): AiToolDefinition[] {
 
   assertExtraToolsAllowlisted(extraTools);
 
-  // Dedupe by name with the BASE definition winning: a real DB tool of the same name is never
-  // hidden by an extra one (the handler still runs first at dispatch, which is separate).
-  const seen = new Set(base.map((tool) => tool.function.name));
-  const additions: AiToolDefinition[] = [];
+  // Refuse a name collision instead of deduping: extra handlers dispatch BEFORE
+  // `dispatchAiToolCall`, so a base tool (e.g. an MCP server advertising `office_roster`) would
+  // render one card while the game handler answers it. Blocking here is the only pre-`runLoop`
+  // gate, so no turn can ever run with a mismatched payload.
+  const baseNames = new Set(base.map((tool) => tool.function.name));
   for (const tool of extraTools) {
-    if (seen.has(tool.function.name)) continue;
-    seen.add(tool.function.name);
-    additions.push(tool);
+    if (baseNames.has(tool.function.name)) {
+      throw new ExtraToolCollidesWithBaseError(tool.function.name);
+    }
   }
-  return [...base, ...additions];
+  return [...base, ...extraTools];
 }

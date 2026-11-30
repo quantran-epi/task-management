@@ -10,6 +10,7 @@ import {
   GAME_EXTRA_TOOL_HANDLERS,
   buildToolPayload,
   ExtraToolNotAllowlistedError,
+  ExtraToolCollidesWithBaseError,
   assertExtraToolHandlersAllowlisted,
   assertExtraToolKeySetMatches,
 } from '../../src/components/ai/runtime/toolPayload';
@@ -63,26 +64,47 @@ describe('buildToolPayload', () => {
     expect(names(drawer)).toEqual(names(game));
   });
 
-  it('never lets an extra tool shadow a same-named tool already in the payload', () => {
-    // The realistic collision: a configured MCP server exposes `office_roster`. The base
-    // definition must win, so the prompt advertises one card, not two.
+  it('refuses an extra tool whose name collides with the base payload', () => {
+    // The realistic collision: a configured MCP server exposes `office_roster`. Extra handlers
+    // run BEFORE `dispatchAiToolCall`, so appending it would show the MCP card but run the game
+    // handler. The payload builder refuses the turn instead.
     const mcpRoster: AiToolDefinition = {
       type: 'function',
       function: { name: 'office_roster', description: 'from mcp', parameters: { type: 'object', properties: {} } },
     };
+    expect(() =>
+      buildToolPayload({
+        ...BASE,
+        // Analysis mode filters dynamic MCP tools down to the read-only allowlist;
+        // `office_roster` is not on it, so the collision only exists when the filter is off.
+        effectiveAnalysisMode: false,
+        shell: 'game',
+        dynamicMcpTools: [mcpRoster],
+        extraTools: [rosterTool()],
+      })
+    ).toThrow('EXTRA_TOOL_COLLIDES_WITH_BASE: office_roster');
+    expect(() =>
+      buildToolPayload({
+        ...BASE,
+        effectiveAnalysisMode: false,
+        shell: 'game',
+        dynamicMcpTools: [mcpRoster],
+        extraTools: [rosterTool()],
+      })
+    ).toThrow(ExtraToolCollidesWithBaseError);
+  });
+
+  it('still appends an extra tool whose name is absent from the base payload', () => {
+    const base = buildToolPayload({ ...BASE, shell: 'drawer', dynamicMcpTools: [] });
+    expect(names(base)).not.toContain('office_roster');
     const game = buildToolPayload({
       ...BASE,
-      // Analysis mode filters dynamic MCP tools down to the read-only allowlist; `office_roster`
-      // is not on it, so the collision only exists when the filter is off.
-      effectiveAnalysisMode: false,
       shell: 'game',
-      dynamicMcpTools: [mcpRoster],
+      dynamicMcpTools: [],
       extraTools: [rosterTool()],
     });
-    const matches = game.filter((tool) => tool.function.name === 'office_roster');
-    expect(matches).toHaveLength(1);
-    // The base (MCP) definition wins: its own description survives the dedupe.
-    expect(matches[0]!.function.description).toBe('from mcp');
+    expect(names(game)).toContain('office_roster');
+    expect(game).toHaveLength(base.length + 1);
   });
 
   it('refuses an extra tool whose name is not allowlisted even if it duplicates a base name', () => {
