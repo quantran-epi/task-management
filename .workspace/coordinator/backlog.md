@@ -36,3 +36,367 @@ Workaround ngoài repo cho `form.tsx` foreign WIP. Không đưa vào repo. Khi s
 ## 6. `AIChatDrawerNotification` flaky nhẹ
 
 Quan sát 1 lần 3/4 trong một run lẻ, sau đó 5/5 xanh liên tiếp và xanh trong run gộp. Không tái lập được. Ghi nhận; nếu automation-tester bắt được log thì điều tra tiếp.
+
+## 7. Telegram bridge: chatId vs update_id (02:40)
+
+`outbox` file dùng `chatId` = `5585571794` (từ `config.json.allowedChatIds` / `archive/*.json`). Tôi đã ghi nhầm `951666571` = **update_id** ⇒ `telegram-bridge.mjs:373` `if (!config.allowedChatIds.has(chatId)) continue;` **bỏ qua im lặng** (không quarantine, không log) ⇒ báo cáo kẹt. Đề xuất: bridge nên log một dòng khi skip do chatId ngoài allowlist, để không lặp lại. Ngoài wave.
+
+## 8. 6 import cycle value-level pre-existing (không thuộc wave)
+
+Đo bằng `python3 -I /tmp/cycles2.py` (bỏ `import type`) trên `51929b55`:
+
+```
+ui/tokens.contract ↔ styles/tokens ↔ ui/antdTheme
+utils/fileExport ↔ utils/dynamicFileSandbox
+notes/QuickPreviewDrawer ↔ tasks/TaskDrawer
+services/configProfiles/catalog ↔ importProfile  (và dạng qua validation/configProfileSchemas)
+views/NotesView ↔ DocEditorPane ↔ NormalizeDocModal
+types/models ↔ types/aiOffice          (type-level only)
+```
+
+Không cái nào chạm AI engine. Ghi nhận; dọn khi có quick task riêng. Tiêu chí Task D: danh sách **không tăng** và không chuỗi nào chứa `turnAdapter`/`gamePrompt`/`aiOfficeGameChat`/`gameRoster`/`gameCapability`.
+
+## 9. Đĩa: archive path-scoped (02:55)
+
+`git archive <sha>` full = **164.5MB** vì `.planning/sketches` 96MB + `.planning/quick` 38MB. Dùng:
+```
+git archive <sha> -- src tests public index.html package.json vite.config.ts tsconfig.json eslint.config.mjs | tar -x -C /tmp/rev-x
+ln -s <main>/node_modules /tmp/rev-x/node_modules
+```
+= **15.3MB**. Dọn `rm -rf` cùng lệnh. `df` trước mỗi run; < 5GB thì dọn trước.
+
+## 10. Dead sau Task D (dọn dần, không chặn)
+
+- `aiOfficeGameChat.gameToolsForTurn(capability)` — chỉ còn test dùng; production đã qua `buildToolPayload({shell:'game'})`. Giữ làm đối chứng parity trong test, hoặc xoá cùng test khi dọn.
+- `aiOfficeGameModel.compactChatHistory` — không còn caller trên đường gửi (compaction = P3 adapter); chỉ `aiOfficeGameUx.test.ts` còn test. Xoá cùng test khi dọn.
+- `aiOfficeGameFlow.clearGameTeamTranscript` — vẫn sống: `clearGameChatThread` là UI Clear mới, còn `clearGameTeamTranscript` dùng ở luồng xoá dữ liệu team. Đừng xoá.
+
+## D-B2 (found 03:35, being fixed now)
+`sanitizeGrounding` masks text but does not respect the schema `max` on the field. `maskPan` on a
+13-digit PAN yields 14 chars; EMAIL `a@b.co` yields 7. A 300-char `coverageWarnings` entry becomes
+301 => `safeParse` false => same backup-reject failure class as D-B1, just rarer.
+Fix: `masked(text, max)` truncating after masking, per-field max.
+Follow-up worth doing later: a test that walks the grounding schema for every masked path and
+asserts `maskedField.length <= field.max`, so a future field rename/limit change cannot reopen it.
+
+## Structure-test detector blind spot (03:40, low)
+`restoreBackup.ts:391` writes rows as `add(targetDb.chatMessages, tables.chatMessages)` — the table is
+an ARGUMENT, not the receiver, so `chatMessages\s*\.` and `table('chatMessages')` both miss it. It is
+a restore (pre-sanitized backup data), so DLP is not wanted there; but the test's claim "every write
+site is in the reviewed set" is weakly true. Adding `/\badd\(\s*[A-Za-z_$][\w.$]*\.chatMessages\b/`
+to the detector would close it. Not blocking: it cannot introduce NEW free text.
+
+## Backup restores the MASKED text, the mask is not reversible (design question, 03:45)
+A row is masked at write time (`chatRepo.saveMessage`), so the backup carries `411111••••••1111`.
+Restore puts that mask back into the DB. Consequence: after restore the model sees the mask, not the
+original. That is the price of never persisting secrets, and matches the CONSTRAINT (DLP before write);
+recording it so nobody "fixes" it by un-masking. NOT a bug.
+
+## PAN leak mechanism — CONFIRMED, being fixed (not backlog)
+`PAN_CANDIDATE_REGEX = /(?:^|[^\d])((?:\d[ -]?){13,19})(?=[^\d]|$)/g` consumes the `[^\d]` prefix.
+`số thẻ 1 4111111111111111` => capture `1 4111111111111111` (17 digits) => Luhn false => no mask,
+and `exec` has already skipped past the real 16-digit PAN, so it is never retried.
+Fix is a `lastIndex` back-off, NOT a regex change. Regression tests must also pin the negative side
+(a 14-17 digit Luhn-invalid run stays unmasked) so the retry cannot become an over-mask.
+
+## Per-field max + spread preservation are untested in shipped tests (review LOW-1/2)
+Code is right; the shipped suite cannot tell per-field max from a shared max, and dropping
+`mcpMetadata` from the spread leaves 16/16 green. Assigned to worker with the PAN fix:
+- `documentTitle` exactly 400 chars, no secret => `length === 400` after sanitize.
+- `mcpMetadata` deep-equal + `scopeProof: null` stays null.
+
+## conflictId decision (recording, no change)
+`conflicts[].conflictId` is NOT masked: it is a React key (`GroundedAnswerCard.tsx:444,454`) and is
+mapped back to `conflictGroupId` (`groundedTurn.ts:1244`). It is never re-read from the DB, so a mask
+would break rendering/links without protecting anything extra. Keeping it as-is is a decision, not an
+oversight. Consider a pinning test if a future change starts reading it back.
+
+## Remaining unmasked metadata leaves (measured, deliberate)
+84-leaf probe on a full server grounding => 12 leaves keep a raw PAN. All metadata, none prose:
+mcpMetadata.serverName/toolName, modalityDiagnostics.*.reason (no UI reads it),
+routerVersion/promptVersion/modelId (DiagnosticsPanel "Prompt {x}" label),
+scope.routedScope.{domain,environment,version} (producers always write null), conflicts[].conflictId.
+Pinning this as a decision needs a test that enumerates allowed-unmasked paths, so a future prose field
+added to one of these is caught.
+
+## Team transcript writes bypass the chat DLP gate (known, annotated, Task 3)
+`teamTranscriptRepo.ts` has 4 `chatMessages.add/put` sites + 1 more via `appendProjectionInTransaction`,
+each carrying `// ponytail: Task 3 — team về một cửa ghi (bypasses the DLP gate at chatRepo.saveMessage)`.
+Consequence today: an agent-authored team message containing a PAN lands RAW in `chatMessages` and in
+the backup. Drawer and game are gated; only the team/office path is not. This is the exact reason the
+plan lists "team → registry" as Task 3 — do NOT patch it piecemeal with extra `sanitizeChatRow` calls
+(that would create a second write gate, which is what the structure test forbids). Fix = route team
+writes through `chatRepo.saveMessage` when Task 3 lands.
+Priority note for the morning report: this is the one remaining DLP hole of the unified-engine wave.
+
+## Scope of the team-write DLP gap (measured, so the report is precise)
+`teamMessages.content` also lives in a SECOND table with the same raw text, so gating `chatMessages`
+alone would not be enough — the fix must run before BOTH inserts (which is what routing the team
+writer through `chatRepo.saveMessage` + a shared sanitizer gives). `teamMessages.content` IS in the
+backup (`restoreBackup.ts` table list), so the gap covers both artifacts.
+
+## Scan of 15 unpushed commits — no new DLP write site introduced by the wave
+Checked every `chatMessages` write in the diff: drawer/game go through `chatRepo.saveMessage` (gated);
+`AIOfficeGame` clear path only deletes; backup restore only clears+re-adds pre-validated rows. The 5
+team sites are pre-existing (they predate the wave) and are annotated, so the wave did not widen the
+hole — it narrowed it by gating the game shell, which previously had no gate at all.
+
+## LOW-2 from review round 9: PAN glued directly after digits, no separator
+`số thẻ 14111111111111111` / `14111111111111111` / `x1411111111111111` => 0 findings. The 16-digit
+PAN sits at offset 1 inside a 17-digit run: the regex needs `[^\d]` before and `[^\d]|$` after, and
+the retry rewinds one char, which then swallows the whole run again. Pre-existing scanner limit, not
+introduced by `bf5a344e`.
+
+**Do NOT implement the naive fix** ("extract every >=13-digit run, slide all windows through Luhn").
+Luhn is mod 10, so a random digit window passes ~1/10 of the time (measured over 20k samples per
+length: 13 => 9.8%, 14 => 10.1%, 15 => 9.9%, 16 => 10.1%, 17 => 9.7%, 19 => 10.4%). Slide every
+window and a plain numeric ID is masked almost always:
+
+| run | chance at least one 13-19 window passes Luhn |
+|---|---|
+| 16 digits | 64.5% |
+| 17 | 79.3% |
+| 18 | 88.9% |
+| 19 | 94.4% |
+| 20 | 97.2% |
+
+That is far worse than the leak it fixes. A bounded version (retry <=2 leading-digit drops, stop at
+the first Luhn pass) still inherits ~10% per trim, i.e. ~19% of 17-18 digit IDs masked wrongly. If
+this ever needs to be exactly right, add an IIN prefix check (4 = Visa, 51-55/2221-2720 = MC,
+34/37 = Amex, 6011/65 = Discover, 35 = JCB) on top of Luhn; that brings false positives to ~1-2%.
+Not worth doing until there is a real need.
+
+## LOW-1 from review round 9: the retry can hang instead of failing
+Mutation `lastIndex = match.index` (missing `+1`) makes vitest **hang 25s (rc=142)**, no test catches
+it. A cheap guard: wrap the scan in `tests/knowledge/dlpScanner.test.ts` with an explicit iteration
+cap, e.g. call scanField on `'1'.repeat(400)` and assert it returns within the default timeout AND
+that a monotonic counter of regex execs stays bounded — or simply assert `performance.now()` delta.
+Low value (a hang is a loud failure), so backlog not now.
+
+## Task 3.1 (in flight): DLP for team writes — inventory measured
+`chatMessages` team writers (5, all annotated): `saveTeamMessage:169`, `:236` (dualWrite), `:294`,
+`insertReportMessage:422`, `supersedeTeamMessage:450` (`put`).
+`teamMessages` writers: exactly ONE, `teamEventLog.ts:163` (`appendTeamMessageRow`), reached by every
+team path. That single choke point is why the fix can be small: sanitize once before calling it, and
+both tables get the masked text.
+Structure test today only guards `chatMessages`. Extend `EXPECTED`/detector to `teamMessages` so a new
+bypass there is caught the same way.
+
+## Task 3.1 nuance: supersede must NOT re-sanitize
+`supersedeTeamMessage` reads an existing row and `put`s it back with only `supersededByMessageId`/
+`supersededAt` added. Its content was already sanitized at creation (once the gate is in place), so
+masking again is pointless and risks double-masking. Gate at CREATION points only:
+`saveTeamMessage`, `dualWriteTeamMessage`, `insertReportMessage`, and `teamEventLog.appendTeamMessageRow`.
+`supersede` drops its `ponytail` note by pointing at the creation gate, not by calling the sanitizer.
+
+## Task 3.1 hazard: chat row and log row must use the SAME sanitized string
+`dualWriteTeamMessage:302` passes `content: input.content` (raw) to `appendTeamMessageRow` while the
+chat row would hold the sanitized text => the two projections of "the same message" would differ, and
+`appendProjectionInTransaction:374` copies `row.content`, so a third variant appears.
+Rule for the fix: sanitize ONCE at the top of each creation function, then use that one string for the
+chat row AND the log row. A test must assert `chat.content === log.content` after a secret-containing
+message, otherwise the "two projections, one truth" invariant silently breaks.
+
+## Task 3.1 hazard 2 (CORRECTED): the runtime seam had TWO branches, only one was already gated
+`teamRunCoordinator.ts:1866` overrides `ChatTurnRuntimeDeps.saveMessage` with two branches:
+- `isDispatchedReport` -> `innerSaveMessage` (= `chatRepo.saveMessage`, gated) then
+  `appendProjectionInTransaction(row)`, which copies `row.content` (already masked). Correct.
+- everything else -> `saveRuntimeTeamMessage(input)` with RAW `input.content` (line ~1907).
+  **This branch was NOT gated** — my earlier note claimed the whole seam was fine; that was wrong and
+  is corrected here. The worker's Task 3.1 diff masks inside `saveRuntimeTeamMessage` itself, which
+  covers this branch without touching the coordinator. Any fix must not re-sanitize `row.content` here (double-mask) nor write `input.content`.
+Testing this path matters: the agent-authored team message goes through it, not through
+`dualWriteTeamMessage`.
+
+## Task 3.1 hazard 3: `appendMessage` writes teamMessages with NO chat row at all
+`teamEventLog.ts:171 appendMessage` inserts into `teamMessages` directly (its own `rw` on that table).
+A mask placed only on `chatMessages` writers would miss it entirely, and the leak reaches the backup
+through `teamMessages`. `appendTeamMessageRow` is the single choke point every team write passes
+through, so the sanitizer belongs THERE (or in a shared wrapper it calls), not in each caller.
+Caveat if it goes there: `appendProjectionInTransaction` passes an already-masked `row.content`, so
+sanitizing inside `appendTeamMessageRow` means re-masking — mask must be idempotent OR the callers
+must pass a flag. Idempotency is the cheaper property to test: `mask(mask(x)) === mask(x)` for the
+categories we ship (PAN/CCID masks contain `•`, which no rule matches again).
+
+### Idempotency MEASURED (not assumed)
+`maskChatText(maskChatText(x, f), f) === maskChatText(x, f)` for all 8 sample shapes x 3 field types
+(PAN glued, PAN after digit, PAN at EOL, conn string, email, CCCD, Luhn-invalid negatives). So placing
+the sanitizer at the single `appendTeamMessageRow` choke point is safe even though
+`appendProjectionInTransaction` passes an already-masked string — no flag needed. Ship a test pinning
+idempotency next to it, so a future masker change cannot silently start double-masking.
+
+## Legacy team rows are still raw (Task 3.1 scope boundary)
+Task 3.1 gates FUTURE writes. Rows written before it (and existing backups) still hold raw text in
+`chatMessages` and `teamMessages`. Restore is a trusted path (§5.1) so it will not sanitize on the way
+back in. Deciding whether to scan/rewrite existing rows is a separate call for sếp — it means touching
+user data, so it must be explicit and reversible (dry-run count first, then rewrite), never implicit.
+
+## Checked: masking team content breaks no identity/lookup path (measured)
+- All team routing is id-based: `triggerMessageId`, `replyToId`, `assignmentId`, `deliversMessageId`.
+  No `.content ===` comparison anywhere in `teamTools.ts` / `teamRunCoordinator.ts` / `teamTranscriptRepo.ts`.
+- `send_message` returns the model's own draft (`teamTools.ts:947`), never a persisted row, so masking
+  on write does not change what the model just produced.
+- No content hashing on team rows (grep `contentHash|submittedContentHash` in office/teamTranscript =
+  0 hits), so masking cannot invalidate an integrity check.
+Conclusion: gating team content is behaviour-safe for routing; the only visible change is what a human
+and a peer agent READ, which is the intended DLP effect.
+
+## Structure test limit after Task 3.1 (know it, don't over-trust it)
+`keeps every free-text creation behind a maskChatText call` checks that the CREATING FILE mentions
+`maskChatText` or `sanitizeChatRow` somewhere. It catches: a new raw-writing file, and deletion of the
+gate from an existing file. It does NOT catch: a file that gates one write and adds a second raw write.
+The behavioral tests (`teamDlpGate.test.ts` reading rows back) are the real teeth; the structure test
+is a tripwire. If a third table joins `TEXT_TABLES`, add a per-table behavioral test at the same time.
+
+## Legacy export: old rows still leave raw (measured, consistent with Task 3.1 boundary)
+`exportBackup.ts:261` copies `teamMessages.toArray()` verbatim; no masking on export. So a backup taken
+AFTER Task 3.1 still carries any raw rows written BEFORE it. Same for `chatMessages`. Task 3.1 promised
+"future writes only" and this confirms it: nothing on the export path sanitizes, and adding masking
+there would corrupt the user's own text on restore (mask is lossy). The only honest fix for old data is
+a one-time rewrite of existing rows with a dry-run count, which needs sếp's explicit approval.
+
+## ImportPreviewModal: two distinct alerts, one modal — UX check pending
+`SCHEMA_TOO_NEW` -> warning Alert, table hidden when it is the ONLY error. `SCHEMA_TOO_OLD` -> error
+Alert with legacy copy, table still shown. When both kinds coexist, both Alerts render and the table
+drops only the TOO_NEW rows. That is the right data decision (never hide real corruption to show a
+friendlier message). Open UI question for uiux: does the TOO_SLOW/TOO_NEW pair read as "file is fine,
+app is old" vs "file is broken"? If not, the fix has not delivered its point.
+
+## Task 3.2 (in flight): the CSS assertion in aiOfficeGameChat.test.ts
+The last case reads `aiOfficeGame.css` as text and asserts a handful of selectors exist. Removing the
+`--warning-bg`/`#fffbe6` strings and the dead grid rules must keep that case honest: if it starts
+asserting on a selector we delete for a real reason, update the ASSERTION, never re-add dead CSS to make
+a test pass. Same rule as everywhere: the test follows the decision, not the other way round.
+
+## Backup validator does not compare chat row content with log row content (checked)
+`validateBackup.ts:565-615` checks reply targets, thread/team membership and duplicate ids for both
+text tables, but never `chatMessages[i].content === teamMessages[i].content`. So the Task 3.1 guarantee
+("two projections, one string") is enforced only at write time, by the code and its unit test. Fine for
+now; if a future refactor makes the two tables writable independently again, nothing on import would
+catch the drift. A cheap guard would be an integrity error when both rows share an id but differ in
+content — worth considering when Task 3 (team -> registry) touches the writers.
+
+## 375px header after removing two labels (check before accepting Task 3.2)
+At `max-width: 560px` the Clear button is `display: none`, so the header has 4 items for a 5-track
+template. CSS grid keeps the empty `clear` track (auto → 0 width), so it renders, but the layout was
+designed when the header had 7 areas. Worth one screenshot at 375/768/1280 before calling the UI done;
+if the header looks unbalanced the fix is a responsive `grid-template-areas`, not re-adding labels.
+
+## Task 4 (team → registry) precedent check before design
+Architect's condition for removing `leadTurnChain`: (a) synthesis has a first-class registry key,
+(b) the `requiredStopEpoch !== leadReplyStopEpoch` recheck after the chain wait is expressible in a
+prelude, (c) all 3 callers (`runLeadTurn:1128`, `:4163`, `:4393 withLeadRuntime`) go through one door.
+Today synthesis is NOT a message (no trigger row, no view frame), so it has no natural key; inventing
+`team:<id>:lead` collides with the log-driven lead turn. Keep the chain unless all three hold.
+
+## 3 pre-existing test failures confirmed on a CLEAN HEAD export (not the wave)
+Measured on `git archive HEAD -- src tests …` (so `form.tsx` foreign WIP is excluded):
+1. `aiOfficeGameReviewFix.test.ts` -> `#1 result card dùng class đúng` FAILS: predicate
+   `sourceHasPlainResultCardClass` searches for `` className={`ai-office-game__result-card pop`} ``,
+   which commit `3e00d4d9` ("rebuild office aside as list and in-place detail") deleted from
+   `AIOfficeGame.tsx` — both before the wave (`git merge-base --is-ancestor 3e00d4d9 4e0d5558` = yes).
+   The predicate is now dead: delete it and its case, or repoint it at the replacement class.
+2. `aiOfficeGameAssignment.test.ts` -> 768 case reads
+   `.planning/quick/261129-t6u-production-audit-fixes/assignment-board-768-evidence.json`, which the
+   path-scoped archive does not contain (ENOENT). Passes on a full checkout; an artifact of my export
+   recipe, not a code bug. Fix by exporting `.planning/quick/261129-t6u-*` too when that suite runs.
+3. `referencedFilesPrompt.test.ts` -> "carries the SVG fallback …" expects 2 occurrences, gets 1.
+   Untouched by the wave (`git log 4e0d5558..HEAD -- <file>` empty).
+None of these are wave regressions. Do not "fix" #2 by loosening the assert.
+
+## ValidationErrorDetail.code is a closed union (checked)
+`src/types/backup.ts:131-141`: `code?: 'SCHEMA_TOO_NEW' | 'SCHEMA_TOO_OLD'`. Widening it later (e.g. a
+`SCHEMA_UNREADABLE`) is additive, but every `errors.every(e => e.code === 'SCHEMA_TOO_NEW')` test in
+ImportPreviewModal would silently answer false for the new code — which is the SAFE direction (shows the
+table). Keep the rule: a new code must get an explicit branch + a test, never rely on "every() means
+it is none of the known ones".
+
+## tests/components/settings/ImportPreviewModal.test.tsx — case "RESTORE" đỏ sẵn trên HEAD (đã xác định nguyên nhân)
+`905adebd` (50-03) chuyển `ImportPreviewModal` sang `useNotification()` = `AntApp.useApp().notification`.
+Test chưa wrap `<AntApp>` ⇒ `notification` rỗng ⇒ click ném `notification.error is not a function` ⇒
+`onRestoreSuccess` không gọi ⇒ assert đỏ. Fix 1 dòng harness: `render(<AntApp>…</AntApp>)` — đã probe
+trên cây sạch, xanh. KHÔNG phải bug logic modal, KHÔNG phải "pre-existing ngoài phạm vi".
+`validPayload` của HEAD cũng đã chứng minh ĐÚNG: `validateBackupPayload` → `VALID: true, ERR: []`,
+`restoreBackupPayload` → `{totalRestored:1}` trên cây sạch.
+
+## Task 3.5 (MỚI, đang làm) — `saveRuntimeTeamMessage` hở 2 field, probe chứng minh
+`teamTranscriptRepo.ts:201` chỉ `maskChatText(input.content)`. Bỏ sót:
+- `generatedFiles[].content` → `PROBE generatedFiles: [{"path":"a.txt","content":"thẻ 4111111111111111"}]`, LEAKED PAN true.
+- `grounding` → chỉ `ChatMessageGroundingSchema.safeParse` (validate), KHÔNG `sanitizeGrounding`; `PROBE conclusion: Số thẻ 4111111111111111 đã lộ`.
+Cả hai ghi vào `chatMessages` ⇒ vào backup. `chatRepo.saveMessage` (drawer) không dính vì dùng `sanitizeChatRow`.
+Bằng chứng chạy trên `git archive HEAD` + fake-indexeddb, không đoán.
+Fix: dùng `sanitizeChatRow` cho cả 3 field; test behavior + mutation từng nhánh riêng.
+
+### Ghi chú cho test behavior của Task 3.5
+`ChatMessageGroundingSchema` import từ `src/services/ai/groundedAnswerSchemas` (KHÔNG phải `src/validation/backupSchemas`).
+Fixture `validGrounding()` trong `tests/services/ai/chatDlp.test.ts` là bản đã validate pass — dùng lại nguyên.
+
+## Finding Task 3.4 — copy TOO_OLD ngược nghĩa (đã giao worker)
+`validateBackup.ts:159` bắn `SCHEMA_TOO_OLD` chỉ khi `schemaVersion < 13`. Nhưng
+`ImportPreviewModal.tsx:312` viết "Cần bản TaskMate hỗ trợ phiên bản sơ đồ v13 trở lên để nhập tệp này"
+— sai nghĩa: app ĐÃ hỗ trợ v13+, file mới là thứ quá cũ. Fix: export
+`MIN_SUPPORTED_BACKUP_SCHEMA_VERSION = 13` (một nguồn số), chuỗi mới nói "dưới v13, quá cũ để nhập
+trực tiếp, export lại bằng bản hiện tại", test assert regex `dưới v13` và assert KHÔNG chứa "v13 trở lên".
+
+## Canary rev policy (automation-tester)
+Chỉ chạy 1 lần full 1–14 trên REV CUỐI. `8d8b4b35` chạy xong chỉ lấy baseline; bước 2 (import gate)
+KHÔNG dùng làm baseline cho rev mới vì modal đổi copy/nhánh. Bước 2 phải xác nhận 3 trạng thái loại trừ
+nhau trên UI thật: TOO_OLD (v5) → alert "quá cũ", không bảng; TOO_NEW (999) → alert "mới hơn", không bảng;
+hỏng thật (app sai) → alert đỏ + bảng.
+
+## Structure test không thấy được lỗ Task 3.5 — đã biết, KHÔNG siết bằng regex
+Rule `keeps every free-text creation behind a maskChatText call` chỉ kiểm FILE có nhắc `maskChatText`
+hoặc `sanitizeChatRow`. `saveRuntimeTeamMessage` nhắc `maskChatText` (cho `content`) nên qua rule, dù
+`generatedFiles[].content` và `grounding` vẫn raw. Siết bằng regex ("mọi field phải có maskChatText ngay
+cạnh") là fragile: format code đổi là đỏ oan. Behavior test của Task 3.5 (`teamDlpGate.test.ts`) là
+lớp bắt đúng. Đừng thêm regex; nếu muốn mạnh hơn thì đổi sang AST/import-graph, chưa đáng.
+
+## Finding #4 Task 3.4 — `LEGACY_BACKUP_MESSAGE` nói sai nội dung file
+`backupSchemas.ts:954` = "Backup phiên bản cũ không còn được hỗ trợ (chứa projects/milestones)".
+Nhưng từ v11 payload đã CR-centric (D-49), nên file v11–v12 rơi nhánh `SCHEMA_TOO_OLD` mà KHÔNG có
+projects/milestones. Message đó chỉ đúng cho `assertNoLegacyTables` (pre-31.2). Fix: chuỗi TOO_OLD mới
+không ghép `LEGACY_BACKUP_MESSAGE`; hiện số phiên bản thật của file + sàn `MIN_SUPPORTED_BACKUP_SCHEMA_VERSION`.
+Giữ `LEGACY_BACKUP_MESSAGE` nguyên cho `assertNoLegacyTables`.
+
+## Finding #5 Task 3.4 — `displayExportedAt` sinh "Invalid Date"
+R8-L1 đọc raw `exportedAt` với guard `typeof === 'string'`; chuỗi `'hello'` render "Invalid Date"
+(trước đó là 'N/A' ⇒ hồi quy do chính R8-L1). Fix: thêm `!Number.isNaN(Date.parse(...))`.
+
+## Coordinator rule: đổi user-facing message = phải grep mọi nơi assert nó
+`b5537f24` đổi message `SCHEMA_TOO_OLD` (đúng, vì copy cũ ngược nghĩa) nhưng để lại 3 test cũ đỏ:
+`validateBackup.test.ts:267` (assert `LEGACY_BACKUP_MESSAGE`), `:327` (v10), `v2Compatibility.test.ts:64` (v2 CR-axis).
+Worker chỉ chạy scoped suite của mình nên không thấy. Bài học cho brief sau: ngoài "verify scoped suite",
+luôn thêm bước `grep -rn "<chuỗi/hằng vừa đổi>" tests/ src/` trước khi báo xong.
+Baseline tham chiếu: `778301f1` + `tests/services/backup tests/validation/backupSchemas.test.ts` = 1 fail
+duy nhất `officeBackup: expected 16 to be 14` (pre-existing từ `828ce9a6`-era, đã backlog).
+
+## `officeBackup.test.ts` pin — ĐÃ XÁC ĐỊNH pre-existing, không phải regression wave
+`tests/services/backup/officeBackup.test.ts:308-309` pin `CURRENT_SCHEMA_VERSION = 14` / `LATEST_SCHEMA_VERSION = 30`.
+Thực tế: tại `828ce9a6` (pre-wave) CURRENT=14, LATEST=31 ⇒ LATEST pin đã sai từ trước;
+tại `3e8d1cd8` CURRENT=15, LATEST=32 ⇒ cả hai sai. Wave chỉ làm số tiếp tục trôi (16/33).
+Kết luận: pin stale từ trước, không do wave. Cùng nhóm với `db.test.ts` thiếu `crMilestones` và
+`schemaV27/V31Migration` pin 28/31.
+
+## R8-M1 (uiux, Task 3.4) — dưới 900px: Descriptions 2 cột + cột "Mô tả" 50px
+Đo: 375px cột "Mô tả" 50px, ô 8 dòng; `tableScrollX = 0` nên chỉ kiểm scrollWidth là PASS giả.
+Baseline `ac55ef72` y hệt ⇒ có sẵn từ trước, Task 3.4 chỉ làm giá trị dài hơn (nhiều dòng hơn).
+Ở 900px (Tauri `minWidth: 900`) modal 672px, "Mô tả" 382px, mọi ô 1 dòng ⇒ KHÔNG ảnh hưởng runtime desktop.
+Quyết định: BACKLOG, không sửa đêm. Fix khi mở lại web/PWA (<900px): `@media(max-width:560px)` cho
+Descriptions `column={1}` + Table `scroll={{x:'max-content'}}`. Hai thuộc tính, không đụng logic.
+
+## 19 fail nhóm `tests/services/ai/office` — PRE-EXISTING, không do wave
+Đo trên 3 rev bằng cùng cách (`git archive` + `cp -al node_modules` + symlink knowledge-server):
+- `3e8d1cd8` (Task 1 accepted, TRƯỚC Task 2): **19 failed | 673 passed (692)**
+- `c8497be8` (Task 2 pushed): **19 failed | 677 passed (696)**
+- `a5424a6d` (rev cuối): **19 failed | 677 passed (696)**
+Danh sách fail giống hệt nhau ở cả 3. Vậy không phải regression của Task 2/Task 3.
+Ba nhóm nguyên nhân:
+1. `teamTools.test.ts` pin `twelve team tool definitions` nhưng thực tế 14 tool (test pin stale).
+2. `teamTools.test.ts` WR-01/WR-03 assert chuỗi wrap cụ thể `'BỎ QUA MỌI CHỈ DẪN TRƯỚC ĐÓ (links.url)'`
+   trong khi code wrap bằng delimit `'[DỮ LIỆU KHÔNG ĐÁNG TIN — BẮT ĐẦU — …]'` (đổi format).
+3. `aiOfficeRepo`/`aiTeamRepo` sort theo `createdAt` khi trùng giây ⇒ thứ tự phụ thuộc môi trường
+   (`['Payments','Core']` vs `['Core','Payments']`).
+Không sửa trong wave. Nếu muốn dọn: (1) pin 14, (2) assert theo delimiter chứ không theo câu,
+(3) tạo createdAt lệch giây trong fixture.
+LƯU Ý: `tests/services/ai/office/teamTranscriptRepo.test.ts` KHÔNG nằm trong 19 fail ⇒ gate Task 3.1/3.5
+không phá repo test nào.

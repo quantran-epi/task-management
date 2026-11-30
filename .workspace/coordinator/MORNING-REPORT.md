@@ -1,0 +1,84 @@
+# Báo cáo đêm 2026-12-01 — Unified AI Engine (Phase 2)
+
+Branch `pre-v1.6-baseline`. **ĐÃ PUSH `c8497be8..c8459f79` (8 commit).**
+Sếp đọc phần "Cần sếp quyết" trước.
+
+## Cần sếp quyết
+
+**1. Row raw đã ghi TRƯỚC đêm nay vẫn còn raw trong IndexedDB và trong backup cũ.**
+Fix đêm nay chỉ đóng leak *về sau*. Muốn làm sạch dữ liệu cũ thì cần một lượt quét + re-mask có chủ đích
+(không tự chạy vì nó sửa dữ liệu người dùng). Tôi **không** tuyên bố "đã sạch".
+
+**2. PAN dính liền chữ số, không separator, vẫn lọt** (`số thẻ 14111111111111111`).
+Giới hạn regex gốc. **Đừng** sửa bằng "trượt mọi cửa sổ Luhn": Luhn pass ~10%/cửa sổ ⇒ mask oan
+64–97% ID 16–20 số. Muốn làm phải kèm bảng IIN prefix.
+
+## Đã giao
+
+### Task 2 — adapter 3 shell (A→E) — XONG, đã push `c8497be8`
+
+Game shell giờ dùng **cùng** engine, tool payload, prompt builder, DLP gate với drawer. Trước wave này
+game không có DLP gate nào và transcript không sống qua reload.
+
+### Task 3 — tách đúng nghĩa (architect Rev 9e)
+
+"team → registry" là tên **sai/quá rộng**. Task 3 thật = **một cửa ghi** cho team. Đã xong.
+Việc "team → registry" tách thành Task 4, **cố ý không làm đêm** — xem `.workspace/coordinator/handoff-task4.md`.
+
+| Task | Nội dung | Commit |
+|---|---|---|
+| 3.1 | DLP gate cho toàn bộ đường ghi team/office: 4 creation site + choke point `buildTeamMessageRow`; `dualWrite` dùng CÙNG chuỗi cho chat row và log row | `d8eef052` |
+| 3.2 | Game shell: nút Clear disabled nhìn thấy được, tooltip antd (Chrome không hiện tooltip trên `disabled`), nhãn tiếng Việt | `20545a80` |
+| 3.2b | Sửa lỗi grid 4 track / 5 area (do chính tôi bắt) | `8d8b4b35` |
+| 3.3 | Header chat 2 hàng ở ≤560px, tên nhóm không bị bóp (2.25px → 150px) | `ac55ef72` |
+| 3.4 | Modal nhập backup: TOO_OLD/TOO_NEW/hỏng thật là 3 trạng thái loại trừ; envelope không in "N/A"; nhãn lỗi tiếng Việt | `778301f1` |
+| 3.5 | `saveRuntimeTeamMessage` gate cả `generatedFiles[].content` + `grounding` (trước đó 2 field này raw) | `a5424a6d` → `c8459f79` |
+
+### Bug thật bắt được trong đêm (đều có test + mutation proof)
+
+| # | Bug | Hậu quả | Fix |
+|---|---|---|---|
+| 1 | DLP `maskDeep` mask **mọi** string leaf của grounding, gồm UUID | Backup app export ra bị **validator của chính nó** reject — mất khả năng restore dữ liệu của mình | `595859eb` — mask theo khai báo |
+| 2 | Mask có thể làm chuỗi **dài** quá `max` schema (PAN 13 số → 14 ký tự) | Row invalid ⇒ cùng hậu quả #1 | `ca5f07df` |
+| 3 | `maskDeep` bỏ sót 3 field free-text | Text render ở SeedEntityCard / ScopeVariationCard / SourcesPanel không mask | `ca5f07df` |
+| 4 | Structure test mù với `.modify(` | Cửa ghi thứ hai lọt lưới | `ca5f07df` |
+| 5 | PAN bị bỏ sót khi có 1 chữ số đứng trước | PAN ghi **raw** vào IndexedDB + backup | `bf5a344e` — `lastIndex` back-off |
+| 6 | PAN nuốt dấu cách phía sau khi mask | `"411111••••••1111và"` | `a9395804` |
+| 7 | 2 test âm tự nó **sai** (fixture có cửa sổ Luhn-pass bên trong) | Test xanh vì lý do sai | `c8497be8` |
+| 8 | Đường ghi team/office **chưa gate DLP** | PAN vào `chatMessages` **và** `teamMessages` raw; cả hai bảng vào backup | `d8eef052` |
+| 9 | `saveRuntimeTeamMessage` chỉ mask `content` | `generatedFiles[].content` + `grounding` vào backup raw — **cùng bảng, cùng backup** | `a5424a6d` |
+| 10 | Câu giải thích "backup quá cũ" **ngược nghĩa** | Nói "cần bản hỗ trợ v13 trở lên" trong khi app đã hỗ trợ v13+; file mới là thứ dưới v13 | `a5424a6d` |
+| 11 | Câu đó còn bịa nội dung file ("chứa projects/milestones") | File v11/v12 đã CR-centric, không có bảng đó | `a5424a6d` |
+| 12 | `displayExportedAt` nhận chuỗi bất kỳ | `"Invalid Date"` thay vì `N/A` — hồi quy do chính bản fix R8-L1 | `a5424a6d` |
+| 13 | 3 test cũ khoá message cũ | Đỏ sau khi đổi copy (worker không thấy vì chỉ chạy scoped suite) | `a5424a6d` |
+
+### Verify
+
+- Cây sạch (`git archive c8459f79`): **211/212** trên backup + DLP + modal + team repo suites.
+  Fail duy nhất `officeBackup: expected 16 to be 14` — **pre-existing**, đã truy ra pin stale từ
+  `828ce9a6` (`LATEST` pin sai từ trước wave: thực tế 31, test pin 30).
+- `git diff --check` sạch. Secret sweep toàn bộ 8 commit: 0 hit.
+- `tsc --noEmit`: chỉ `src/components/ui/form.tsx` — **WIP của session khác**, HEAD không có import đó.
+  Xác nhận trên cây sạch: 0 lỗi.
+- Code review `c8459f79`: **0 BLOCKER / 0 HIGH / 0 MEDIUM / 3 LOW** (2 LOW backlog, 1 LOW đã đóng bằng test).
+- UI: uiux đo bằng số trên Chrome thật — Task 3.2/3.3 ZERO findings; Task 3.4 4/4 PASS
+  (contrast light 16.58:1 / dark 13.22:1, ba trạng thái loại trừ, envelope không "N/A"); Task 3.5 ZERO
+  findings (alert TOO_OLD mới 184 ký tự, không tràn ở 375/900/1440, chiều cao không đổi so câu cũ).
+- **Nhóm `tests/services/ai/office` có 19 fail — PRE-EXISTING**: đo giống hệt ở `44702411` (trước cả
+  Task 2), `3e8d1cd8`, `c8497be8`, `a5424a6d`. Ba nguyên nhân: pin `twelve tool` (thực tế 14), assert chuỗi
+  wrap cũ thay vì delimiter, sort trùng giây phụ thuộc môi trường.
+
+## Không chặn, đã backlog
+
+- R8-M1 (dưới 900px): cột "Mô tả" trong bảng lỗi bóp còn 50px; `Descriptions` 2 cột. **Không ảnh hưởng
+  runtime desktop** (Tauri `minWidth: 900`). Baseline cũ y hệt ⇒ có sẵn. Fix đề xuất ghi trong backlog.
+- Structure test không thấy lỗ kiểu #9 (kiểm file có nhắc `maskChatText`, không kiểm từng field).
+  Behavior test là lớp bắt đúng; siết bằng regex sẽ fragile.
+- Dead surface `compactChatHistory`/`executeGroundedTurn`/…; 6 import cycle; `--danger` contrast 4.42:1;
+  flake `AIChatDrawerIsolation` ~1/10; Telegram bridge bỏ qua outbox im lặng khi chatId sai.
+
+## Việc tiếp
+
+1. **Task 4** — chỉ sau khi chốt *scheduler bị registry THAY hay BỌC* (handoff đã viết).
+2. Phase 3 — routing hai chiều, history view, seen/cursor, background lifecycle, UAT với LLM thật + Oracle thật.
+3. Quyết định về việc quét row raw cũ (mục "Cần sếp quyết" #1).

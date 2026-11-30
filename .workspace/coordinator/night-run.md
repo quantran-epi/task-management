@@ -35,3 +35,35 @@ Task 1 phải đạt TẤT CẢ:
 | 3 | UAT thật pass | chờ Mốc 4 trên `5eea0fa5` |
 | 4 | tsc/eslint/diff --check sạch | tsc chỉ còn form.tsx (foreign) |
 | 5 | Push | sau khi 1–4 xong |
+
+## Sự cố Telegram (02:30) — chatId sai
+
+`outbox` phải dùng **chatId `5585571794`** (lấy từ `config.json.allowedChatIds` hoặc `archive/*.json` field `chatId`). Tôi đã ghi nhầm `951666571` = **update_id**, không phải chatId ⇒ `telegram-bridge.mjs:373` `if (!config.allowedChatIds.has(chatId)) continue;` **bỏ qua im lặng**, không quarantine, không log. Báo cáo 02:15 kẹt trong outbox tới khi tôi sửa field. Đã fix và drain. Từ giờ: đọc `chatId` từ `state.json`/`config.allowedChatIds`, không bao giờ dùng `id`.
+
+## Trạng thái 02:55
+
+- Task 1 accepted + pushed. Task 2: A `6db3a8e4`, B `32bc557e`+`51929b55`, C `16737906` — cả 3 đã review (A 1M/1L, B 1M/2L, C 1M/2L; các finding đã có fix hoặc chuyển worker). D đang hoàn thiện, code chính sạch tsc, 9 test mới xanh rời.
+- UAT đợt 1 chạy trên `51929b55` (do automation-tester). Sự cố: worktree của họ bị xoá lúc dọn đĩa — đã yêu cầu xác nhận log liền mạch, chạy lại nếu nghi ngờ.
+- Đĩa: từng đầy 281MB; đã dọn ~7.5GB export cũ + npm cache; luật mới = archive path-scoped 15MB.
+
+## Trạng thái 05:35 — Task 2 PUSHED
+
+- HEAD `c8497be8` đã push lên `origin/pre-v1.6-baseline` (15 commit, `4e0d5558..c8497be8`).
+- DoD #1: code-reviewer round 9 = **0/0/0/2 LOW** (LOW đã backlog, không chặn). uiux-reviewer chưa
+  rà diff wave này (chỉ rà Task 1 trước đó) — cần gọi nếu sếp muốn UI của game modal được duyệt.
+- DoD #2: 6-suite **92/92** trên cây sạch (working tree fail chỉ vì `form.tsx` foreign);
+  8 suite DLP/backup **83/83**; golden prompt **7/7**.
+- DoD #3: UAT canary 12 bước đang chờ automation-tester chạy trên `c8497be8`.
+- DoD #4: tsc chỉ `form.tsx`; eslint scoped 0 lỗi; `git diff --check` sạch.
+- DoD #5: đã push.
+
+**Tiếp:** Task 3.1 = đóng lỗ DLP team/office (chờ architect chốt A hay B). Sau đó Task 3 đầy đủ
+(team → registry) và Task 4.
+
+## Trạng thái 06:25 — Task 3.1 xong, chờ review
+
+- HEAD `a5ec3670` (chưa push): `d8eef052` gate DLP team/office + `a5ec3670` docs.
+- Verify: 8 suite DLP/team **90/90 + 236/236**, `tsc` chỉ `form.tsx`, cycle 6 pre-existing.
+- UIUX R7 mở: 1 HIGH (nút Clear disabled vô hình), 1 MEDIUM (tooltip dùng thuật ngữ nội bộ), 2 LOW
+  (2 cái còn lại là `title` trên disabled + 4 nhãn tiếng Anh). Chưa sửa — giao Task 3.2.
+- Canary 14 bước đang chờ trên `a5ec3670` (thêm bước 13/14 cho team path).

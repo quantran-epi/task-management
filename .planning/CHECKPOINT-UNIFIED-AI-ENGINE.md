@@ -2,7 +2,7 @@
 
 Cập nhật: 2026-11-30
 Branch: `pre-v1.6-baseline`
-Trạng thái: Phase 1 xong + push; Phase 2 Task 1 đã commit và đang push.
+Trạng thái: Phase 1 + Task 1 + Task 2 + Task 3 xong và đã push (`c8459f79`). Task 4 chờ chốt hướng.
 
 ## Mục tiêu
 
@@ -59,7 +59,7 @@ Task 1 — **ACCEPTED, pushed** `3e8d1cd8` (Mốc 4 xong: 92/92 × nhiều run, 
 - Đang chờ Mốc 4 trên `e211f5c4` (automation-tester): 6 suite gộp ×3–6 + regression 111 ×2 + UAT 8/8. Đã có: code-reviewer **Round 7 = ZERO**, uiux-reviewer **Round 6 = ZERO**; automation-tester 5 run suite trên `e211f5c4` đều 92/92; coordinator tự chạy 6 suite = 92/92, regression = 111/111, tsc chỉ lỗi `form.tsx` (foreign), eslint scoped sạch, `git diff --check` sạch.
 - LOW đã-biết-và-chấp-nhận (code-reviewer Round 7): cửa sổ poll 500ms của case refinement là negative assert phụ thuộc thời gian — nếu prelude vượt 500ms sau này thì test yếu đi; trần đã ghi `ponytail:` trong test. Chi phí test, không chặn push.
 
-Task 2 — adapter 3 shell (A→E): **CODE XONG**, chờ 2 verdict review (D, E) + UAT đợt 2.
+Task 2 — adapter 3 shell (A→E): **PUSHED** `c8497be8`.
 
 - Rev 9c (amend trong lúc thi công: DLP stub `scanOutboundUserText`, `OutboundFieldType` đóng, conn-string rule chưa có, import cycle khi port game).
 - Commit: A `6db3a8e4` (adapter drawer + golden 5 tổ hợp), B `32bc557e` + follow-up `51929b55` (tool payload parity; va chạm tên base ⇒ throw, chống hijack dispatch), C `16737906` (compaction engine-owned), D `22352dd8` (thread `game:<teamId>`, DLP một cửa, backup v16, clear/cascade, port game sang adapter, module lá `gameRoster/gameCapability/gamePrompt`), E `43ab0466` (history/search thread-scoped + queue cho game, xoá `gameToolsForTurn` = đường payload thứ hai).
@@ -67,20 +67,34 @@ Task 2 — adapter 3 shell (A→E): **CODE XONG**, chờ 2 verdict review (D, E)
 - UAT đợt 1 PASS trên `51929b55` (6/6, pageErrors []). Đợt 2 (DLP canary, backup v16, persistence reload, clear/cascade) đang chạy trên `22352dd8`.
 - Known pre-existing: `schemaV27/V31Migration` pin 30/31 vs LATEST 33; flake `keeps a composer draft per tab` ~1/10 (có từ `e211f5c4`).
 - Backlog: dead grounded surface, `compactChatHistory`/`gameToolsForTurn` (đã xoá gameToolsForTurn), 6 import cycle cũ, `--danger` contrast, `telegram chatId` bridge log.
-Task 3 — **ĐỊNH NGHĨA LẠI + XONG** (`d8eef052`, 2026-12-01): "team → registry" là tên **sai/quá rộng**
-(architect Rev 9e). Task 3 đúng nghĩa = **đưa writer team về một cửa ghi**, và việc đó đã hoàn tất:
-`teamTranscriptRepo.ts` 4 creation site mask một lần dùng cùng chuỗi cho chat row + log row, choke point
-`teamEventLog.buildTeamMessageRow` mask (phủ `appendMessage` log-only), `supersede` không mask;
-allowlist `ponytail: Task 3` = **0 hit** trên `src`+`tests`.
+Task 3 — **XONG + PUSHED** `d8eef052..c8459f79` (8 commit, 2026-12-01).
 
-**Task 4 (mới) — "team → registry": CHƯA LÀM, để khi có người review chéo.** Lý do không làm đêm:
-`teamRunCoordinator.ts` (4791 dòng) sở hữu trọn vòng đời turn qua **ba cổng** — `scheduler.acquire`,
+"team → registry" là tên **sai/quá rộng** (architect Rev 9e). Task 3 đúng nghĩa = **đưa writer team
+về một cửa ghi + một DLP gate**, và việc đó đã hoàn tất:
+
+| Commit | Nội dung |
+|---|---|
+| `d8eef052` | Task 3.1 — DLP gate đường ghi team/office: 4 creation site mask một lần + choke point `buildTeamMessageRow` (phủ `appendMessage` log-only); `dualWrite` dùng CÙNG chuỗi cho chat row và log row; `supersede` không mask. |
+| `a5ec3670` | docs: cách mutation đúng cho test hai-projection-một-nguồn. |
+| `20545a80` | Task 3.2 — nút Clear disabled nhìn thấy được (token, không `opacity:.5`: 3.95:1 < AA), tooltip antd (Chrome không hiện tooltip trên `disabled`), bỏ 2 nhãn kỹ thuật, nhãn Việt. |
+| `8d8b4b35` | sửa `grid-template-columns` 4 track vs 5 area (`switch` rơi implicit column). |
+| `c8be2a8a` | docs: định nghĩa lại Task 3, tách team-registry thành Task 4. |
+| `ac55ef72` | Task 3.3 — header chat 2 hàng ở ≤560px; tên nhóm 2.25px → 150px. |
+| `778301f1` | Task 3.4 — ImportPreviewModal: TOO_OLD/TOO_NEW/hỏng thật là 3 trạng thái loại trừ; envelope đọc payload thô chỉ để hiển thị (hết "N/A"); nhãn lỗi Việt. |
+| `a5424a6d`, `c8459f79` | Task 3.5 — `saveRuntimeTeamMessage` gate cả `generatedFiles[].content` + `grounding` (trước đó raw ⇒ vào backup); copy TOO_OLD đúng nghĩa qua `tooOldBackupMessage()` + `MIN_SUPPORTED_BACKUP_SCHEMA_VERSION` (một nguồn số); chặn "Invalid Date"; 3 test cũ khoá message cập nhật theo hành vi mới. |
+
+Verify trên cây sạch (`git archive c8459f79`): **211/212** (backup + DLP + modal + team repo).
+Fail duy nhất `officeBackup: expected 16 to be 14` — pre-existing.
+Review `c8459f79`: **0 BLOCKER / 0 HIGH / 0 MEDIUM / 3 LOW** (LOW-1 structure-test limit, LOW-2
+`teamDlpGate` không tự bắt spread-rơi-field, cả hai backlog; LOW-3 đã đóng bằng test).
+UI: Task 3.2/3.3 ZERO findings; Task 3.4 4/4 PASS; Task 3.5 ZERO findings.
+
+**Task 4 (mới) — "team → registry": CHƯA LÀM, cố ý.** Handoff: `.workspace/coordinator/handoff-task4.md`.
+`teamRunCoordinator.ts` (4791 dòng) sở hữu vòng đời turn qua **ba cổng** — `scheduler.acquire`,
 `leadTurnChain`, `agentDeferreds` — cộng `assignmentControllers`/`retiredAssignmentIds`/
-`finalizeAttempt`. Đưa turn vào registry sẽ là **owner thứ hai** cho cùng một turn
-(vỡ §0.2 của Task 2 design và post-condition Phase 1) và tạo 3 lớp serialize tranh nhau
-(registry per-key + scheduler + leadTurnChain) với thứ tự không ai định nghĩa.
-**Điều kiện tiên quyết trước khi viết design Task 4:** chốt scheduler bị registry **thay** hay chỉ
-**bọc** — không chốt điểm đó thì design sẽ sai hướng.
+`finalizeAttempt`. Đưa turn vào registry sẽ là **owner thứ hai** cho cùng một turn (vỡ §0.2 của Task 2
+design và post-condition Phase 1) và tạo 3 lớp serialize tranh nhau với thứ tự không ai định nghĩa.
+**Điều kiện tiên quyết:** chốt scheduler bị registry **thay** hay chỉ **bọc**.
 
 ## Phase 3 — routing/history/UAT (CHƯA LÀM)
 
