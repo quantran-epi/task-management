@@ -215,3 +215,76 @@ LOW cũ: 14 entry nhất quán (9 writer); guard test `get(threadId)`; restore `
 
 ### Verdict
 **APPROVE IMPLEMENT (Rev 5).** 0 HIGH/MEDIUM; 3 LOW doc-only. Task 2 khởi công chỉ sau Task 1 accepted (§7).
+
+---
+
+## Task 2 — vòng 6 (Rev 6) 2026-12-01 — doc-only amend hướng A
+
+Full: `DESIGN-REVIEW-TASK2.md` mục "ROUND 6 — Rev 6".
+
+Lỗ hổng thứ tự gốc ĐÓNG: Task A/B/C bỏ hết game (Files/verify/commit); thread `'game'` chỉ sinh ở D; thứ tự nội bộ (a) schema+enum(`backupSchemas.ts:184`)+v16 → (b) createOrGetThread → (c) port buildTurn → (d) persist+DLP — kín, không export/validate giữa a/b.
+
+Mới: M-1 `compactChatHistory` step ở C nhưng caller dời D (+`aiOfficeGameUx.test.ts` 7 refs); M-2 nhãn `gameContexts` "Task A" vs §2 "D", thiếu verify D; M-3 `roster.test` A nhưng cần game ctx; M-4 8 call site `prepareGameChatTurn` test không nhắc (grep sẽ fail).
+LOW: D Files thiếu `turnAdapter.ts`; verify D thiếu nhiều test; DoD golden "4 tổ hợp"; §2 dẫn §0.3 ngoại lệ không có; B/C thiếu Verify block; commit D không nhắc port.
+
+Verdict: amend đúng, sửa 4 MEDIUM + 6 LOW → Rev 7.
+
+---
+
+## Task 2 — vòng 7 (Rev 7) 2026-12-01 — scoped
+
+Full: `DESIGN-REVIEW-TASK2.md` mục "ROUND 7 — Rev 7".
+
+10/10 amend vòng 6 đóng thật: M-1 (`compactChatHistory` → D, `AIOfficeGame.tsx:993,2503` + `aiOfficeGameUx.test.ts` 7 refs), M-2 (`gameContexts`=D, verify D), M-3 (split `roster.test` A / `rosterGame.test` D), M-4 (8 call site `prepareGameChatTurn` liệt kê đúng), L-1..L-6.
+
+Còn 4 LOW doc: (1) §5:270 "6 việc" còn câu M-3 cũ "roster.test chạy game thật"; (2) verify D thiếu `turnAdapter.test.ts`; (3) verify A:197 `#` nuốt 3 file regression; (4) Task E thiếu Verify block.
+
+Verdict: **APPROVE IMPLEMENT (Rev 7)**. 4 LOW amend tại chỗ (không cần Rev 8).
+
+### Round 7.1 — 4 LOW amend
+Mục 6 §5 dùng `rosterGame.test.ts` ✔; verify D có `turnAdapter.test.ts` ✔; verify A comment tách dòng, lệnh đủ 9 file ✔; Task E có Verify block ✔. **Zero findings — APPROVE IMPLEMENT (Rev 7).**
+
+---
+
+## Task 2 — vòng 8 (Rev 8) 2026-12-01 — cơ chế
+
+Full: `DESIGN-REVIEW-TASK2.md` mục "ROUND 8 — Rev 8".
+
+4 resolver trong P2' đúng hướng (đóng R2-B1; graphiti hết ngoại lệ). M-1: P2' biến systemInstruction+mentionedContexts thành fatal, HEAD nuốt lỗi (parity vỡ). M-2: bảng H4:160,161 còn sai (graphiti "không cần DB", thiếu resolver). M-3: §9 thiếu invariant resolver. 3 LOW.
+
+Verdict: chưa pass — 3 MEDIUM/3 LOW.
+
+---
+
+## Task 2 — vòng 8b (Rev 8b) 2026-12-01
+
+Full: `DESIGN-REVIEW-TASK2.md` mục "ROUND 8b — Rev 8b".
+
+3 MEDIUM + 3 LOW vòng 8 đóng thật: M-1 bỏ fail-fast, 4 resolver tự catch+log ở shell (khớp HEAD bọc try/catch), adapter gọi thẳng; M-2 H4 4 resolver; M-3 §9 3 grep invariant; L-1..L-4.
+Mới: R8b-MEDIUM-1 doc/test gap — systemInstruction thiếu nhánh `buildGlobalContextPrompt` (global non-standalone) trong DESIGN; impl đã có (`AIChatDrawer.tsx:261`), golden không phủ. 3 LOW: resolvers.test không trong verify A; wrapper `<mentioned_entities>` chưa chốt nơi dựng; §0.7 cùng gốc.
+
+Verdict: chưa pass, đều hẹp.
+
+---
+
+## Task 2 — vòng 8c (Rev 8c) 2026-12-01
+
+Full: `DESIGN-REVIEW-TASK2.md` mục "ROUND 8c — Rev 8c".
+
+R8b-M1 ✔: §0.7+§12 6c đủ 5 nhánh (global ⇒ buildGlobalContextPrompt `contextGrounding.ts:400`); golden 5 tổ hợp; khớp `AIChatDrawer.tsx:262`. L-1 verify A 10 file; L-2 adapter dựng wrapper (`turnPrompt.ts:73-86`) khớp HEAD `:1803-1812`; L-3 ✔.
+Còn 2 LOW doc: "4 tổ hợp" ở bảng lịch sử `:603,:698`; golden global-non-standalone chưa nói conventions segment.
+
+Verdict: **APPROVE IMPLEMENT (Rev 8c)**.
+
+## 2026-12-01 — Task 4 DESIGN review (bọc scheduler)
+
+Nguồn `.workspace/solution-architect/task4-design.md` (`23661084`). Verify từng claim bằng code.
+
+**Verdict: APPROVE-WITH-CHANGES — 2 HIGH / 1 MEDIUM / 2 LOW.**
+
+- HIGH-1 guard `AIChatDrawer.tsx:652` là render body (`:652-654` sau useEffect trước return) + 0 ErrorBoundary bọc app (`AlertErrorBoundary` chỉ re-export, `src/components/ui/alert.tsx:8`) ⇒ throw render = crash trắng. Chuyển send path.
+- HIGH-2 d1: regex chạy ra 10 file nhưng file 10 = `__tests__/aiOfficeGameChat.test.ts:37`; registry `grep -c`=0 tự import ⇒ entry "tự nó" file ma; idiom `chatDlp:63` lọc `__tests__` ⇒ ALLOWED=9.
+- MEDIUM-1 §0 quá mạnh: `AIPopoutView.tsx:60-64` (hash cast) + `AIChatContext.tsx:62-65` (localStorage) inject `team` được; guard không dead nhưng reword.
+- LOW-1 d3 bỏ sót `const k='team:'+id`. LOW-2 c2 comment `:8-9` làm nhiễu index; strip → 24<25.
+
+Xác nhận: `chatScopeForAgent` 0 caller prod; `TeamWorkspace` dùng AiChatWidget riêng; d2/d4 xanh (coordinator `createTeamRunScheduler`=1, registry import=0).

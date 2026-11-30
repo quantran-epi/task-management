@@ -60,9 +60,61 @@ LOW mới (doc): (1) zod enum `backupSchemas.ts:184` phải thêm `'game'` (test
 
 **Verdict: APPROVE IMPLEMENT (Rev 5)** — 3 LOW doc-only, không chặn.
 
+### Vòng 6 (Rev 6, 614 dòng): amend hướng A — ĐÚNG, còn 4 MEDIUM / 6 LOW (doc)
+Lỗ hổng thứ tự gốc (P1 cần thread game mà Task A không có) ĐÃ ĐÓNG: Task A/B/C bỏ hết game khỏi Files+verify+commit; thread `'game'` chỉ sinh ở D; thứ tự nội bộ (a) schema+enum+v16 → (b) createOrGetThread → (c) port buildTurn → (d) persist+DLP kín.
+M-1 §4 mục 2 gỡ `compactChatHistory` kẹt ở C nhưng caller duy nhất đã dời D (`AIOfficeGame.tsx:993,2503` + `aiOfficeGameUx.test.ts` 7 refs không nhắc) → chuyển D.
+M-2 §5:406 nhãn `gameContexts` "Task A" mâu thuẫn §2 "Task D"; thiếu trong verify D.
+M-3 `roster.test` ở A verify nhưng cần game ctx (3 phát biểu đá nhau) → chia A(thuần)/D(game).
+M-4 D mục 6 chỉ nhắc 20 pin `GAME_CHAT_KEY`, thiếu 8 call site `prepareGameChatTurn` trong `aiOfficeGameChat.test.ts` (grep `prepareGameChatTurn → rỗng` sẽ fail).
+LOW: D Files thiếu `turnAdapter.ts`; verify D thiếu gameContexts/roster/golden/Ux; DoD golden còn "4 tổ hợp"; §2 dẫn "§0.3 ngoại lệ" không tồn tại; B/C thiếu block Verify; commit D không nhắc port.
+
+**Verdict: amend đúng, sửa 4 MEDIUM (chỗ đặt task/label) + 6 LOW → khoá Rev 7.**
+
+### Vòng 7 (Rev 7, 659 dòng): APPROVE IMPLEMENT — 0 HIGH / 0 MEDIUM / 4 LOW (doc)
+10/10 amend vòng 6 đóng THẬT: M-1 (`compactChatHistory` ở D + `aiOfficeGameUx.test.ts`), M-2 (`gameContexts`=D, verify D), M-3 (`roster.test` A thuần / `rosterGame.test` D), M-4 (8 call site `prepareGameChatTurn`), L-1 (D Files `turnAdapter.ts`), L-2 (verify D), L-3 (DoD 4+2 golden), L-4 (§2 dẫn §7), L-5 (B/C Verify + commit), L-6 (commit D port).
+LOW còn (doc): (1) §5:270 "6 việc" còn "roster.test chạy game thật" (tàn dư M-3); (2) verify D thiếu `turnAdapter.test.ts`; (3) verify A:197 bị `#` nuốt 3 file regression; (4) Task E thiếu Verify block. Amend tại chỗ, không cần Rev 8.
+
+**Verdict: APPROVE IMPLEMENT (Rev 7) — ROUND 7.1: 4/4 LOW đóng, zero findings.**
+
+### Vòng 8 (Rev 8, cơ chế): 3 MEDIUM / 3 LOW — chưa pass
+Chốt 4 resolver trong P2' đúng hướng, đóng mâu thuẫn R2-B1; graphiti hết ngoại lệ (đúng). `DrawerHostContext` khớp impl (`turnAdapter.ts:55,57,59,65`).
+- **R8-MEDIUM-1** P2' biến `systemInstruction`+`mentionedContexts` thành FATAL (`HOST_CONTEXT_RESOLVE_FAILED`), HEAD chỉ log + thiếu segment (`AIChatDrawer.tsx:1687-1745`; mention catch per-entity `:1756-1766`) ⇒ vỡ parity "byte-identical"; golden seed cố định không bắt. Chọn: giữ parity (catch→''/per-entity) hoặc ghi đè có chủ đích + test.
+- **R8-MEDIUM-2** bảng H4 §1 (`:160`,`:161`) còn sai: "graphiti segment … không cần DB" + resolver liệt kê 3 (thiếu graphiti).
+- **R8-MEDIUM-3** §9 DoD không có mục resolver/P2' (grep `resolver`=0) ⇒ cần grep invariant (Drawer không còn `getTask/getChangeRequest/getSystem/loadMultiRepoConventions/getGraphitiSkillSegment` ngoài resolver).
+- LOW: §11:664 wording cũ; `turnAdapter.guard` thiếu case standalone-skip/throw; mentions merge order không pin golden; skip conventions standalone ghi lý do.
+
+**Verdict: chưa pass — sửa 3 MEDIUM + 3 LOW.**
+
+### Vòng 8b (Rev 8b, 719 dòng): 1 MEDIUM (doc/test gap) / 3 LOW — chưa pass, đều hẹp
+M-1 vòng 8 ✔ đóng đúng: fail-fast bỏ, 4 resolver tự catch+log ở shell, adapter gọi thẳng không try/catch; khớp HEAD `:1687-1745` (systemInstruction cả khối), `:1756-1801` (mentioned per-entity), `:1864-1882`, `:1838-1842`. M-2 H4 ✔ (4 resolver, graphiti hết "không cần DB"). M-3 §9 invariant ✔ (3 grep). L-1..L-4 ✔.
+- **R8b-MEDIUM-1 (doc/test gap)**: DESIGN §0.7:31 + §12 6c liệt kê systemInstruction thiếu nhánh `buildGlobalContextPrompt` (global non-standalone, HEAD `:1739-1745`). **Impl đã có** (`AIChatDrawer.tsx:261` trong `resolveTurnSystemInstruction`) ⇒ không phải lỗi hành vi; golden 4 tổ hợp (global = standalone ⇒ skip) không phủ ⇒ hồi quy không pin. Fix: 1 câu doc + 1 case golden/test global non-standalone.
+- LOW: `turnAdapter.resolvers.test.ts` không có trong verify A; `resolveMentionedContexts: Promise<string[]>` nhưng không nói wrapper `<mentioned_entities>` dựng ở adapter hay shell (chọn 1 nơi); §0.7 cùng gốc M-1.
+
+**Verdict: chưa pass — sửa MEDIUM (1 câu + 1 case) + 3 LOW, đều hẹp.**
+
+### Vòng 8c (Rev 8c, 739 dòng): APPROVE IMPLEMENT — 0 HIGH / 0 MEDIUM / 2 LOW (doc)
+R8b-M1 ✔ đóng thật: §0.7:31 + §12 6c ghi đủ 5 nhánh systemInstruction (global ⇒ `buildGlobalContextPrompt`, `contextGrounding.ts:400`); golden 4→5 tổ hợp (global non-standalone, assert `<global_context>` + resolver được gọi); §8/§9 cập nhật. Khớp code `AIChatDrawer.tsx:262`.
+L-1 ✔ verify A 10 file (có `turnAdapter.resolvers.test.ts`). L-2 ✔ chốt adapter dựng wrapper `<mentioned_entities>` (`turnPrompt.ts:73-86`), resolver trả `string[]` thô, nối trước `referencedFilesBlock` — khớp HEAD `:1803-1812`. L-3 ✔.
+LOW còn: (1) tàn dư "4 tổ hợp" ở 2 bảng lịch sử `:603,:698` (chấp nhận); (2) golden `global non-standalone` chưa nói conventions segment rỗng hay có (vị trí conventions sau ANALYSIS_PROMPT_SEGMENT `:1909`).
+
+**Verdict: APPROVE IMPLEMENT (Rev 8c).**
+
+## Task 4 — DESIGN review (bọc scheduler)
+
+Full: `task4-design-review.md`. Nguồn `.workspace/solution-architect/task4-design.md` (`23661084`).
+
+**Verdict: APPROVE-WITH-CHANGES** — 2 HIGH / 1 MEDIUM / 2 LOW.
+- **T4-HIGH-1** guard đặt `AIChatDrawer.tsx:652` (render body, `:652-654` sau useEffect, trước return) + **0 ErrorBoundary bọc app** (`AlertErrorBoundary` chỉ re-export) ⇒ throw trong render = crash trắng. Chuyển assert xuống send path (`:1591`/`:1831`), surface bằng `appMessage.error`/`RefusedSendError`, không throw render.
+- **T4-HIGH-2** d1 allowlist sai: chạy regex ⇒ 10 file, nhưng file thứ 10 là `__tests__/aiOfficeGameChat.test.ts`; registry **không tự import** (`grep -c`=0) ⇒ entry `conversationRuntimeRegistry.ts // tự nó` là file ma. Idiom `chatDlp.structure.test.ts:63` lọc `__tests__` ⇒ ALLOWED phải là **9**. Đỏ ngay bước §7.2.
+- **T4-MEDIUM-1** §0 "không đường nào" quá mạnh: `AIPopoutView.tsx:60-64` cast hash `scopeType` không validate → drawer; `AIChatContext.tsx:62-65` rehydrate localStorage không validate. Guard là backstop thật (không dead) nhưng cần reword §0/§6.1.
+- **T4-LOW-1** d3 regex bỏ sót `const k='team:'+id` indirection; bất biến thật ở d1/d2.
+- **T4-LOW-2** c2 naive index bị doc comment `useTeamRunTeardown.ts:8-9` (`abortAllChatTurns('app-exit')` có paren) làm nhiễu; strip comment trước → 24<25.
+
+Trả lời 5 câu: (1) leaf giữ, guard có giá trị nhưng đổi vị trí; (2) guard send-path không đỏ test; (3) allowlist 9; (4) d3 yếu; (5) c2 strip comment.
+
 ## Kết luận hiện tại
 
-Task 2 Rev 5: **APPROVE IMPLEMENT**. 0 HIGH/MEDIUM; 3 LOW doc-only. Task 1 vẫn chưa accepted — Task 2 khởi công chỉ sau Task 1 accepted (DESIGN §7).
+Task 2 Rev 8c: **APPROVE IMPLEMENT**. Task 4 (bọc scheduler): **APPROVE-WITH-CHANGES** (2 HIGH sửa trước thi công).
 
 ## Mục lục file
 
