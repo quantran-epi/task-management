@@ -253,6 +253,7 @@ Progress: [██████████] 100%
 | 261129-gql | Fix regression DOCX sau 7ebc0e31: non-doc export giữ content gốc, chữ ký db, fence Mermaid/SVG không tag, webp reject rõ reason | 2026-11-29 | 0ba3b5cb, c03b0a27, 2a48b1c4 | 60/60 scoped tests, tsc sạch | [261129-gql-fix-regression-docx-sau-7ebc0e31](./quick/261129-gql-fix-regression-docx-sau-7ebc0e31/) |
 | 261129-h3z | Làm media pipeline DOCX/PPTX/xlsx perfect: phân biệt SVG thật với sample code, đồng bộ caption, chặn bare-SVG quét fence | 2026-11-29 | 582671a0 | 75/75 scoped tests, tsc sạch | [261129-h3z-lam-media-docx-pptx-xlsx-perfect-phan-bi](./quick/261129-h3z-lam-media-docx-pptx-xlsx-perfect-phan-bi/) |
 | 261130-feg | Implement approved right-panel redesign from 3 sketches in .planning/sketches/023-ceo-transcript-panel; sources src/components/ai/AIOfficeGame.tsx and src/components/ai/aiOfficeGame.css. Scope per coordinator message. No push. | 2026-11-30 | 2cf90902 | — | [261130-feg-implement-approved-right-panel-redesign-](./quick/261130-feg-implement-approved-right-panel-redesign-/) |
+| 261130-hqp | Goal/plan artifact for unified AI engine: one engine across drawer/team/in-game modal, full ten-capability scope, per-part cross-review, 3 zero-finding passes, automatic real-data/real-LLM UAT. No push, no source changes. | 2026-11-30 | 83924735, 4371a1ca | complete | [261130-hqp-create-a-concise-goal-plan-artifact-for-](./quick/261130-hqp-create-a-concise-goal-plan-artifact-for-/) |
 
 ## Accumulated Context
 
