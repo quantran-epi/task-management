@@ -175,13 +175,65 @@ describe('conversation runtime registry — view state and queue (PHASE2-TASK1)'
     expect(runLoop).toHaveBeenCalledTimes(1);
   });
 
-  it('view state keeps one reference until a field changes', () => {
+  it('Stop during a prelude fetch surfaces TurnAbortedError, never the fetch error', async () => {
+    const runLoop = vi.fn(async () => ({ fullResponse: 'ok', tokenUsage: undefined }) as never);
+    const registry = createConversationRuntimeRegistry(() => ({
+      ...hangingDeps(),
+      runLoop: runLoop as never,
+    }));
+    let started!: () => void;
+    const entered = new Promise<void>((resolve) => { started = resolve; });
+    const send = registry.submit(KEY_A, async (slot) => {
+      started();
+      await new Promise<void>((resolve) => setTimeout(resolve, 5));
+      if (slot.isCancelled()) throw new Error('AbortError: fetch aborted');
+      return request('never');
+    });
+    const settled = send.then(
+      (outcome) => ({ outcome, error: null as unknown }),
+      (error: unknown) => ({ outcome: null, error })
+    );
+    await entered;
+    registry.abort(KEY_A, 'user-stop');
+
+    const { outcome, error } = await settled;
+    expect(outcome).toBeNull();
+    expect(isTurnAbortedError(error)).toBe(true);
+    expect(runLoop).not.toHaveBeenCalled();
+  });
+
+  it('the newest delta is visible to a host callback that reads view state', async () => {
+    const seen: string[] = [];
+    const registry = createConversationRuntimeRegistry(() => ({
+      ...hangingDeps(),
+      runLoop: vi.fn(async (options: { onTextChunk?: (d: string) => void }) => {
+        options.onTextChunk?.('one');
+        options.onTextChunk?.(' two');
+        return { fullResponse: 'one two', tokenUsage: undefined } as never;
+      }) as never,
+      onDelta: () => {
+        // Background hosts read the registry here; the chunk must already be published.
+        seen.push(registry.getViewState(KEY_A)?.streamingText ?? '');
+      },
+    }));
+    await registry.submit(KEY_A, request('stream'));
+    expect(seen).toEqual(['one', 'one two']);
+  });
+
+  it('view state keeps one reference until a field changes, then swaps it', () => {
     const registry = createConversationRuntimeRegistry(hangingDeps);
-    void registry.submit(KEY_A, request('a'));
+    registry.subscribeView(KEY_A, 'view', () => {});
     const before = registry.getViewState(KEY_A);
+    expect(before).toBe(EMPTY_VIEW_STATE);
     expect(registry.getViewState(KEY_A)).toBe(before);
+
+    // A-L6: a publish rebuilds the cache with a NEW reference.
+    void registry.submit(KEY_A, request('a'), { viewId: 'view' });
+    const after = registry.getViewState(KEY_A);
+    expect(after).not.toBe(before);
+    expect(after?.phase).toBe('preparing');
+    expect(registry.getViewState(KEY_A)).toBe(after);
     expect(registry.getViewState(KEY_B)).toBeUndefined();
-    expect(EMPTY_VIEW_STATE.status).toBe('idle');
   });
 
   it('releaseView drops the alias but the running turn survives', async () => {

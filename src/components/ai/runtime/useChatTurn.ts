@@ -89,6 +89,8 @@ export function useChatTurn({ scopeKey, deps, background = false }: UseChatTurnO
     const live = () => depsRef.current;
     return {
       ...live(),
+      // Every callback below dereferences depsRef at call time; spreading `live()` alone
+      // would freeze whichever callbacks this render happened to hold (B-M1).
       runLoop: (options) => live().runLoop(options),
       saveMessage: (...args) => live().saveMessage(...args),
       describeMutation: (...args) => live().describeMutation(...args),
@@ -121,6 +123,9 @@ export function useChatTurn({ scopeKey, deps, background = false }: UseChatTurnO
       },
       onToolEvent: (event) => live().onToolEvent?.(event),
       onAwaitingApproval: (info) => live().onAwaitingApproval?.(info),
+      onAbort: () => live().onAbort?.(),
+      onFileGenerated: (file) => live().onFileGenerated?.(file),
+      onUsage: (usage) => live().onUsage?.(usage),
       onCompleted: (message) => {
         live().onCompleted?.(message);
         if (background) aiTurnManager.finishTurn(scopeKey, 'complete');

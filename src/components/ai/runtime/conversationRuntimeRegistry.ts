@@ -222,9 +222,12 @@ export function createConversationRuntimeRegistry(
         notify(entry);
       },
       onDelta: (text) => {
+        // B-M2: state + notify first, host callback second. A background host reads
+        // registry.getViewState().streamingText inside its own onDelta, and a trailing
+        // callback after notify would make it drop the final chunk.
         entry.streamingText += text;
-        deps.onDelta?.(text);
         notify(entry);
+        deps.onDelta?.(text);
       },
       onToolEvent: (event) => {
         entry.toolEvents = capToolEvents(entry.toolEvents, event);
@@ -280,10 +283,16 @@ export function createConversationRuntimeRegistry(
         }
         next.resolve(outcome);
       } catch (error) {
-        next.reject(error);
+        // A turn cancelled while its preparer held the slot must look like a Stop to the host,
+        // never like a provider failure (the preparer's fetch aborts with its own error).
+        next.reject(next.cancelled ? new TurnAbortedError('user-stop') : error);
       } finally {
-        entry.activePending = null;
-        entry.phase = 'idle';
+        // Identity guard: a Stop during prepare hands the slot view back immediately, so a
+        // newer turn may already own `activePending` by the time this unwinds.
+        if (entry.activePending === next) {
+          entry.activePending = null;
+          entry.phase = 'idle';
+        }
         notify(entry);
         pump(entry);
       }
@@ -337,7 +346,13 @@ export function createConversationRuntimeRegistry(
     if (!entry) return;
     // Idempotent and non-blocking: a preparing turn stays in the slot until pump's
     // finally releases it, so a second Stop only re-flags the same object.
-    if (entry.activePending) entry.activePending.cancelled = true;
+    if (entry.activePending) {
+      // Mark cancelled AND release the slot view now: the preparer still bails at its next
+      // checkpoint, but the UI must show idle/Send the moment the user presses Stop.
+      entry.activePending.cancelled = true;
+      entry.activePending = null;
+      entry.phase = 'idle';
+    }
     for (const pending of entry.queue.splice(0)) {
       pending.cancelled = true;
       pending.reject(new TurnAbortedError(reason));
