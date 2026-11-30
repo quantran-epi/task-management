@@ -177,3 +177,30 @@ cùng teamId (game + team) và chỉ game trả hit.
   `mcpClient` nhận signal, 2 test schema stale.
 - KEEP (không dọn): `GroundedAnswerCard`/`EvidenceOnlyCard`/`SeedEntityCard`, `handleEvidenceOnlySynthesize`,
   `synthesizeFromStoredEvidence`, `updateChatMessageGrounding`.
+
+---
+
+## Task A — KẾT QUẢ (2026-12-01)
+
+Commit: `6db3a8e4` (không push). 13 file, +2498 / −398.
+
+**File thật (cho `TASK2_SUITES`)**
+- MỚI src: `src/components/ai/runtime/turnAdapter.ts`, `src/components/ai/runtime/turnPrompt.ts`
+- SỬA src: `src/components/ai/AIChatDrawer.tsx`
+- MỚI test: `tests/ai/turnAdapter.{golden,test,guard,prelude,abortSignal,roster,resolvers}.test.ts`,
+  `tests/ai/__fixtures__/drawerPromptHarness.test.tsx`, `tests/ai/__fixtures__/drawerPrompt.golden.ts`
+- SỬA test: `tests/ai/AIChatDrawerIsolation.test.tsx`
+
+**Golden**: capture trên `4e0d5558` trong worktree tách rời `/tmp/golden-5` (đã xoá).
+5 tổ hợp tool-count: task 73 / cr 73 / global 73 (`<global_context>` ✓) / global-standalone 8 / remote 81.
+
+**Số test**: 11 file gộp = **75/75**, xanh ×6 lần liên tiếp.
+(34 adapter+harness, 41 regression = 23 Conventions+Wiring + 17 Isolation + 1 harness).
+
+**Lệch so với kế hoạch**
+- `turnAdapter.roster.test.ts` chỉ tầng allowlist (đúng Rev 7); tầng game → Task D.
+- Thêm `resolveRetryUserMessageId` + `onConfigResolved` + `onTurnStarted.userText` trên UiHooks
+  để giữ parity eager-user-row / refs / debug `messagesSent` của HEAD.
+- `AIChatDrawerIsolation` case "replacement turn visible": đổi park từ api-key sang P3 + cờ
+  (P1 thêm await ⇒ Stop luôn thắng race cũ). Không nới assert.
+- Rev 8b: bỏ `HostContextResolveError`; resolver degrade, shell catch+log.
