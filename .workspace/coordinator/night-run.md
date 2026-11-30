@@ -67,3 +67,18 @@ Task 1 phải đạt TẤT CẢ:
 - UIUX R7 mở: 1 HIGH (nút Clear disabled vô hình), 1 MEDIUM (tooltip dùng thuật ngữ nội bộ), 2 LOW
   (2 cái còn lại là `title` trên disabled + 4 nhãn tiếng Anh). Chưa sửa — giao Task 3.2.
 - Canary 14 bước đang chờ trên `a5ec3670` (thêm bước 13/14 cho team path).
+
+## Trạng thái 05:45 — Task 3 PUSHED, dọn nợ test xong phần lớn
+
+- HEAD đã push: `beba714c` (+ docs `536d4f0d`). Chuỗi Task 3: `d8eef052..c8459f79` (8 commit) + `2e5a558a`
+  (dọn 19 fail office) + `beba714c` (dọn 12 pin version).
+- DoD #1: code-reviewer **0/0/0/3 LOW** trên `c8459f79`; uiux **ZERO** cho 3.2/3.3/3.5, **4/4** cho 3.4.
+- DoD #2: `tests/services/ai/office` **696/696**; `tests/db` + `tests/services/backup` + `tests/validation`
+  **504/505** (fail duy nhất `schemaV15Migration` = test stale có chủ ý, backlog); canary 14 bước
+  `allPass: true`, `failures: []`, `pageErrors: []`.
+- DoD #3: canary 14 bước trên `c8459f79` PASS toàn bộ (Chrome + IndexedDB thật, ~9 phút).
+- DoD #4: tsc chỉ `form.tsx`; `git diff --check` sạch mọi commit.
+- DoD #5: đã push.
+- Production build: PASS 1.97s trên cây sạch.
+- Task 4 chốt **BỌC** (architect), có bằng chứng zero-behavior-change — chờ sếp duyệt, chưa làm.
+- Đang làm **Task 3.7** (11 test settings thiếu `<AntApp>` + 2 mock `timerPopout` sai kiểu).
