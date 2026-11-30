@@ -38,19 +38,14 @@ import {
   type RemoteCitationRef,
 } from './RemoteCitationChips';
 import { getSshConfigById } from '../../services/sshService';
-import { compactThreadContext, sanitizeHistoryTurns } from '../../services/ai/contextCompaction';
 import {
   type AiToolDefinition,
   describeToolMutationWithContext,
 } from '../../services/ai/aiTools';
 import { runAiOrchestratorLoop } from '../../services/ai/aiOrchestratorLoop';
-import { getGraphitiSkillSegment, SOURCE_TOOL_NAMES } from '../../services/ai/graphitiRules';
-import { getToolsForTurnWithRemote } from '../../services/ai/chatTurnTools';
-import { routeIntent, type IntentLabel } from '../../services/ai/intentRouter';
+import { getGraphitiSkillSegment } from '../../services/ai/graphitiRules';
 import {
   getMcpServers,
-  discoverGatedMcpTools,
-  discoverGraphitiSqlMcpTools,
   toggleMcpServer,
   setGatedMcpServersEnabled,
   type McpServerConfig,
@@ -106,7 +101,6 @@ import { useTabRuntimes } from './runtime/useTabRuntimes';
 import { createHostAbortController, conversationKeyForTab } from './runtime/tabRuntimes';
 import {
   EMPTY_UI_SIGNAL,
-  TurnAbortedError,
   acquireSharedRegistry,
   isTurnAbortedError,
   type TurnSlot,
@@ -118,6 +112,8 @@ import type {
   ChatTurnStatus,
 } from './runtime/chatTurnRuntime';
 import { capToolEvents } from './runtime/toolTaskStore';
+import { buildTurn, MissingApiKeyError } from './runtime/turnAdapter';
+import { STANDALONE_ANALYSIS_PROMPT_SEGMENT } from './runtime/turnPrompt';
 import { AiChatWidget } from './AiChatWidget';
 import { InterruptedBanner } from './InterruptedBanner';
 import { subscribeAIChatSync } from '../../services/ai/aiSyncChannel';
@@ -145,10 +141,10 @@ import {
 const globalHostAbortMap = new Map<string, AbortController>();
 
 /** A prelude that refused the turn (e.g. no API key) and already painted its own card. */
-class SendRefusedError extends Error {
+class RefusedSendError extends Error {
   constructor() {
     super('SEND_REFUSED');
-    this.name = 'SendRefusedError';
+    this.name = 'RefusedSendError';
   }
 }
 /**
@@ -233,6 +229,138 @@ CRITICAL ANTI-HALLUCINATION RULES:
 ${graphitiSkillSegment}${STANDALONE_ANALYSIS_PROMPT_SEGMENT}${referencedFilesBlock ? `\n\n${referencedFilesBlock}` : ''}`;
 }
 
+/** Target subsystem ids of the scope's CR — the repo conventions set for a turn. */
+async function scopeTargetSystemIds(
+  scope: ActiveScope,
+  db: TaskPlannerDatabase
+): Promise<string[]> {
+  if (scope.type === 'task' && scope.id) {
+    const task = await getTask(scope.id, db);
+    const cr = task?.crId ? await getChangeRequest(task.crId, db) : undefined;
+    return cr ? cr.targets.map((t) => t.systemId) : [];
+  }
+  if (scope.type === 'cr' && scope.id) {
+    const cr = await getChangeRequest(scope.id, db);
+    return cr ? cr.targets.map((t) => t.systemId) : [];
+  }
+  return [];
+}
+
+/**
+ * Grounding block for the active scope. Runs INSIDE the turn slot (DB reads), and keeps HEAD's
+ * swallow-and-log: a transient grounding failure degrades the prompt, never blocks the turn.
+ */
+export async function resolveTurnSystemInstruction(
+  scope: ActiveScope,
+  db: TaskPlannerDatabase,
+  charLimit: number | undefined,
+  attachedPaths: readonly string[] | null,
+  remoteTarget: RemoteToolTarget | null
+): Promise<string> {
+  try {
+    if (scope.type === 'global' || !scope.id) return await buildGlobalContextPrompt(db);
+    if (scope.type === 'task') {
+      const task = await getTask(scope.id, db);
+      if (!task) return '';
+      return await buildItemContextPrompt({ entityType: 'task', item: task, db, charLimit });
+    }
+    if (scope.type === 'cr') {
+      const cr = await getChangeRequest(scope.id, db);
+      if (!cr) return '';
+      return await buildItemContextPrompt({ entityType: 'cr', item: cr, db, charLimit });
+    }
+    if (scope.type === 'system') {
+      const system = await getSystem(scope.id, db);
+      if (!system) return '';
+      return await buildItemContextPrompt({ entityType: 'system', item: system, db, charLimit });
+    }
+    if (scope.type === 'document') {
+      const note = db.notes ? await db.notes.get(scope.id) : null;
+      return note ? serializeDocumentContext(note) : '';
+    }
+    if (scope.type === 'remote' && remoteTarget) {
+      // Phase 47 D-07: remote is its own bounded shape — target identity + attached path:line
+      // anchors — never cast into Task/System. Read-only leaves are data.
+      const remoteAnchors: RemoteContextAnchor[] = (attachedPaths ?? [])
+        .filter((path) => typeof path === 'string' && path.trim().length > 0)
+        .map((path) => ({ relativeFilePath: path, startLine: 0, endLine: 0 }));
+      return serializeRemoteContext({
+        ...remoteTarget,
+        ...(remoteAnchors.length > 0 ? { anchors: remoteAnchors } : {}),
+        charLimit,
+      });
+    }
+    return '';
+  } catch (err) {
+    logAiChatError('Context grounding resolution error', err);
+    return '';
+  }
+}
+
+/** Mentioned-entity grounding blocks. HEAD skips standalone turns entirely (caller guards). */
+export async function resolveTurnMentionedContexts(
+  mentioned: ReturnType<typeof extractMentionedEntityIds> | null,
+  scope: ActiveScope,
+  db: TaskPlannerDatabase,
+  charLimit: number | undefined
+): Promise<string[]> {
+  if (!mentioned) return [];
+  const out: string[] = [];
+  for (const taskId of mentioned.taskIds) {
+    if (scope.type === 'task' && scope.id === taskId) continue;
+    try {
+      const task = await getTask(taskId, db);
+      if (task) {
+        out.push(await buildItemContextPrompt({ entityType: 'task', item: task, db, charLimit }));
+      }
+    } catch (err) {
+      logAiChatError(`Grounding error for task ${taskId}`, err);
+    }
+  }
+  for (const crId of mentioned.crIds) {
+    if (scope.type === 'cr' && scope.id === crId) continue;
+    try {
+      const cr = await getChangeRequest(crId, db);
+      if (cr) {
+        out.push(await buildItemContextPrompt({ entityType: 'cr', item: cr, db, charLimit }));
+      }
+    } catch (err) {
+      logAiChatError(`Grounding error for CR ${crId}`, err);
+    }
+  }
+  for (const systemId of mentioned.systemIds) {
+    if (scope.type === 'system' && scope.id === systemId) continue;
+    try {
+      const system = await getSystem(systemId, db);
+      if (system) {
+        out.push(await buildItemContextPrompt({ entityType: 'system', item: system, db, charLimit }));
+      }
+    } catch (err) {
+      logAiChatError(`Grounding error for system ${systemId}`, err);
+    }
+  }
+  return out;
+}
+
+/** Global + repo conventions block. Throws are the caller's (adapter/shell) to swallow. */
+export async function resolveTurnConventions(
+  scope: ActiveScope,
+  db: TaskPlannerDatabase
+): Promise<string> {
+  const globalConvText = await getGlobalConventions(db).catch(() => '');
+  const systemIds = await scopeTargetSystemIds(scope, db);
+  const repoConvs = systemIds.length > 0 ? await loadMultiRepoConventions(systemIds, db) : [];
+  return buildConventionsSegment({
+    global: globalConvText,
+    repos: repoConvs.map((r) => ({
+      systemCode: r.systemCode,
+      systemName: r.systemName,
+      ...(r.repoPath ? { repoPath: r.repoPath } : {}),
+      content: r.content,
+    })),
+  });
+}
+
 const DRAWER_QUICK_PROMPTS = [
   { id: 'plan-today', label: 'Lập kế hoạch hôm nay', prompt: 'Lập kế hoạch công việc hôm nay' },
   { id: 'status', label: 'Báo cáo tiến độ', prompt: 'Báo cáo tiến độ hiện tại' },
@@ -248,26 +376,6 @@ export const STANDALONE_EMPTY_STATE = {
   body: 'Nhập tin nhắn bên dưới để bắt đầu. Enter để gửi, Shift+Enter để xuống dòng.',
 };
 
-const ANALYSIS_PROMPT_SEGMENT = `\n\n[ANALYSIS MODE ACTIVE]:
-PREFER READ-ONLY:
-This turn prioritizes retrieval, reasoning, comparison, and artifact generation with \`generate_file\`, \`generate_pptx\`, or \`generate_image\`.
-Rules:
-1. A mutation (task, change request, timer, note, capacity, document link, MCP-backed data) is allowed when the user asks for it; it is always shown to the user for approval before it is applied — never claim a change was made before the approval card is accepted.
-2. Use the available retrieval tools (such as \`retrieve_knowledge\`) when evidence is needed. Keep each query short and focused (<= 200 characters): an entity name, an identifier, or a narrow topic phrase. Split broad questions into multiple focused queries instead of one long query.
-3. If a retrieval returns only entity names with no excerpts, retry using the entity name itself as the query.
-4. Attached files provide SSH remote paths only. To use their content, call the SSH FS tools with the exact attached path; never assume content the tools did not return.
-5. Ground every factual claim in retrieved excerpts or user-supplied file content. Clearly mark your own reasoning, assumptions, and proposals as such.
-6. End the answer with a short "Nguồn" (Sources) list naming the documents/files you used.`;
-
-const STANDALONE_ANALYSIS_PROMPT_SEGMENT = `\n\n[ANALYSIS MODE ACTIVE]:
-PREFER READ-ONLY:
-This turn prioritizes retrieval, reasoning, comparison, and artifact generation with \`generate_file\`, \`generate_pptx\`, or \`generate_image\`.
-Rules:
-1. Use the available retrieval tools (such as \`retrieve_knowledge\`) when evidence is needed. Keep each query short and focused (<= 200 characters): an entity name, an identifier, or a narrow topic phrase. Split broad questions into multiple focused queries instead of one long query.
-2. If a retrieval returns only entity names with no excerpts, retry using the entity name itself as the query.
-3. Attached files provide SSH remote paths only. To use their content, call the SSH FS tools with the exact attached path; never assume content the tools did not return.
-4. Ground every factual claim in retrieved excerpts or user-supplied file content. Clearly mark your own reasoning, assumptions, and proposals as such.
-5. End the answer with a short "Nguồn" (Sources) list naming the documents/files you used.`;
 
 export const DEFAULT_AI_CHAT_WIDTH = 380;
 export const MIN_AI_CHAT_WIDTH = 320;
@@ -1543,7 +1651,6 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       tabRuntimesRef.current.patch(turnTabId, { references: allFiles });
     }
     const attachedPaths = allFiles.length > 0 ? allFiles : undefined;
-    const attachmentScope = attachedPaths ? { attachedPaths } : undefined;
     const referencedFilesBlock = buildReferencedFilesPrompt(allFiles);
 
     // ---- EAGER: only fields that belong to THIS turn. Never reset streaming text, tool events,
@@ -1585,378 +1692,145 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
 
     const clientTurnId = crypto.randomUUID();
 
-    // ---- PREPARER: runs inside the registry slot. Stop cancels it through the slot flag.
+    // ---- PREPARER: the shared adapter owns the whole P1–P7 prelude inside the slot. The shell
+    // keeps only what the registry cannot see: the eager user row, per-tab UI patches, the
+    // device-policy hook and the debug row. `buildTurn` validates synchronously, so a cancelled
+    // turn throws before any DB read.
+    let charLimit: number | undefined;
+    const adapterTurn = await buildTurn({
+      db,
+      threadId,
+      scopeKey,
+      text: promptText,
+      clientTurnId,
+      signal: hostSignal(turnTabId),
+      ...(options.retryUserMessageId
+        ? { retryUserMessageId: options.retryUserMessageId }
+        : {}),
+      resolveRetryUserMessageId: async () => (await userRowPromise).id,
+      hostViewId: turnTabId,
+      hostContext: {
+        shell: 'drawer',
+        scope: effectiveScope,
+        clock: {
+          todayStr: getTodayDateString(),
+          weekday: dayjs().format('dddd'),
+          time: dayjs().format('HH:mm'),
+        },
+        referencedFilesBlock,
+        resolveSystemInstruction: async (config) => {
+          charLimit = config.charLimit;
+          return resolveTurnSystemInstruction(
+            effectiveScope,
+            db,
+            config.charLimit,
+            allFiles,
+            currentRemoteTarget ?? null
+          );
+        },
+        // Rev 8b: each resolver degrades instead of throwing. This shell owns the catch+log so a
+        // failed advisory fragment never fails the turn (HEAD parity), and a failure is visible.
+        resolveConventions: async () => {
+          try {
+            return await resolveTurnConventions(effectiveScope, db);
+          } catch (err) {
+            logAiChatError('Conventions resolution error', err);
+            return '';
+          }
+        },
+        resolveGraphitiSkillSegment: async (text) => {
+          try {
+            return await getGraphitiSkillSegment(db, text);
+          } catch (err) {
+            logAiChatError('Graphiti skill segment resolution error', err);
+            return '';
+          }
+        },
+        resolveMentionedContexts: async () => {
+          try {
+            return await resolveTurnMentionedContexts(mentioned, effectiveScope, db, charLimit);
+          } catch (err) {
+            logAiChatError('Mentioned context resolution error', err);
+            return [];
+          }
+        },
+        isStandaloneChat,
+        isCrScope,
+        currentRemoteTarget: currentRemoteTarget ?? null,
+        attachedPaths: attachedPaths ?? null,
+        tabConfigMcpEnabled: turnTab.config?.mcpEnabled !== false,
+      },
+      ui: {
+        resolveModel: resolveActiveModel,
+        onConfigResolved: (config) => {
+          configRef.current = {
+            endpoint: config.endpoint,
+            ...(config.contextWindowTokens
+              ? { contextWindowTokens: config.contextWindowTokens }
+              : {}),
+          };
+          if (config.defaultModel) persistedDefaultModelRef.current = config.defaultModel;
+        },
+        onTurnStarted: (info) => {
+          debugTurnRef.current.set(
+            turnTabId,
+            aiDebugService.startTurn({
+              scope: info.scope,
+              model: info.model,
+              systemPrompt: info.systemPrompt,
+              messagesSent: [
+                { role: 'system', content: info.systemPrompt },
+                ...(info.history as Array<{ role: 'user' | 'assistant'; content: string }>),
+                { role: 'user', content: info.userText },
+              ],
+              toolsSent: info.tools as AiToolDefinition[],
+            })
+          );
+        },
+        onSourceToolsMissing: () => {
+          appMessage.warning('Không discovery được source tool từ svng-source; hãy kiểm tra máy chủ.');
+        },
+        createDeps: (viewId, depsThreadId) => turnDepsRef.current!(viewId, depsThreadId),
+      },
+    });
+
     const prepareTurn = async (slot: TurnSlot): Promise<ChatTurnRequest> => {
-      const raiseIfCancelled = () => {
-        if (slot.isCancelled()) throw new TurnAbortedError('user-stop');
-      };
+      // Eager reset, exactly like HEAD's first prelude statement: the slot is open, so the tab
+      // must already read "preparing" (Stop becomes reachable) while heavy steps still run.
       tabRuntimesRef.current.patch(turnTabId, {
         streamingText: '',
         toolEvents: [],
         streamingStatus: 'preparing',
         groundedLoadingStatus: 'preparing',
         pendingConfirmation: null,
-        });
-      raiseIfCancelled();
-
+      });
+      let request: ChatTurnRequest;
+      try {
+        request = await adapterTurn.prepare(slot);
+      } catch (err) {
+        if (err instanceof MissingApiKeyError) {
+          // HEAD shows a specific "open AI Settings" card and refuses without a failure toast.
+          patchTurnError(
+            'request_failed',
+            'Chưa cấu hình API Key 9router. Vui lòng mở Cài đặt AI để thiết lập.',
+            turnTabId
+          );
+          throw new RefusedSendError();
+        }
+        throw err;
+      }
+      // The eager row is this turn's user identity; the engine reuses it (persistUserMessage
+      // false) so a retry never writes a second copy.
       const userMessageId = (await userRowPromise).id;
       tabRuntimesRef.current.patch(turnTabId, { retryUserMessageId: userMessageId });
-
-      const apiKey = await getNineRouterApiKey(db);
-      const config = await getNineRouterConfig(db);
-      configRef.current = {
-        endpoint: config.endpoint,
-        ...(config.contextWindowTokens ? { contextWindowTokens: config.contextWindowTokens } : {}),
-      };
-      if (config.defaultModel) persistedDefaultModelRef.current = config.defaultModel;
-      raiseIfCancelled();
-
-      // Best-effort boundary compaction before the history read.
-      if (apiKey && config.endpoint) {
-        try {
-          await compactThreadContext({
-            threadId,
-            db,
-            endpoint: config.endpoint,
-            apiKey,
-            model: resolveActiveModel(),
-            signal: hostSignal(turnTabId),
-          });
-        } catch (compErr) {
-          logAiChatError('Auto context compaction check error', compErr);
-        }
-      }
-
-      raiseIfCancelled();
-      const allThreadMsgs = await getMessagesByThreadId(threadId, db);
-      let boundaryIndex = -1;
-      for (let i = allThreadMsgs.length - 1; i >= 0; i--) {
-        if (allThreadMsgs[i]?.isContextBoundary) {
-          boundaryIndex = i;
-          break;
-        }
-      }
-      const historyMsgs = boundaryIndex >= 0 ? allThreadMsgs.slice(boundaryIndex + 1) : allThreadMsgs;
-      const historyTurns = sanitizeHistoryTurns(historyMsgs, userMessageId ?? undefined);
-
-      // 261128-09x: classify once so the tool payload can be shaped by intent. A routing
-      // failure only logs and keeps the full payload — it never blocks the turn.
-      let turnIntent: IntentLabel | null = null;
-      try {
-        const routed = await routeIntent(promptText, {
-          completeJsonArgs: {
-            endpoint: config.endpoint,
-            apiKey,
-            model: resolveActiveModel(),
-          },
-          recentTurns: historyTurns.slice(-3),
-          signal: hostSignal(turnTabId),
-        });
-        turnIntent = routed.intent;
-      } catch (intentErr) {
-        logAiChatError('Intent routing unavailable', intentErr);
-      }
-
-      const turnMcpEnabled = turnTab.config?.mcpEnabled !== false;
-
-      // 261125-u4w: read the global standing instruction ONCE per turn, before the grounded
-      // branch returns. D-08: standalone chat never reads TaskMate global conventions; field
-      // stays editable in settings but is not injected into prompts. Repo conventions stay
-      // on the ordinary-turn path below.
-      let globalConvText = '';
-      if (!isStandaloneChat) {
-        globalConvText = await getGlobalConventions(db).catch(() => '');
-      }
-      raiseIfCancelled();
-
-      if (!apiKey) {
-        patchTurnError(
-          'request_failed',
-          'Chưa cấu hình API Key 9router. Vui lòng mở Cài đặt AI để thiết lập.',
-          turnTabId
-        );
-        // Not a Stop: leave the specific error card above in place.
-        throw new SendRefusedError();
-      }
-
-      // Scoped / global grounding context.
-      let systemInstruction = '';
-      // Target subsystem ids of the CR in scope, used to load repository conventions.
-      let activeTargetSystemIds: string[] = [];
-      if (effectiveScope.type !== 'global' && effectiveScope.id) {
-        try {
-          if (effectiveScope.type === 'task') {
-            const task = await getTask(effectiveScope.id, db);
-            if (task) {
-              const taskCr = task.crId ? await getChangeRequest(task.crId, db) : undefined;
-              if (taskCr) activeTargetSystemIds = taskCr.targets.map((t) => t.systemId);
-              systemInstruction = await buildItemContextPrompt({
-                entityType: 'task',
-                item: task,
-                db,
-                charLimit: config.charLimit,
-              });
-            }
-          } else if (effectiveScope.type === 'cr') {
-            const cr = await getChangeRequest(effectiveScope.id, db);
-            if (cr) {
-              activeTargetSystemIds = cr.targets.map((t) => t.systemId);
-              systemInstruction = await buildItemContextPrompt({
-                entityType: 'cr',
-                item: cr,
-                db,
-                charLimit: config.charLimit,
-              });
-            }
-          } else if (effectiveScope.type === 'system') {
-            const system = await getSystem(effectiveScope.id, db);
-            if (system) {
-              systemInstruction = await buildItemContextPrompt({
-                entityType: 'system',
-                item: system,
-                db,
-                charLimit: config.charLimit,
-              });
-            }
-          } else if (effectiveScope.type === 'document') {
-            const note = db.notes ? await db.notes.get(effectiveScope.id) : null;
-            if (note) systemInstruction = serializeDocumentContext(note);
-          } else if (effectiveScope.type === 'remote' && currentRemoteTarget) {
-            // Phase 47 D-07: remote is its own bounded shape — target identity + any attached
-            // path:line anchors — never cast into Task/System. Read-only leaves are data.
-            const remoteAnchors: RemoteContextAnchor[] = (tabRuntimes.get(turnTabId)?.references ?? [])
-              .filter((path) => typeof path === 'string' && path.trim().length > 0)
-              .map((path) => ({ relativeFilePath: path, startLine: 0, endLine: 0 }));
-            systemInstruction = serializeRemoteContext({
-              ...currentRemoteTarget,
-              ...(remoteAnchors.length > 0 ? { anchors: remoteAnchors } : {}),
-              charLimit: config.charLimit,
-            });
-          }
-        } catch (err) {
-          logAiChatError('Context grounding resolution error', err);
-        }
-      } else if (!isStandaloneChat) {
-        try {
-          systemInstruction = await buildGlobalContextPrompt(db);
-        } catch (err) {
-          logAiChatError('Global context prompt resolution error', err);
-        }
-      }
-
-      // D-08: standalone never resolves TaskMate entity mentions. File references were
-      // resolved above and stay available to knowledge/SSH tools.
-      const taskIds = mentioned?.taskIds ?? [];
-      const crIds = mentioned?.crIds ?? [];
-      const systemIds = mentioned?.systemIds ?? [];
-      const mentionedContexts: string[] = [];
-      if (!isStandaloneChat) {
-      for (const taskId of taskIds) {
-        if (effectiveScope.type === 'task' && effectiveScope.id === taskId) continue;
-        try {
-          const task = await getTask(taskId, db);
-          if (task) {
-            mentionedContexts.push(
-              await buildItemContextPrompt({ entityType: 'task', item: task, db, charLimit: config.charLimit })
-            );
-          }
-        } catch (err) {
-          logAiChatError(`Grounding error for task ${taskId}`, err);
-        }
-      }
-      for (const crId of crIds) {
-        if (effectiveScope.type === 'cr' && effectiveScope.id === crId) continue;
-        try {
-          const cr = await getChangeRequest(crId, db);
-          if (cr) {
-            mentionedContexts.push(
-              await buildItemContextPrompt({
-                entityType: 'cr',
-                item: cr,
-                db,
-                charLimit: config.charLimit,
-              })
-            );
-          }
-        } catch (err) {
-          logAiChatError(`Grounding error for CR ${crId}`, err);
-        }
-      }
-      for (const systemId of systemIds) {
-        if (effectiveScope.type === 'system' && effectiveScope.id === systemId) continue;
-        try {
-          const system = await getSystem(systemId, db);
-          if (system) {
-            mentionedContexts.push(
-              await buildItemContextPrompt({
-                entityType: 'system',
-                item: system,
-                db,
-                charLimit: config.charLimit,
-              })
-            );
-          }
-        } catch (err) {
-          logAiChatError(`Grounding error for system ${systemId}`, err);
-        }
-      }
-        if (mentionedContexts.length > 0) {
-          const mentionsBlock = `<mentioned_entities>\n[User Referenced Items Grounding]:\nThe user explicitly referenced the following items using mentions in their request. Their detailed database state is provided below for exact grounding:\n${mentionedContexts.join('\n\n')}\n</mentioned_entities>`;
-          systemInstruction = systemInstruction ? `${systemInstruction}\n\n${mentionsBlock}` : mentionsBlock;
-        }
-      }
-      if (referencedFilesBlock) {
-        systemInstruction = systemInstruction
-          ? `${systemInstruction}\n\n${referencedFilesBlock}`
-          : referencedFilesBlock;
-      }
-
-      let dynamicMcpTools: AiToolDefinition[] = [];
-      const sourceEnabled = (await getMcpServers(db)).some(
-        (s) => s.id === 'svng-source' && s.enabled
-      );
-      // Graphiti/SQL servers are governed only by their own Settings card, not by the tab gate.
-      try {
-        dynamicMcpTools = await discoverGraphitiSqlMcpTools(db);
-      } catch (err) {
-        logAiChatError('Graphiti MCP discovery unavailable', err);
-      }
-      if (
-        sourceEnabled &&
-        !dynamicMcpTools.some((tool) => SOURCE_TOOL_NAMES.includes(tool.function.name as never))
-      ) {
-        appMessage.warning('Không discovery được source tool từ svng-source; hãy kiểm tra máy chủ.');
-      }
-      if (turnMcpEnabled) {
-        try {
-          dynamicMcpTools = [...dynamicMcpTools, ...(await discoverGatedMcpTools(db))];
-        } catch (err) {
-          logAiChatError('MCP discovery unavailable', err);
-        }
-      }
-      let graphitiSkillSegment = '';
-      try {
-        graphitiSkillSegment = await getGraphitiSkillSegment(db, promptText);
-      } catch (err) {
-        logAiChatError('Graphiti skill segment resolution error', err);
-      }
-      // Quick cz2: chat has no team flag, so SSH/Oracle availability = shared connection config
-      // existence. Tools whose connection is not configured are removed from the payload entirely.
-      const [oracleCfg, sshFsCfg] = await Promise.all([
-        getOracleToolConfig(db).catch(() => null),
-        getSshFsToolConfig(db).catch(() => null),
-      ]);
-      // Phase 47 D-13 / Pitfall 6: an active remote target makes SSH tools ready for THIS turn
-      // even when the global SSH FS config is absent, and a remote turn advertises exactly one
-      // team tool — git_read — so cross-file git reads work from this ordinary chat path. The
-      // gating is a pure helper so it is unit-testable (chatTurnTools.getToolsForTurnWithRemote).
-      const toolsForTurn = getToolsForTurnWithRemote({
-        effectiveAnalysisMode: true,
-        dynamicMcpTools,
-        standaloneCapability: isStandaloneChat,
-        globalSshConfigReady: Boolean(sshFsCfg?.sshConfigId),
-        hasRemoteTarget: Boolean(isRemoteScope && currentRemoteTarget),
-        oracleConfigReady: Boolean(oracleCfg?.sshConfigId && oracleCfg?.connectionString),
-        intent: turnIntent,
-      });
-
-      let conventionsSegment = '';
-      try {
-        // Global conventions were already read above for the grounded branch; reuse that
-        // snapshot. Repo conventions remain ordinary-turn only.
-        const repoConvs =
-          activeTargetSystemIds.length > 0
-            ? await loadMultiRepoConventions(activeTargetSystemIds, db)
-            : [];
-        conventionsSegment = buildConventionsSegment({
-          global: globalConvText,
-          repos: repoConvs.map((r) => ({
-            systemCode: r.systemCode,
-            systemName: r.systemName,
-            ...(r.repoPath ? { repoPath: r.repoPath } : {}),
-            content: r.content,
-          })),
-        });
-      } catch (err) {
-        logAiChatError('Conventions resolution error', err);
-      }
-      raiseIfCancelled();
-
-      const todayStr = getTodayDateString();
-      const now = dayjs();
-      // Quick 261126-1od: standalone chat must not claim TaskMate DB capabilities — the
-      // payload no longer carries those tools. Legacy prompt stays byte-identical below.
-      const standalonePrompt = buildStandaloneSystemPrompt({
-        todayStr,
-        weekday: now.format('dddd'),
-        time: now.format('HH:mm'),
-        graphitiSkillSegment,
-        referencedFilesBlock,
-      });
-      const ordinaryPrompt = `You are an expert AI assistant embedded inside ${APP_NAME}.
-Current Date: ${todayStr} (${now.format('dddd')}). Time: ${now.format('HH:mm')}.
-
-CRITICAL ANTI-HALLUCINATION RULES:
-1. NEVER GUESS, ASSUME, OR INVENT DATA.
-2. Every statement regarding tasks, change requests, subsystems, statuses, deadlines, logged work sessions, actual hours, planned allocations, capacity limits, notes, reminders, recurring schedules, or system sync state MUST be strictly grounded in concrete evidence returned by your tools or provided in context.
-3. If the user asks about anything not present in the initial context (such as time spent, worklog history, daily schedule, running timer, notes, capacity, overdue items), use the relevant tools when the needed data is not already in context.
-4. If a requested item or detail is missing, null, empty, or not recorded in the database, EXPLICITLY STATE THAT IT IS NOT RECORDED. Never extrapolate, approximate, or pretend data exists.
-5. When breaking down goals or proposing steps, output clear actionable bullet points that can be converted into checklist items.
-6. DIAGRAMS & FLOWCHARTS: When the user asks for a flowchart, workflow diagram, sequence diagram, architecture chart, or visual representation, or when visualizing processes/hierarchies, you CAN and SHOULD generate Mermaid.js code blocks using \`\`\`mermaid syntax (e.g. flowchart TD, sequenceDiagram, classDiagram, graph LR, etc.). TaskMate will automatically render interactive diagrams from these blocks.
-7. MUTATION TOOLS: Mutation tools for tasks, change requests, planned allocations, work sessions, active timers, capacity rules/overrides, and notes are available when the user requests a change. Every mutation is shown to the user for approval before it is applied — never claim a change was made before the approval card is accepted.
-8. Turns older than the current context window: use \`search_chat_history\` to find them and \`read_chat_turn\` to read the full text. Never guess their content.
-9. ILLUSTRATED DOCUMENTS: When the user asks for a DOCX/PPTX with pictures or diagrams, use \`generate_image\` (and/or write \`\`\`mermaid blocks) and \`generate_file\`/\`generate_pptx\` as needed. Embed the returned image markdown \`![alt](data:...)\` into the document content. If \`generate_image\` is unavailable or fails, write raw SVG in a \`\`\`svg block into content/markdownContent (use \`generate_file\` or \`generate_pptx\`); TaskMate sanitizes and rasterizes SVG to PNG. Do not retry the image tool repeatedly when the capability is clearly absent. Never just describe the document in prose.${graphitiSkillSegment}
-${systemInstruction.trim() ? `\nBelow is the ground-truth context of the currently active item or workspace:\n${systemInstruction}\n` : ''}${ANALYSIS_PROMPT_SEGMENT}${conventionsSegment ? `\n\n${conventionsSegment}` : ''}`;
-      const systemPromptContent = isStandaloneChat ? standalonePrompt : ordinaryPrompt;
-
-      // Slot is still alive immediately before start(): no await between this check and the
-      // registry calling runtime.start(), so Stop cannot slip in between.
-      raiseIfCancelled();
-
-      debugTurnRef.current.set(
-        turnTabId,
-        aiDebugService.startTurn({
-          scope:
-            effectiveScope.title ||
-            `${effectiveScope.type}${effectiveScope.id ? `:${effectiveScope.id}` : ''}`,
-          model: resolveActiveModel(),
-          systemPrompt: systemPromptContent,
-          messagesSent: [
-            { role: 'system', content: systemPromptContent },
-            ...historyTurns,
-            { role: 'user', content: promptText },
-          ],
-          toolsSent: toolsForTurn,
-        })
-      );
-
-      return {
-        threadId,
-        scopeKey,
-        clientTurnId,
-        text: promptText,
-        ...(userMessageId ? { retryUserMessageId: userMessageId, persistUserMessage: false } : {}),
-        autoApprove: false,
-        model: resolveActiveModel(),
-        endpoint: config.endpoint,
-        apiKey,
-        systemMessages: [{ role: 'system', content: systemPromptContent }],
-        history: historyTurns,
-        tools: toolsForTurn,
-        ...(config.contextWindowTokens ? { contextWindowTokens: config.contextWindowTokens } : {}),
-        // WR-19: a CR-scoped turn may only touch that CR's entities.
-        ...(isCrScope && currentScope.id ? { crScopeId: currentScope.id } : {}),
-        // Phase 47 D-13: the explicit scope target reaches the dispatcher chain ONLY through
-        // this real turn request. This is how a remote git_read reads the looked-at host/repo/branch.
-        ...(currentRemoteTarget ? { remoteTarget: currentRemoteTarget } : {}),
-        ...(attachedPaths ? { attachedPaths, attachmentScope } : {}),
-      };
+      return request;
     };
 
     try {
       const outcome = await registry.submit(turnKey, prepareTurn, {
-        createDeps: () =>
-          turnDepsRef.current!(turnTabId, turnTab.threadId ?? activeThreadId ?? ''),
+        // The entry already materialized these deps on its first turn; the adapter's copy is
+        // identical, so passing it back keeps the registry's one-deps-per-entry invariant.
+        createDeps: () => adapterTurn.deps,
         viewId: turnTabId,
         clientTurnId,
       });
@@ -1969,7 +1843,7 @@ ${systemInstruction.trim() ? `\nBelow is the ground-truth context of the current
     } catch (err) {
       finishDebugTurn(turnTabId, 'aborted');
       // Stop-queued turns and explicit refusals must not paint a failure card.
-      if (isTurnAbortedError(err) || err instanceof SendRefusedError) return;
+      if (isTurnAbortedError(err) || err instanceof RefusedSendError) return;
       logAiChatError('Send message error', err);
       patchTurnError('request_failed', 'Không thể hoàn tất phản hồi AI. Vui lòng thử lại.', turnTabId);
     }

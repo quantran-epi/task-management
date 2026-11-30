@@ -14,6 +14,7 @@ import {
 import type { ChatTurnRuntimeDeps } from '../../src/components/ai/runtime/chatTurnRuntime';
 import * as nineRouterTokenService from '../../src/services/ai/nineRouterTokenService';
 import * as nineRouterClient from '../../src/services/ai/nineRouterClient';
+import * as contextCompaction from '../../src/services/ai/contextCompaction';
 import {
   clearGroundedTurnTestHooks,
   setGroundedTurnTestHooks,
@@ -612,16 +613,19 @@ describe('AIChatDrawer multi-tab isolation', () => {
   it('keeps the replacement turn visible when the cancelled prelude returns late', async () => {
     await seedTabs();
 
-    let releaseFirstKey: () => void = () => {};
-    const firstKeyHeld = new Promise<void>((resolve) => {
-      releaseFirstKey = resolve;
+    // Park the first turn inside P3 compaction rather than at the api-key read. The prelude's
+    // P1 thread guard adds an await before P2, so a Stop now wins that race every time and the
+    // turn would bail before reaching the key read — leaving turn 2 to park forever. A flag (not
+    // a call count) gates the hold: the cancelled turn never reaches P3, so a count would make
+    // the LIVE turn park instead.
+    let releaseFirstCompaction: () => void = () => {};
+    const firstCompactionHeld = new Promise<void>((resolve) => {
+      releaseFirstCompaction = resolve;
     });
-    let keyCalls = 0;
-    vi.spyOn(nineRouterTokenService, 'getNineRouterApiKey').mockImplementation(async () => {
-      keyCalls += 1;
-      if (keyCalls === 1) await firstKeyHeld;
-      return 'test-api-key';
-    });
+    let holdCompaction = true;
+    vi.spyOn(contextCompaction, 'compactThreadContext').mockImplementation((async () => {
+      if (holdCompaction) await firstCompactionHeld;
+    }) as never);
 
     let releaseStream: () => void = () => {};
     const streamHeld = new Promise<void>((resolve) => {
@@ -642,12 +646,14 @@ describe('AIChatDrawer multi-tab isolation', () => {
     fireEvent.click(screen.getByLabelText('Dừng sinh phản hồi'));
     await waitFor(() => expect(screen.getByLabelText('Gửi tin nhắn')).toBeInTheDocument());
 
+    // From here only the cancelled turn stays parked.
+    holdCompaction = false;
     submit('Lượt thay thế');
     // The replacement reaches the transport while the cancelled prelude is still parked.
     await waitFor(() => expect(streamPayloads).toHaveLength(1));
 
     // Now let the stale prelude unwind. It must not touch the live turn's indicators.
-    releaseFirstKey();
+    releaseFirstCompaction();
     await new Promise<void>((resolve) => setTimeout(resolve, 100));
     expect(screen.getByLabelText('Dừng sinh phản hồi')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Lượt|Đang xử lý/ })).toBeInTheDocument();
