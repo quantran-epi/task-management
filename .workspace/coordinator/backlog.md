@@ -600,3 +600,16 @@ Gốc: test cần bọc theme nhưng dùng thẳng `antd`, trong khi barrel đã
 (`src/components/ui/config-provider.tsx`, export ở `index.ts:104`). Fix: Task 3.17 (implement-worker).
 Ghi chú: `npx eslint tests` còn 2 lỗi nhưng ở `tests/fixtures/guard/bad-import.tsx` — **fixture cố ý vi
 phạm** để test rule, không phải nợ; `npm run lint` chỉ chạy `eslint src`.
+
+## Task 4 review `3f544009` — 2 HIGH tìm thấy, đã giao Rev 2
+1. **HIGH-1**: guard ở `AIChatDrawer.tsx:652` là **render body** ⇒ throw = crash trắng (không ErrorBoundary).
+   Phải dời xuống send path (trước `registry.submit` ở `:1831`), surface bằng `appMessage.error`.
+2. **HIGH-2**: ALLOWED list trong structure test có 10 entry, entry "registry tự nó" là **file ma**
+   (`grep -c` = 0). Bỏ `__tests__` (idiom `chatDlp.structure.test.ts:63`) ⇒ ALLOWED = **9**.
+3. **MEDIUM-1** (đổi kết luận §0): `src/views/AIPopoutView.tsx:62` cast hash không validate;
+   `src/context/AIChatContext.tsx:65` rehydrate localStorage chỉ check `typeof type === 'string'`.
+   ⇒ guard **có giá trị thật**, không phải code chết. Tôi đã tự verify cả hai.
+
+**Backlog mới (không làm trong Task 4)**: validate `scopeType` khi đọc hash popout và localStorage rehydrate.
+Hai nguồn này hiện cho phép `type:'team'` lọt vào drawer. Guard send-path chặn hậu quả, nhưng nguồn vẫn bẩn.
+Fix đúng: whitelist `ChatScopeType` ở cả 2 chỗ đọc.
