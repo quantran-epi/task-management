@@ -286,6 +286,30 @@ describe('conversation runtime registry — view state and queue (PHASE2-TASK1)'
     expect(viewListener.mock.calls.length).toBeGreaterThan(0);
   });
 
+  it('unsubscribed UI-signal listeners stop firing, and the signal never carries text', async () => {
+    const registry = createConversationRuntimeRegistry(() => ({
+      ...hangingDeps(),
+      runLoop: vi.fn(async (options: { onTextChunk?: (d: string) => void }) => {
+        options.onTextChunk?.('a');
+        options.onTextChunk?.('b');
+        return { fullResponse: 'ab', tokenUsage: undefined } as never;
+      }) as never,
+    }));
+    const kept = vi.fn();
+    const dropped = vi.fn();
+    registry.subscribeUiSignal(KEY_A, 'drawer', kept);
+    const unsubscribe = registry.subscribeUiSignal(KEY_A, 'drawer', dropped);
+    unsubscribe();
+
+    await registry.submit(KEY_A, request('stream'));
+    expect(kept).toHaveBeenCalled();
+    expect(dropped).not.toHaveBeenCalled();
+    // Unmount must not leave an alias behind forever, and the signal is layout-only data.
+    const signal = registry.getUiSignal(KEY_A);
+    expect(signal).toBeDefined();
+    expect(Object.keys(signal!)).toEqual(['status', 'phase', 'running', 'queuedCount', 'pendingApproval']);
+  });
+
   it('view state keeps one reference until a field changes, then swaps it', () => {
     const registry = createConversationRuntimeRegistry(hangingDeps);
     registry.subscribeView(KEY_A, 'view', () => {});
