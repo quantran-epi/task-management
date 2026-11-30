@@ -563,10 +563,19 @@ holder chuẩn; nếu không, mọi callback sau `message.*` đều chết im. X
 Chi tiết: `.workspace/automation-tester/cluster2-debt.md`.
 
 ### Cụm 1 (`tests/views`, `workbench`, `hooks`): 35 fail — 0 bug thật
-32 stale-pin, 2 harness, 1 "nghi bug" đã loại ở trên. Nổi bật: `TeamWorkspaceView` 2 case fail vì seed
-tạo lead thứ 2 ăn `LEAD_CAP_MESSAGE` (`MAX_LEADS = 1`) — **product rule đúng, test seed sai**; và test
-khoá cap `MAX_LEADS` **không tồn tại** trong file ⇒ lỗ hổng hàng rào sản phẩm (đã thêm ở `2e5a558a` cho
-`aiOfficeRepo`, cần kiểm lại cho `TeamWorkspaceView`). Chi tiết: `.workspace/automation-tester/cluster1-debt.md`.
+32 stale-pin, 2 harness, 1 race `useLiveQuery` (đã loại ở trên). Số liệu đã đối soát khớp: 13
+`TeamWorkspaceView` + 8 `ChangeRequestDetailView` + 5 `ConfigProfilesView` + 3 `SettingsView` + 3
+`CRExplorer` + 2 `PlannerView` + 1 `NotesView` = 35 = 260 − 225.
+Nổi bật: `TeamWorkspaceView` 2 case fail vì `beforeEach` đã tạo lead #1 rồi test gọi `createLead` lần 2 ⇒
+ăn `LEAD_CAP_MESSAGE`. **Product rule đúng, fixture sai.** Cap `MAX_LEADS` **ĐÃ có test khoá** ở
+`tests/services/ai/office/aiOfficeRepo.test.ts:455` (`keeps one director seat: a second lead is refused`,
+assert `/1 ghế director/` + `listLeads` length 1) — tôi đã kiểm và **rút lại** nhận định "không có test khoá
+cap" ghi trước đó. Fix fixture khi ai chạm file: seed lead thứ 2 thẳng qua Dexie (`db.aiLeads.add(...)`,
+mẫu ở `tests/services/ai/office/aiTeamRepo.test.ts:88`), không qua repo. Chi tiết:
+`.workspace/automation-tester/cluster1-debt.md`.
+
+`NotesView` probe A/B (cùng fixture): không holder ⇒ `clipboard.writeText` chạy 1 lần, toast KHÔNG hiện;
+có `ThemeAppHolder` ⇒ toast hiện. Cùng gốc 12 case cụm 2 (thiếu holder), không phải lỗi tính năng.
 
 ## Nợ kiến trúc test: `useMessage()` phải được test dưới holder
 10 test harness ở cụm 2 chết vì cùng một lý do. Không sửa app (hành vi ngoài holder là chuyện test, app

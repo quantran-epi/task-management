@@ -127,16 +127,37 @@ Trong 11 case settings, **2 là lỗi test thật** chứ không phải harness 
 `send_clickable_notification`; `BackupExportCard` spy object `notification` **static** trong khi card
 gọi `App.useApp().notification` ⇒ thay bằng assert những gì user thực thấy (`findByText`).
 
-Fail còn lại duy nhất: `schemaV15Migration` — `SystemTypeSchema` đã đổi từ enum đóng sang regex mở ở
-`99b295a7` (loại hệ thống user tự định nghĩa), nên fixture `'INVALID_TYPE'` giờ hợp lệ. Test đúng ý đồ
-cũ, code đúng ý đồ mới ⇒ **cần sếp quyết** sửa fixture hay bỏ case, không phải dọn test.
-Chi tiết + mutation proof: `.workspace/coordinator/backlog.md`.
+Fail còn lại duy nhất lúc đó: `schemaV15Migration` — `SystemTypeSchema` đã đổi từ enum đóng sang regex mở
+ở `99b295a7` (user tự định nghĩa loại hệ thống). **Đã tự quyết và sửa ở `fe842bd6`** (đêm nay, mandate
+cho tự quyết): fixture đổi sang `'invalid-type'` (vi phạm regex), **thêm** 2 case khoá ý đồ mới — loại tự
+định nghĩa `CUSTOM_TYPE_2` phải parse được, và chuỗi > `SYSTEM_TYPE_VALUE_MAX_LENGTH` phải throw. Mutation
+proof: đổi regex thành `^[A-Z]+$` ⇒ case đỏ. Không xoá case nào.
+
+### Lượt quét nợ thứ hai (sau wave) — thêm 44 test đỏ pre-existing, 0 bug app
+
+Quét đủ 4 cụm còn lại trên cây sạch `beba714c`. **Không case nào bị xoá, không case nào "sửa cho xanh"**;
+mỗi nhóm đều đo lại tại `44702411` (trước Task 2) chứng minh pre-existing.
+
+| Nhóm | Fail | Gốc | Xử lý |
+|---|---|---|---|
+| `aiOrchestratorLoop.test.ts` | 8 | 3 case giả định "retry không-tools khi lỗi stream" — `0f58b370` **cố ý xoá**; 5 assert `executeToolFn` thiếu `undefined, callId` do `b54fba2f` | `81ff7418` — bỏ nhánh chết, **thêm** case khoá hợp đồng mới (reject + stream gọi đúng 1 lần + có warn) |
+| `schemaV15Migration.test.ts` | 1 | regex mở `99b295a7` | `fe842bd6` |
+| `ChangeRequestDetailView.test.tsx` | 8 | 4 nhóm: testid rơi lên chính `<input>`; link editor chuyển vào Modal `f8780806`; accessible name của link button là URL; race `useLiveQuery` | đêm nay |
+| `tests/components` (trừ settings) | 25 | 15 stale-pin + 10 harness (thiếu `<AntApp>`/`ThemeAppHolder`) | **chưa sửa** — nợ test thuần, 0 bug |
+| `tests/views` + `workbench` + `hooks` | 35 | 32 stale-pin + 2 harness + 1 "nghi bug" đã loại | **chưa sửa** — nợ test thuần, 0 bug |
+
+Ứng viên "bug thật" duy nhất ở cụm 1 (`crNotesCount` = 0 dù seed 2 notes) **đã loại**: `useLiveQuery`
+async, chạy riêng lẻ xanh, chỉ đỏ khi có test chạy trước. Đo full file 3 lần ⇒ 7 fail ổn định, không flake.
+Chi tiết: `.workspace/coordinator/backlog.md`, `.workspace/automation-tester/cluster{1,2}-debt.md`.
 
 ## Việc tiếp
 
 1. **Task 4** — chỉ sau khi chốt *scheduler bị registry THAY hay BỌC* (handoff đã viết).
 2. Phase 3 — routing hai chiều, history view, seen/cursor, background lifecycle, UAT với LLM thật + Oracle thật.
 3. Quyết định về việc quét row raw cũ (mục "Cần sếp quyết" #1).
+4. **Nợ test còn lại (không chặn production):** 60 test đỏ pre-existing ở `tests/components` + `tests/views`/
+   `workbench`/`hooks`. 0 bug app, toàn stale-pin + thiếu holder. Muốn suite xanh hoàn toàn thì cần thêm
+   một lượt — đây là việc gõ test, không phải sửa sản phẩm.
 
 ## Bổ sung sau khi chạy thêm 3 gate
 
