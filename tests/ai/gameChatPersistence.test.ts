@@ -14,6 +14,13 @@ import {
 } from '../../src/db/repositories/chatRepo';
 import { clearGameChatThread } from '../../src/components/ai/aiOfficeGameFlow';
 import { deleteTeam } from '../../src/db/repositories/aiTeamRepo';
+import { exportBackupPayload } from '../../src/services/backup/exportBackup';
+import { validateBackupPayload } from '../../src/services/backup/validateBackup';
+import { sanitizeGrounding } from '../../src/services/ai/dlp/chatDlp';
+import {
+  ChatMessageGroundingSchema,
+  type ChatMessageGrounding,
+} from '../../src/services/ai/groundedAnswerSchemas';
 
 const TEAM_ID = '77777777-7777-4777-8777-777777777777';
 const OTHER_TEAM_ID = '88888888-8888-4888-8888-888888888888';
@@ -90,6 +97,102 @@ describe('game chat persistence', () => {
     );
     const reread = await db.chatMessages.get(row.id);
     expect(JSON.stringify(reread?.grounding)).not.toContain(PAN);
+  });
+});
+
+describe('grounding survives the DLP gate and the backup round-trip (D-B1)', () => {
+  // A UUID-shaped id must survive masking. The date part of v4 uuids is `4000`/`8000`, and the
+  // PAN/CCCD rules match any 13–19 digit run, so a blind deep walk corrupted real rows.
+  const DOC_ID = '11111111-1111-4111-8111-111111111111';
+
+  function groundingWithIds(): ChatMessageGrounding {
+    return ChatMessageGroundingSchema.parse({
+      schemaVersion: 1,
+      authority: 'local',
+      outcome: 'READY',
+      answer: {
+        schemaVersion: 2,
+        language: 'vi',
+        conclusion: 'Số thẻ 4111111111111111 đã lộ',
+        confidence: 'high',
+        confidenceReason: 'thấy trong log',
+        claims: [
+          {
+            id: 'C1',
+            text: 'thẻ 4111111111111111',
+            classification: 'DIRECT',
+            citationIds: ['L1'],
+            pathId: null,
+          },
+        ],
+        hypotheses: [],
+        unsupportedParts: [],
+      },
+      citations: [
+        {
+          citationId: 'L1',
+          documentId: DOC_ID,
+          documentTitle: 'Tài liệu 4111111111111111',
+          sectionAnchor: 'sec-1',
+          lineStart: 1,
+          lineEnd: 2,
+          authority: 'local',
+          evidenceClass: 'LOCAL',
+          snapshotId: null,
+          publishedContentHash: null,
+          citedExcerpt: 'trích 4111111111111111',
+        },
+      ],
+      paths: null,
+      conflicts: null,
+      scope: null,
+      modalityDiagnostics: null,
+      coverageWarnings: [],
+      fallbackReason: 'SERVER_DISABLED',
+      routerVersion: null,
+      promptVersion: 'test',
+      modelId: null,
+      createdAt: '2026-12-01T10:00:00.000Z',
+    });
+  }
+
+  it('sanitizeGrounding keeps the shape valid and the ids byte-identical', () => {
+    const grounding = groundingWithIds();
+    const out = sanitizeGrounding(grounding);
+    expect(ChatMessageGroundingSchema.safeParse(out).success).toBe(true);
+    expect(out.citations[0]!.documentId).toBe(DOC_ID);
+    expect(out.answer?.conclusion).not.toContain('4111111111111111');
+  });
+
+  it('a masked grounding still exports and validates as a restorable backup', async () => {
+    // The BLOCKER end to end: before the fix, this row failed `ChatMessageGroundingSchema` on
+    // import, so the user's own backup was rejected.
+    // The backup validator requires a game thread's entityId to exist as an aiTeams row.
+    const now = new Date().toISOString();
+    await db.aiTeams.add({
+      id: TEAM_ID,
+      name: 'Team',
+      budgetTokens: 1000,
+      createdAt: now,
+      updatedAt: now,
+    } as never);
+    const thread = await createOrGetThread({ scopeType: 'game', entityId: TEAM_ID }, db);
+    const row = await saveMessage(
+      { threadId: thread.id, role: 'assistant', content: 'ok' },
+      db
+    );
+    await updateChatMessageGrounding(row.id, groundingWithIds(), db);
+
+    const stored = await db.chatMessages.get(row.id);
+    expect(ChatMessageGroundingSchema.safeParse(stored?.grounding).success).toBe(true);
+
+    const payload = await exportBackupPayload(db);
+    const validation = validateBackupPayload(payload);
+    expect(validation.valid).toBe(true);
+    expect(validation.errors).toEqual([]);
+    // The UUID is what makes citations resolve; it must be present verbatim in the export.
+    // (A local citation carries no snapshot id; that path is covered where `snapshotId` is set.)
+    expect(JSON.stringify(payload)).toContain(DOC_ID);
   });
 });
 

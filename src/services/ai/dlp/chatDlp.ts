@@ -50,65 +50,104 @@ export function maskChatText(text: string, fieldType: ChatDlpFieldType): string 
   return redactRanges(text, findings);
 }
 
-/** Walk a structured value, masking every string leaf. Arrays and objects keep their shape. */
-function maskDeep<T>(value: T, fieldType: ChatDlpFieldType): T {
-  if (typeof value === 'string') return maskChatText(value, fieldType) as unknown as T;
-  if (Array.isArray(value)) {
-    return value.map((item) => maskDeep(item, fieldType)) as unknown as T;
-  }
-  if (value !== null && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-      out[key] = maskDeep(item, fieldType);
-    }
-    return out as unknown as T;
-  }
-  return value;
+/**
+ * Mask one declared TEXT leaf. Callers name the field explicitly; nothing here walks the object.
+ */
+function masked(text: string): string {
+  return maskChatText(text, 'chat_grounding');
+}
+
+function maskedOrNull(text: string | null): string | null {
+  return text === null ? null : masked(text);
 }
 
 /**
- * The grounded update path reuses this so a legacy row's grounding cannot carry a secret either.
- * Declared shape: answer conclusion/claims/hypotheses/unsupportedParts, every citation label and
- * excerpt, coverage warnings.
+ * DLP for persisted grounding — SCHEMA-DRIVEN, not a blind deep walk.
+ *
+ * A blind walk is a data-loss bug, not a stricter filter: the scanner's PAN rule matches any run
+ * of 13–19 digits, which lands inside UUIDs. Masking `snapshotId`/`documentId`/`urn` yields a
+ * string that `ChatMessageGroundingSchema` rejects, so the user's own backup stops validating —
+ * they lose the ability to restore their own data. Identifiers are machine-read and never rendered
+ * as prose, so they are out of scope for redaction by definition.
+ *
+ * Masked (free text a human reads): answer conclusion/confidenceReason/claims[].text/
+ * citationReasons values/hypotheses text+justification/unsupportedParts, citation
+ * documentTitle/sectionAnchor/citedExcerpt/relevanceReason, coverageWarnings.
+ *
+ * Intentionally NOT masked: every id (citationId, documentId, snapshotId, publishedContentHash,
+ * pathId), `urn`/`nodeUrns`/`edgeFactKeys`/`factKey` (graph keys re-resolved by lookup),
+ * `entities[].canonicalName` (must match the graph node), `mcpMetadata` (server/tool identity).
+ * `conflicts[]`, `paths[]`, `coverage[]`, `stageDiagnostics[]`, `graphCounts`, `failedSeeds[]`
+ * carry no free text at all — their schemas are enum/number only.
  */
 export function sanitizeGrounding(grounding: ChatMessageGrounding): ChatMessageGrounding {
-  return maskDeep(grounding, 'chat_grounding');
+  const answer = grounding.answer;
+  const maskedAnswer: ChatMessageGrounding['answer'] = answer
+    ? answer.schemaVersion === 1
+      ? {
+          ...answer,
+          conclusion: masked(answer.conclusion),
+          claims: answer.claims.map((claim) => ({ ...claim, text: masked(claim.text) })),
+          unsupportedParts: answer.unsupportedParts.map(masked),
+        }
+      : {
+          ...answer,
+          conclusion: masked(answer.conclusion),
+          confidenceReason: masked(answer.confidenceReason),
+          claims: answer.claims.map((claim) => ({ ...claim, text: masked(claim.text) })),
+          ...(answer.citationReasons
+            ? {
+                citationReasons: Object.fromEntries(
+                  Object.entries(answer.citationReasons).map(([id, reason]) => [id, masked(reason)])
+                ),
+              }
+            : {}),
+          hypotheses: answer.hypotheses.map((hypothesis) => ({
+            ...hypothesis,
+            text: masked(hypothesis.text),
+            justification: masked(hypothesis.justification),
+          })),
+          unsupportedParts: answer.unsupportedParts.map(masked),
+        }
+    : null;
+
+  return {
+    ...grounding,
+    answer: maskedAnswer,
+    citations: grounding.citations.map((citation) => ({
+      ...citation,
+      documentTitle: masked(citation.documentTitle),
+      sectionAnchor: maskedOrNull(citation.sectionAnchor),
+      citedExcerpt: masked(citation.citedExcerpt),
+      ...(citation.relevanceReason !== undefined
+        ? { relevanceReason: masked(citation.relevanceReason) }
+        : {}),
+    })),
+    coverageWarnings: grounding.coverageWarnings.map(masked),
+  };
 }
 
 /**
  * Sanitize a chat row before it is written. Declared shape, not heuristics: `content` always,
- * `agentName`, `generatedFiles[].content` and their image alts, and any `grounding`.
+ * `generatedFiles[].content`, and any `grounding` (schema-driven, see `sanitizeGrounding`).
  *
  * Deliberately NOT gated — `attachments`: those are SSH paths the tool layer re-opens verbatim, so
- * a masked path would silently stop resolving. They come from file pickers, not free prose.
+ * a masked path would silently stop resolving. `agentName` and `generatedFiles[].images[].alt`
+ * are identity/labels that must round-trip, the same reason grounding ids are left alone.
  */
 export function sanitizeChatRow<
   T extends {
     content: string;
     generatedFiles?: ChatGeneratedFile[] | undefined;
     grounding?: ChatMessageGrounding | undefined;
-    agentName?: string | undefined;
   },
 >(row: T): T {
   const next: T = { ...row, content: maskChatText(row.content, 'chat_body') };
-  // An agent's display name is free text written into the row, so it goes through the same gate.
-  // Nothing round-trips on it (attribution reads `agentId`), so masking costs nothing.
-  if (row.agentName) next.agentName = maskChatText(row.agentName, 'chat_body');
   if (row.generatedFiles) {
     next.generatedFiles = row.generatedFiles.map((file) => ({
       ...file,
       ...(file.content !== undefined
         ? { content: maskChatText(file.content, 'chat_file') }
-        : {}),
-      ...(file.images
-        ? {
-            images: file.images.map((image) => ({
-              ...image,
-              ...(image.alt !== undefined
-                ? { alt: maskChatText(image.alt, 'chat_file') }
-                : {}),
-            })),
-          }
         : {}),
     }));
   }

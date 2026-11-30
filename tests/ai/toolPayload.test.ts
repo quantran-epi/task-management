@@ -211,6 +211,8 @@ describe('buildToolPayload', () => {
     expect(names(ready)).toEqual(
       expect.arrayContaining(['query_tasks', 'get_item_details', 'query_notes'])
     );
+    // The removed helper's case also pinned the payload DEPTH, not just a few names.
+    expect(names(ready).length).toBeGreaterThan(30);
   });
 
   it('keeps the standalone capability set identical across shells', () => {

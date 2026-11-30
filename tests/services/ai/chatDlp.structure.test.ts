@@ -38,8 +38,12 @@ function stripComments(source: string): string {
  * A write is `chatMessages` … `<mutator>(` possibly across lines (`db.chatMessages\n  .where(...)
  * .equals(id).delete()`). Scan a bounded window after each mention, stopping at the statement end
  * so a mutator belonging to the NEXT statement is never attributed to this one.
+ *
+ * `modify` is included because `toCollection().modify({content})` rewrites rows in place without
+ * naming a mutator Dexie users think of as a "write" — it is the easiest way to bypass the gate.
  */
-const MUTATOR = /\.\s*(add|put|bulkAdd|bulkPut|update|delete|bulkDelete|clear)\s*\(/;
+const MUTATOR =
+  /\.\s*(add|put|bulkAdd|bulkPut|update|modify|delete|bulkDelete|clear)\s*\(/;
 const WINDOW = 160;
 
 interface Site {

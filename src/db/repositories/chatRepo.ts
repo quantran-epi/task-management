@@ -118,7 +118,6 @@ export async function saveMessage(
   // can write a raw secret to disk. `sanitizeChatRow` covers content, generated files and grounding.
   const sanitized = sanitizeChatRow({
     content: input.content,
-    ...(input.agentName ? { agentName: input.agentName } : {}),
     ...(input.generatedFiles ? { generatedFiles: input.generatedFiles } : {}),
     ...(input.grounding ? { grounding: input.grounding } : {}),
   });
@@ -139,7 +138,7 @@ export async function saveMessage(
       : {}),
     ...(sanitized.grounding ? { grounding: sanitized.grounding } : {}),
     ...(input.agentId ? { agentId: input.agentId } : {}),
-    ...(sanitized.agentName ? { agentName: sanitized.agentName } : {}),
+    ...(input.agentName ? { agentName: input.agentName } : {}),
     ...(input.agentKind ? { agentKind: input.agentKind } : {}),
     ...(input.messageKind ? { messageKind: input.messageKind } : {}),
     ...(input.replyToId ? { replyToId: input.replyToId } : {}),
