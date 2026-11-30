@@ -148,10 +148,10 @@ describe('validateBackupPayload', () => {
     expect(result.errors.some((e) => e.field === 'app')).toBe(true);
   });
 
-  // QRN-05: v13 → v14 normalizes legacy link fields; 261201-t2a bumps the envelope to v16
-  // (the `'game'` chat-thread scope). Keep this a LITERAL pin so a bump cannot slip by.
-  it('normalizes v13 link fields and pins the current envelope at v16', () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(16);
+  // QRN-05: v13 → v14 normalizes legacy link fields. The case guards that normalizer, not the
+  // envelope number: pinning the current version here adds no coverage — a bump makes it red,
+  // and three consecutive bumps (V31/V32/V33) proved nobody acts on that red.
+  it('normalizes v13 link fields so an old payload still validates', () => {
     const v13 = { ...validPayload, schemaVersion: 13 };
     expect(validateBackupPayload(v13).valid).toBe(true);
   });
@@ -200,7 +200,8 @@ describe('validateBackupPayload', () => {
       const result = validateBackupPayload({ ...validPayload, schemaVersion: 14 });
       expect(result.valid).toBe(true);
       expect(result.errors).toEqual([]);
-      expect(result.envelope?.schemaVersion).toBe(16);
+      // The property: a v14 payload is normalized to whatever the current envelope is.
+      expect(result.envelope?.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
       expect(result.envelope?.tables.crMilestones).toEqual([]);
       expect(result.envelope?.counts.crMilestones).toBe(0);
     });

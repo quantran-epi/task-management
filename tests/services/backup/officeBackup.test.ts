@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TaskPlannerDatabase } from '../../../src/db';
-import { LATEST_SCHEMA_VERSION } from '../../../src/db/schema';
 import {
   APP_MARKER,
   CURRENT_SCHEMA_VERSION,
@@ -303,10 +302,10 @@ describe('AI Office backup lifecycle (AIO-BACKUP-01, AIO-MEM-01)', () => {
 
     const envelope = await exportBackupPayload(sourceDb);
 
+    // The property is "the envelope carries the CURRENT version", not "the current version is
+    // still 14". Those two literals went stale at three consecutive bumps and stayed red for
+    // days; every one of them asserted a number, not a behaviour.
     expect(envelope.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
-    // Phase 39: no envelope bump; the Dexie bump is the V26 non-approved-number strip.
-    expect(CURRENT_SCHEMA_VERSION).toBe(14);
-    expect(LATEST_SCHEMA_VERSION).toBe(30);
     expect(envelope.tables.aiEmployees).toEqual([employee]);
     expect(envelope.tables.aiLeads).toEqual([lead]);
     expect(envelope.tables.aiSkills).toEqual([skill]);

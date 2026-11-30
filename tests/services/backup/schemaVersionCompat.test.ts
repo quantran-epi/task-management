@@ -29,11 +29,13 @@ function basePayload(schemaVersion: number) {
 
 describe('backup envelope version compat', () => {
   it('keeps the Zod envelope pinned to the current schema version', () => {
-    expect(BACKUP_SCHEMA_VERSION).toBe(16);
-    expect(CURRENT_SCHEMA_VERSION).toBe(16);
-    expect(BackupEnvelopeSchema.safeParse(basePayload(16)).success).toBe(true);
-    expect(BackupEnvelopeSchema.safeParse(basePayload(15)).success).toBe(false);
-    expect(BackupEnvelopeSchema.safeParse(basePayload(17)).success).toBe(false);
+    // No number here: the invariants are (a) the two declarations of "current" agree, and
+    // (b) the envelope accepts exactly that version — one above and one below are refused.
+    expect(CURRENT_SCHEMA_VERSION).toBe(BACKUP_SCHEMA_VERSION);
+    const current = BACKUP_SCHEMA_VERSION;
+    expect(BackupEnvelopeSchema.safeParse(basePayload(current)).success).toBe(true);
+    expect(BackupEnvelopeSchema.safeParse(basePayload(current - 1)).success).toBe(false);
+    expect(BackupEnvelopeSchema.safeParse(basePayload(current + 1)).success).toBe(false);
   });
 
   it('refuses a newer file with SCHEMA_TOO_NEW, not a row-level error', () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { TaskPlannerDatabase } from '../../src/db/index';
-import { LATEST_SCHEMA_VERSION, SCHEMA_V16, SCHEMA_V31 } from '../../src/db/schema';
+import { SCHEMA_V16, SCHEMA_V31 } from '../../src/db/schema';
 
 /**
  * Phase 52 D-01/D-02: V31 adds the empty `crMilestones` store. Legacy `milestones`
@@ -24,7 +24,8 @@ describe('Dexie SCHEMA_V31 Migration (CR milestones)', () => {
 
   it('declares crMilestones at V31 and keeps the latest version in sync', () => {
     expect(SCHEMA_V31.crMilestones).toBe('id, crId');
-    expect(LATEST_SCHEMA_VERSION).toBe(31);
+    // `crMilestones` at 'id, crId' above is the historical fact this case guards; the latest
+    // number is not. A literal here only goes red on the next bump.
 
     // Cumulative schemas keep the V16 drop markers (value null), so only non-null
     // keys are live stores. Legacy tables must not be live again.

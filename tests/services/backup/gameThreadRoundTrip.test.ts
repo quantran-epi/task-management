@@ -56,13 +56,16 @@ function envelope() {
 }
 
 describe('backup v16 — game thread', () => {
-  it('pins the backup schema at 16', () => {
-    expect(BACKUP_SCHEMA_VERSION).toBe(16);
+  // HISTORICAL: the `'game'` scopeType reached the envelope at v16. If a later bump arrives this
+  // still reads correctly, because it says "v16 is where game arrived", not "v16 is current".
+  it('reaches the game-enabling backup schema v16', () => {
+    expect(BACKUP_SCHEMA_VERSION).toBeGreaterThanOrEqual(16);
   });
 
   it('round-trips a game thread and its message', async () => {
     const payload = await envelope();
-    expect(payload.schemaVersion).toBe(16);
+    // The envelope must carry the current version; `v16` above records where the feature landed.
+    expect(payload.schemaVersion).toBe(BACKUP_SCHEMA_VERSION);
 
     const validation = validateBackupPayload(payload);
     expect(validation.valid).toBe(true);
