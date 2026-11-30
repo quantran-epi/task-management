@@ -51,14 +51,20 @@ export function maskChatText(text: string, fieldType: ChatDlpFieldType): string 
 }
 
 /**
- * Mask one declared TEXT leaf. Callers name the field explicitly; nothing here walks the object.
+ * Mask one declared TEXT leaf, then clamp to that field's schema `max`.
+ *
+ * Clamping is not cosmetic: masking can make a string LONGER (`maskPan` on a 13-digit PAN emits
+ * 14 chars; an email mask adds one; a connection-string mask four). A field already at its max
+ * would then fail `ChatMessageGroundingSchema` and take the whole backup with it. Truncating after
+ * masking is safe — the head of a PAN mask is the deliberately-visible BIN.
  */
-function masked(text: string): string {
-  return maskChatText(text, 'chat_grounding');
+function masked(text: string, max: number): string {
+  const out = maskChatText(text, 'chat_grounding');
+  return out.length > max ? out.slice(0, max) : out;
 }
 
-function maskedOrNull(text: string | null): string | null {
-  return text === null ? null : masked(text);
+function maskedOrNull(text: string | null, max: number): string | null {
+  return text === null ? null : masked(text, max);
 }
 
 /**
@@ -72,13 +78,14 @@ function maskedOrNull(text: string | null): string | null {
  *
  * Masked (free text a human reads): answer conclusion/confidenceReason/claims[].text/
  * citationReasons values/hypotheses text+justification/unsupportedParts, citation
- * documentTitle/sectionAnchor/citedExcerpt/relevanceReason, coverageWarnings.
+ * documentTitle/sectionAnchor/citedExcerpt/relevanceReason/setMemberships[].setName,
+ * entities[].canonicalName, conflicts[].scopeProof.environment+version, coverageWarnings.
  *
  * Intentionally NOT masked: every id (citationId, documentId, snapshotId, publishedContentHash,
- * pathId), `urn`/`nodeUrns`/`edgeFactKeys`/`factKey` (graph keys re-resolved by lookup),
- * `entities[].canonicalName` (must match the graph node), `mcpMetadata` (server/tool identity).
- * `conflicts[]`, `paths[]`, `coverage[]`, `stageDiagnostics[]`, `graphCounts`, `failedSeeds[]`
- * carry no free text at all — their schemas are enum/number only.
+ * pathId, setId, conflictId), `urn`/`nodeUrns`/`edgeFactKeys`/`factKey` (graph keys re-resolved by
+ * lookup), `mcpMetadata` (server/tool identity). `paths[]`, `coverage[]`, `stageDiagnostics[]`,
+ * `graphCounts`, `failedSeeds[]` genuinely carry no free text — enum/number only. NOTE
+ * `conflicts[]` is NOT in that list: `scopeProof.environment`/`version` are free text.
  */
 export function sanitizeGrounding(grounding: ChatMessageGrounding): ChatMessageGrounding {
   const answer = grounding.answer;
@@ -86,28 +93,31 @@ export function sanitizeGrounding(grounding: ChatMessageGrounding): ChatMessageG
     ? answer.schemaVersion === 1
       ? {
           ...answer,
-          conclusion: masked(answer.conclusion),
-          claims: answer.claims.map((claim) => ({ ...claim, text: masked(claim.text) })),
-          unsupportedParts: answer.unsupportedParts.map(masked),
+          conclusion: masked(answer.conclusion, 1200),
+          claims: answer.claims.map((claim) => ({ ...claim, text: masked(claim.text, 800) })),
+          unsupportedParts: answer.unsupportedParts.map((part) => masked(part, 300)),
         }
       : {
           ...answer,
-          conclusion: masked(answer.conclusion),
-          confidenceReason: masked(answer.confidenceReason),
-          claims: answer.claims.map((claim) => ({ ...claim, text: masked(claim.text) })),
+          conclusion: masked(answer.conclusion, 12000),
+          confidenceReason: masked(answer.confidenceReason, 500),
+          claims: answer.claims.map((claim) => ({ ...claim, text: masked(claim.text, 1000) })),
           ...(answer.citationReasons
             ? {
                 citationReasons: Object.fromEntries(
-                  Object.entries(answer.citationReasons).map(([id, reason]) => [id, masked(reason)])
+                  Object.entries(answer.citationReasons).map(([id, reason]) => [
+                    id,
+                    masked(reason, 1000),
+                  ])
                 ),
               }
             : {}),
           hypotheses: answer.hypotheses.map((hypothesis) => ({
             ...hypothesis,
-            text: masked(hypothesis.text),
-            justification: masked(hypothesis.justification),
+            text: masked(hypothesis.text, 1000),
+            justification: masked(hypothesis.justification, 500),
           })),
-          unsupportedParts: answer.unsupportedParts.map(masked),
+          unsupportedParts: answer.unsupportedParts.map((part) => masked(part, 500)),
         }
     : null;
 
@@ -116,14 +126,50 @@ export function sanitizeGrounding(grounding: ChatMessageGrounding): ChatMessageG
     answer: maskedAnswer,
     citations: grounding.citations.map((citation) => ({
       ...citation,
-      documentTitle: masked(citation.documentTitle),
-      sectionAnchor: maskedOrNull(citation.sectionAnchor),
-      citedExcerpt: masked(citation.citedExcerpt),
+      documentTitle: masked(citation.documentTitle, 400),
+      sectionAnchor: maskedOrNull(citation.sectionAnchor, 256),
+      citedExcerpt: masked(citation.citedExcerpt, 16000),
       ...(citation.relevanceReason !== undefined
-        ? { relevanceReason: masked(citation.relevanceReason) }
+        ? { relevanceReason: masked(citation.relevanceReason, 1000) }
+        : {}),
+      // `setId` stays (uuid key); only the human label is text.
+      ...(citation.setMemberships
+        ? {
+            setMemberships: citation.setMemberships.map((membership) => ({
+              ...membership,
+              setName: masked(membership.setName, 200),
+            })),
+          }
         : {}),
     })),
-    coverageWarnings: grounding.coverageWarnings.map(masked),
+    coverageWarnings: grounding.coverageWarnings.map((warning) => masked(warning, 300)),
+    // Rendered on SeedEntityCard and fed back into a later turn; `urn` is the lookup key.
+    ...(grounding.entities
+      ? {
+          entities: grounding.entities.map((entity) => ({
+            ...entity,
+            canonicalName: masked(entity.canonicalName, 200),
+          })),
+        }
+      : {}),
+    // The one conflict sub-object with free text: environment/version are shown by
+    // ScopeVariationCard and GraphPathCard. `factKey`/`conflictId` stay.
+    ...(grounding.conflicts
+      ? {
+          conflicts: grounding.conflicts.map((group) =>
+            group.scopeProof
+              ? {
+                  ...group,
+                  scopeProof: {
+                    ...group.scopeProof,
+                    environment: maskedOrNull(group.scopeProof.environment, 32),
+                    version: maskedOrNull(group.scopeProof.version, 32),
+                  },
+                }
+              : group
+          ),
+        }
+      : {}),
   };
 }
 

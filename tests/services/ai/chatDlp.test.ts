@@ -25,6 +25,36 @@ const PAN_DIGITS = '4111111111111111';
  * A grounding that PARSES. Built through the real schema so a field rename breaks this fixture
  * instead of silently testing a shape the app never writes.
  */
+/**
+ * A LOCAL authority grounding may not carry conflicts (schema forbids server-only provenance
+ * locally), so this builds the minimal valid conflict by parsing a server-shaped grounding.
+ */
+function conflictWithScopeProof(
+  override: { environment?: string | null; version?: string | null } = {}
+): ChatMessageGrounding {
+  const base = validGrounding();
+  const withConflict: ChatMessageGrounding = {
+    ...base,
+    conflicts: [
+      {
+        conflictId: `xung đột ${PAN_DIGITS}`,
+        dimension: 'Environment',
+        branches: [
+          { factKey: 'b'.repeat(64), claimIds: ['C1'], citationIds: ['S1'] },
+          { factKey: 'c'.repeat(64), claimIds: ['C1'], citationIds: ['S1'] },
+        ],
+        scopeProof: {
+          dimension: 'Environment',
+          environment: override.environment === undefined ? `prod ${PAN_DIGITS}` : override.environment,
+          version: override.version === undefined ? `bản ${PAN_DIGITS}` : override.version,
+          overrideRelation: null,
+        },
+      },
+    ],
+  };
+  return withConflict;
+}
+
 function validGrounding(): ChatMessageGrounding {
   return ChatMessageGroundingSchema.parse({
     schemaVersion: 1,
@@ -61,6 +91,7 @@ function validGrounding(): ChatMessageGrounding {
         snapshotId: null,
         publishedContentHash: null,
         citedExcerpt: `trích đoạn ${PAN_DIGITS}`,
+        setMemberships: [{ setId: '22222222-2222-4222-8222-222222222222', setName: `bộ ${PAN_DIGITS}` }],
       },
     ],
     paths: null,
@@ -68,6 +99,14 @@ function validGrounding(): ChatMessageGrounding {
     scope: null,
     modalityDiagnostics: null,
     coverageWarnings: [`cảnh báo ${PAN_DIGITS}`],
+    entities: [
+      {
+        urn: 'urn:plannermate:oracle:Table:card_holder',
+        canonicalName: `bảng ${PAN_DIGITS}`,
+        kind: 'DatabaseObject',
+        snapshotId: '00000000-0000-4000-8000-000000000000',
+      },
+    ],
     fallbackReason: 'SERVER_DISABLED',
     routerVersion: null,
     promptVersion: 'test',
@@ -192,12 +231,69 @@ describe('chatDlp — row sanitization', () => {
     expect(out.citations[0]!.snapshotId).toBe(grounding.citations[0]!.snapshotId);
   });
 
-  it('keeps urn/factKey/pathId intact so graph lookups still resolve', () => {
+  it('masks the three free-text fields found on review, and only those', () => {
+    // FIX-2: canonicalName, setMemberships[].setName and scopeProof.environment/version ARE
+    // rendered text — the first fix's doc comment claimed conflicts[] had none, which was wrong.
     const grounding = validGrounding();
     const out = sanitizeGrounding(grounding);
-    expect(out.paths).toEqual(grounding.paths);
-    expect(out.conflicts).toEqual(grounding.conflicts);
-    expect(out.entities).toEqual(grounding.entities);
+
+    expect(out.entities![0]!.canonicalName).not.toContain(PAN_DIGITS);
+    expect(out.citations[0]!.setMemberships![0]!.setName).not.toContain(PAN_DIGITS);
+    // Keys must survive: they are what the cards key/submit on.
+    expect(out.entities![0]!.urn).toBe(grounding.entities![0]!.urn);
+    expect(out.entities![0]!.snapshotId).toBe(grounding.entities![0]!.snapshotId);
+    expect(out.citations[0]!.setMemberships![0]!.setId).toBe(
+      grounding.citations[0]!.setMemberships![0]!.setId
+    );
+
+    const conflict = conflictWithScopeProof();
+    const maskedConflict = sanitizeGrounding(conflict).conflicts![0]!;
+    expect(maskedConflict.scopeProof!.environment).not.toContain(PAN_DIGITS);
+    expect(maskedConflict.scopeProof!.version).not.toContain(PAN_DIGITS);
+    expect(maskedConflict.conflictId).toBe(conflict.conflicts![0]!.conflictId);
+    expect(maskedConflict.branches[0]!.factKey).toBe(conflict.conflicts![0]!.branches[0]!.factKey);
+    // A null stays null (nullable text, not "null becomes a mask string").
+    const nullScope = conflictWithScopeProof({ environment: null, version: null });
+    expect(sanitizeGrounding(nullScope).conflicts![0]!.scopeProof!.environment).toBeNull();
+  });
+
+  it('a scopeProof-null conflict group passes through unchanged', () => {
+    const conflict = conflictWithScopeProof();
+    const group = { ...conflict.conflicts![0]!, scopeProof: null };
+    const out = sanitizeGrounding({ ...conflict, conflicts: [group] });
+    expect(out.conflicts![0]!.scopeProof).toBeNull();
+  });
+
+  it('never grows a field past its schema max (D-B2)', () => {
+    // Masking can be LONGER than the raw span: a 13-digit PAN masks to 14 chars, an email to 7,
+    // a conn string to +4. So a field sitting at its max would overflow and invalidate the row —
+    // and with it, the whole backup.
+    const PAN13 = '4111111111101'; // Luhn-valid, 13 digits — maskPan emits 14
+    const grounding = validGrounding();
+    const atMax = {
+      ...grounding,
+      coverageWarnings: ['x'.repeat(287) + PAN13], // exactly 300 before masking
+      answer: { ...grounding.answer!, schemaVersion: 2 as const },
+    } as ChatMessageGrounding;
+    const out = sanitizeGrounding(atMax);
+    expect(ChatMessageGroundingSchema.safeParse(out).success).toBe(true);
+    expect(out.coverageWarnings[0]!.length).toBeLessThanOrEqual(300);
+    expect(out.coverageWarnings[0]).not.toContain(PAN13);
+
+    // Same contract on the 400-char citation title.
+    const longTitle = {
+      ...grounding,
+      citations: [{ ...grounding.citations[0]!, documentTitle: 'y'.repeat(394) + PAN13 }],
+    };
+    const titleOut = sanitizeGrounding(longTitle);
+    expect(ChatMessageGroundingSchema.safeParse(titleOut).success).toBe(true);
+    expect(titleOut.citations[0]!.documentTitle.length).toBeLessThanOrEqual(400);
+  });
+
+  it('does not over-skip: citedExcerpt is still masked', () => {
+    // The other side of the coin — a skip-set that grows too far must fail here.
+    const out = sanitizeGrounding(validGrounding());
+    expect(out.citations[0]!.citedExcerpt).not.toContain(PAN_DIGITS);
   });
 
   it('sanitizeChatRow leaves rows without optional fields alone in shape', () => {
