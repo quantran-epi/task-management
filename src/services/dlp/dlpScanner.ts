@@ -246,6 +246,14 @@ function scanStringCandidates(text: string): RawFindingCandidate[] {
         // stops at the last digit — the masker only receives digits to replace.
         const trailingSeparators = /[ -]+$/.exec(captured)?.[0].length ?? 0;
         pushMatch('PAN', fullIndex, fullIndex + captured.length - trailingSeparators, 'PAN');
+      } else if (digitsOnly.length > 13) {
+        // The leading `[^\d]` of the regex is CONSUMED, so the capture can start one digit too
+        // early ("số thẻ 1 4111…" captures "1 4111…", 17 digits, Luhn fails). `exec` then moves
+        // past the WHOLE match, and the real 16-digit PAN is never tried again. Rewind one char
+        // and retry from there — the regex itself stays untouched (tightening `[^\d]` to a
+        // lookbehind would change matching for every other rule that shares this shape).
+        PAN_CANDIDATE_REGEX.lastIndex = match.index + 1;
+        continue;
       }
     }
   }

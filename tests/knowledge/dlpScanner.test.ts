@@ -242,4 +242,33 @@ MIIEowIBAAKCAQEA0Y3k9v7...
       expect(serialized).not.toContain('excerpt');
     });
   });
+
+  // 261201-t2a: `PAN_CANDIDATE_REGEX`'s leading `[^\d]` is consumed, so a match can start one
+  // digit early ("số thẻ 1 4111…" captures "1 4111…" = 17 digits, Luhn fails) and `exec` then
+  // skips past the real 16-digit PAN. The branch rewinds one character and retries.
+  describe('PAN retry after a failed Luhn on an over-long capture', () => {
+    it('still masks the PAN when a stray digit precedes it', () => {
+      const text = 'số thẻ 1 4111111111111111';
+      const findings = scanField({ fieldType: 'chat_body', text });
+      expect(findings).toHaveLength(1);
+      expect(findings[0]?.category).toBe('PAN');
+      expect(text.slice(findings[0]!.startOffset, findings[0]!.endOffset)).toBe('4111111111111111');
+    });
+
+    it('masks "v1 <PAN>" (digit directly before the separator) and keeps the surrounding text', () => {
+      const text = 'v1 4111111111111111';
+      const findings = scanField({ fieldType: 'chat_body', text });
+      expect(findings).toHaveLength(1);
+      const { startOffset, endOffset } = findings[0]!;
+      expect(text.slice(startOffset, endOffset)).toBe('4111111111111111');
+      // The retry must not swallow the space before it.
+      expect(startOffset).toBe(text.indexOf('4111'));
+    });
+
+    it('does not over-mask: a long, Luhn-invalid digit run stays untouched', () => {
+      for (const bad of ['14111111111111111', '4111111111111112', '1411111111111']) {
+        expect(scanField({ fieldType: 'chat_body', text: `mã ${bad} x` })).toHaveLength(0);
+      }
+    });
+  });
 });

@@ -290,6 +290,37 @@ describe('chatDlp — row sanitization', () => {
     expect(titleOut.citations[0]!.documentTitle.length).toBeLessThanOrEqual(400);
   });
 
+  it('leaves a max-length title without secrets exactly as long as it was', () => {
+    // Clamping must never SHRINK a clean field: only mask growth is trimmed.
+    const title = 'z'.repeat(400);
+    const grounding = validGrounding();
+    const out = sanitizeGrounding({
+      ...grounding,
+      citations: [{ ...grounding.citations[0]!, documentTitle: title }],
+    });
+    expect(out.citations[0]!.documentTitle).toBe(title);
+    expect(out.citations[0]!.documentTitle.length).toBe(400);
+  });
+
+  it('passes identity blocks through byte-identical', () => {
+    const grounding = validGrounding();
+    const withMeta: ChatMessageGrounding = {
+      ...grounding,
+      citations: [
+        {
+          ...grounding.citations[0]!,
+          mcpMetadata: { serverId: 'srv-1', serverName: `máy chủ 4111`, toolName: 'tool_x' },
+        },
+      ],
+    };
+    const out = sanitizeGrounding(withMeta);
+    expect(out.citations[0]!.mcpMetadata).toEqual(withMeta.citations[0]!.mcpMetadata);
+    // A conflict group without a scope proof keeps `null`, not `{...}`.
+    const conflict = conflictWithScopeProof();
+    const nullScope = { ...conflict, conflicts: [{ ...conflict.conflicts![0]!, scopeProof: null }] };
+    expect(sanitizeGrounding(nullScope).conflicts![0]!.scopeProof).toBeNull();
+  });
+
   it('does not over-skip: citedExcerpt is still masked', () => {
     // The other side of the coin — a skip-set that grows too far must fail here.
     const out = sanitizeGrounding(validGrounding());
