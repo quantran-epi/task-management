@@ -1,61 +1,55 @@
+import type { ChatTurnRuntime, ChatTurnRuntimeDeps } from './chatTurnRuntime';
 import {
-  createChatTurnRuntime,
-  type ChatTurnRuntime,
-  type ChatTurnRuntimeDeps,
-} from './chatTurnRuntime';
+  conversationKeyOf,
+  createConversationRuntimeRegistry,
+  type ConversationRuntimeRegistry,
+} from './conversationRuntimeRegistry';
 
 /** Host-side prelude abort controller (grounded routing / prompt assembly). */
 export function createHostAbortController(): AbortController {
   return new AbortController();
 }
 
-export interface TabTurnRegistry {
-  /** Same instance for the same tab, so an in-flight turn survives re-render and tab switches. */
-  get(tabId: string, threadId: string): ChatTurnRuntime;
-  peek(tabId: string): ChatTurnRuntime | undefined;
-  /** Aborts the tab's runtime and drops it, so the next `get` starts clean. */
-  discard(tabId: string): void;
-  abortTab(tabId: string): void;
-  abortAll(): void;
-  getSnapshot(): Readonly<Record<string, ChatTurnRuntime>>;
-}
-
 /**
- * Ref-backed registry of one `createChatTurnRuntime` per chat tab.
- * One tab's turn never aborts another tab's turn (T-25.3-35).
+ * PHASE2-TASK1: tab ids are view aliases over a conversation-keyed registry.
+ * The old tab-owned runtime/abort registry is gone; no second abort owner remains.
  */
-export function createTabTurnRegistry(
-  createDeps: (tabId: string, threadId: string) => ChatTurnRuntimeDeps
-): TabTurnRegistry {
-  const entries = new Map<string, { threadId: string; runtime: ChatTurnRuntime }>();
+export type TabTurnRegistry = ConversationRuntimeRegistry;
 
+export function createTabTurnRegistry(
+  createDeps: (key: string, viewId: string) => ChatTurnRuntimeDeps
+): TabTurnRegistry {
+  const registry = createConversationRuntimeRegistry((key, viewId) => createDeps(key, viewId));
   return {
-    get(tabId, threadId) {
-      const existing = entries.get(tabId);
-      if (existing && existing.threadId === threadId) return existing.runtime;
-      // A thread switch must NOT abort the previous runtime: the Rust tool task keeps
-      // running and only an explicit Stop by call id may end it. Drop the stale handle
-      // (view state) and mint a fresh runtime for the new thread.
-      const runtime = createChatTurnRuntime(createDeps(tabId, threadId));
-      entries.set(tabId, { threadId, runtime });
-      return runtime;
+    get(key, viewId, deps) {
+      return registry.get(key, viewId, deps);
     },
-    peek(tabId) {
-      return entries.get(tabId)?.runtime;
+    peek(key) {
+      return registry.peek(key);
     },
-    discard(tabId) {
-      // Drop the view handle only. The Rust tool task keeps running; explicit Stop uses
-      // abortTab(), never this cleanup path.
-      entries.delete(tabId);
+    submit(key, request) {
+      return registry.submit(key, request);
     },
-    abortTab(tabId) {
-      entries.get(tabId)?.runtime.abort();
+    releaseView(key, viewId) {
+      registry.releaseView(key, viewId);
     },
-    abortAll() {
-      for (const entry of entries.values()) entry.runtime.abort();
+    abort(key, reason) {
+      registry.abort(key, reason);
+    },
+    abortAll(reason) {
+      registry.abortAll(reason);
     },
     getSnapshot() {
-      return Object.fromEntries([...entries].map(([tabId, entry]) => [tabId, entry.runtime]));
+      return registry.getSnapshot();
     },
   };
+}
+
+/** Resolve a conversation key from a legacy tab id (view alias). */
+export const conversationKeyForTab = (tabId: string): string =>
+  conversationKeyOf({ conversationId: tabId });
+
+/** Kept for call sites that resolve a runtime by view alias before the turn starts. */
+export function peekTabRuntime(registry: TabTurnRegistry, tabId: string): ChatTurnRuntime | undefined {
+  return registry.peek(conversationKeyForTab(tabId));
 }

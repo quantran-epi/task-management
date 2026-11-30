@@ -59,6 +59,8 @@ export interface ChatTurnErrorInfo {
 export interface ChatTurnRequest {
   threadId: string;
   scopeKey: string;
+  /** Client-generated UUID; deduped by the conversation runtime registry. */
+  clientTurnId?: string | undefined;
   text: string;
   retryUserMessageId?: string;
   autoApprove: boolean;

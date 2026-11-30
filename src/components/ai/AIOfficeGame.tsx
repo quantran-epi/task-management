@@ -648,7 +648,8 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   };
 
   const closeChatModal = useCallback(() => {
-    gameChatRef.current?.abort();
+    // PHASE2-TASK1: closing the modal releases the view only. The conversation turn
+    // keeps running until an explicit Stop or app exit.
     gameChatRef.current = null;
     setChatApproval(null);
     setChatBusy(false);

@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { AIChatDrawer } from '../../src/components/ai/AIChatDrawer';
 import { createRequestRegistry } from '../../src/components/ai/runtime/requestRegistry';
+import { conversationKeyOf } from '../../src/components/ai/runtime/conversationRuntimeRegistry';
 import { createTabRuntime } from '../../src/components/ai/runtime/tabTypes';
 import { TaskPlannerDatabase } from '../../src/db';
 import {
@@ -38,7 +39,7 @@ describe('AI tab runtime ownership gates', () => {
     const first = registry.begin('tab-a', 'thread-a')!;
     const second = registry.begin('tab-b', 'thread-b')!;
 
-    registry.abortTab('tab-a');
+    registry.abort(conversationKeyOf({ conversationId: 'tab-a' }));
     expect(first.controller.signal.aborted).toBe(true);
     expect(second.controller.signal.aborted).toBe(false);
     expect(registry.isCurrent(first.requestId, 'tab-a', first.controller)).toBe(false);

@@ -28,7 +28,7 @@ describe('AI retry ownership', () => {
 
     const retry = registry.begin('tab-a', 'thread-a')!;
     expect(retry.requestId).not.toBe(first.requestId);
-    expect(retry.tabId).toBe(first.tabId);
+    expect(retry.conversationKey).toBe(first.conversationKey);
     expect(retry.threadId).toBe(first.threadId);
   });
 });

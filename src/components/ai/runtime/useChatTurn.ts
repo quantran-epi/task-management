@@ -9,6 +9,7 @@ import {
   type ChatTurnStatus,
 } from './chatTurnRuntime';
 import { aiTurnManager, ACTIVE_AI_STATUSES } from '../../../services/ai/aiTurnManager';
+import { conversationKeyOf } from './conversationRuntimeRegistry';
 
 export interface UseChatTurnOptions {
   scopeKey: string;
@@ -50,6 +51,15 @@ export function stageLabelFor(status: ChatTurnStatus): string | null {
 
 // Module-level registry for background runtimes
 const globalScopeTurnRuntimes = new Map<string, ChatTurnRuntime>();
+/** Conversation-keyed so two surfaces sharing a conversation share one runtime. */
+const globalConversationRuntimes = new Map<string, ChatTurnRuntime>();
+
+export function conversationScopeKey(request: Pick<ChatTurnRequest, 'scopeKey' | 'threadId'>): string {
+  return conversationKeyOf({
+    conversationId: request.scopeKey,
+    threadId: request.threadId,
+  });
+}
 
 /**
  * One turn runtime per `scopeKey`. Hosts that own exactly one conversation use
@@ -177,12 +187,11 @@ export function useChatTurn({ scopeKey, deps, background = false }: UseChatTurnO
     return aiTurnManager.subscribe(syncState);
   }, [background, scopeKey, runtime]);
 
-  useEffect(() => {
-    if (!background) {
-      return () => runtime.abort();
-    }
-    return undefined;
-  }, [runtime, background]);
+  // PHASE2-TASK1: unmount only releases the view handle. The turn lives in the
+  // conversation-keyed registry until an explicit Stop or app exit aborts it.
+  useEffect(() => () => {
+    globalConversationRuntimes.delete(conversationScopeKey({ scopeKey, threadId: '' }));
+  }, [scopeKey]);
 
   const start = useCallback(
     async (request: ChatTurnRequest) => {

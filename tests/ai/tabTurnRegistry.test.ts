@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { conversationKeyOf } from '../../src/components/ai/runtime/conversationRuntimeRegistry';
 import { createTabTurnRegistry } from '../../src/components/ai/runtime/tabRuntimes';
 import type { ChatTurnRuntimeDeps, ChatTurnRequest } from '../../src/components/ai/runtime/chatTurnRuntime';
 
@@ -35,30 +36,31 @@ describe('createTabTurnRegistry', () => {
   it('Test 1: returns the same runtime instance for repeated get(tabId) calls', () => {
     const registry = createTabTurnRegistry(() => deps());
 
-    const first = registry.get('tab-a', 'thread-a');
-    expect(registry.get('tab-a', 'thread-a')).toBe(first);
-    expect(registry.peek('tab-a')).toBe(first);
+    const first = registry.get(conversationKeyOf({ threadId: 'thread-a' }), 'tab-a', () => deps());
+    expect(registry.get(conversationKeyOf({ threadId: 'thread-a' }), 'tab-a', () => deps())).toBe(first);
+    expect(registry.peek(conversationKeyOf({ threadId: 'thread-a' }))).toBe(first);
   });
 
-  it('Test 2: discard aborts the runtime and a subsequent get creates a fresh instance', () => {
+  it('Test 2: releasing a view keeps the conversation turn alive and reusable', () => {
     const registry = createTabTurnRegistry(hangingDeps);
+    const key = conversationKeyOf({ threadId: 'thread-a' });
 
-    const first = registry.get('tab-a', 'thread-a');
+    const first = registry.get(key, 'tab-a', () => deps());
     void first.start(request('hello')).catch(() => {});
     expect(first.isRunning()).toBe(true);
 
-    registry.discard('tab-a');
-    expect(first.getStatus()).toBe('aborted');
-    expect(registry.peek('tab-a')).toBeUndefined();
+    registry.releaseView(key, 'tab-a');
+    expect(first.getStatus()).toBe('preparing');
+    expect(registry.peek(key)).toBe(first);
 
-    const second = registry.get('tab-a', 'thread-a');
-    expect(second).not.toBe(first);
+    const second = registry.get(key, 'tab-a', () => deps());
+    expect(second).toBe(first);
   });
 
   it('Test 3: two tabs hold independent runtimes and a turn in one leaves the other untouched', async () => {
     const registry = createTabTurnRegistry(hangingDeps);
-    const tabA = registry.get('tab-a', 'thread-a');
-    const tabB = registry.get('tab-b', 'thread-b');
+    const tabA = registry.get(conversationKeyOf({ threadId: 'thread-a' }), 'tab-a', () => deps());
+    const tabB = registry.get(conversationKeyOf({ threadId: 'thread-b' }), 'tab-b', () => deps());
 
     expect(tabA).not.toBe(tabB);
 
@@ -71,13 +73,13 @@ describe('createTabTurnRegistry', () => {
 
   it('Test 4: abortTab aborts only the named tab', () => {
     const registry = createTabTurnRegistry(hangingDeps);
-    const tabA = registry.get('tab-a', 'thread-a');
-    const tabB = registry.get('tab-b', 'thread-b');
+    const tabA = registry.get(conversationKeyOf({ threadId: 'thread-a' }), 'tab-a', () => deps());
+    const tabB = registry.get(conversationKeyOf({ threadId: 'thread-b' }), 'tab-b', () => deps());
 
     void tabA.start(request('tab a turn')).catch(() => {});
     void tabB.start(request('tab b turn')).catch(() => {});
 
-    registry.abortTab('tab-a');
+    registry.abort(conversationKeyOf({ threadId: 'thread-a' }), 'user-stop');
 
     expect(tabA.getStatus()).toBe('aborted');
     expect(tabB.isRunning()).toBe(true);

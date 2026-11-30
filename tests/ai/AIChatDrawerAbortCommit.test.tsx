@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createRequestRegistry } from '../../src/components/ai/runtime/requestRegistry';
+import { conversationKeyOf } from '../../src/components/ai/runtime/conversationRuntimeRegistry';
 
 describe('AI assistant commit boundary', () => {
   it('invalidates aborted request before any commit can be current', () => {
     const registry = createRequestRegistry();
     const request = registry.begin('tab-a', 'thread-a')!;
-    registry.abortTab('tab-a');
+    registry.abort(conversationKeyOf({ conversationId: 'tab-a' }));
 
     expect(registry.isCurrent(request.requestId, 'tab-a', request.controller)).toBe(false);
     expect(registry.get(request.requestId)).toBeDefined();

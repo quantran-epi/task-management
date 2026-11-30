@@ -106,6 +106,7 @@ import { useTabRuntimes } from './runtime/useTabRuntimes';
 import {
   createHostAbortController,
   createTabTurnRegistry,
+  conversationKeyForTab,
   type TabTurnRegistry,
 } from './runtime/tabRuntimes';
 import type {
@@ -137,6 +138,8 @@ import {
 
 // Module-level registry so background AI turns survive drawer unmounts and view navigation
 let globalTabTurnRegistry: TabTurnRegistry | null = null;
+// The registry outlives a drawer mount. Its deps factory must reach the newest mount's refs.
+let globalTurnDepsForRegistry: ((tabId: string, threadId: string) => ChatTurnRuntimeDeps) | null = null;
 let globalDbInstance: TaskPlannerDatabase | null = null;
 const globalHostAbortMap = new Map<string, AbortController>();
 /**
@@ -584,6 +587,10 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
   // ---------------------------------------------------------------------------
   const turnRegistryRef = useRef<TabTurnRegistry | null>(globalTabTurnRegistry);
   const configRef = useRef<{ endpoint: string; contextWindowTokens?: number } | null>(null);
+  const turnDepsRef = useRef<((tabId: string, threadId: string) => ChatTurnRuntimeDeps) | null>(
+    globalTurnDepsForRegistry
+  );
+  turnDepsRef.current = globalTurnDepsForRegistry ?? turnDepsRef.current;
   // Live policy refs: the runtime enforces at start() so retry and programmatic starts see the
   // latest policy even though the global registry is created once per db.
   const policyStateRef = useRef(policyState);
@@ -634,7 +641,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
 
   if (!globalTabTurnRegistry || globalDbInstance !== db) {
     globalDbInstance = db;
-    globalTabTurnRegistry = createTabTurnRegistry((tabId) => {
+    const turnDeps = (tabId: string, _threadId: string): ChatTurnRuntimeDeps => {
       const patch = (value: TabRuntimePatch) => tabRuntimesRef.current.patch(tabId, value);
       return {
         runLoop: (options) => runDrawerTurnLoopRef.current(options),
@@ -683,7 +690,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
               meta: { tabId },
               abort: () => {
                 abortHostTurn(tabId);
-                globalTabTurnRegistry?.abortTab(tabId);
+                globalTabTurnRegistry?.abort(conversationKeyForTab(tabId), 'user-stop');
               },
             });
           } else {
@@ -776,7 +783,15 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
           aiTurnManager.finishTurn(tabId, 'error');
         },
       } satisfies ChatTurnRuntimeDeps;
-    });
+    };
+    turnDepsRef.current = turnDeps;
+    globalTurnDepsForRegistry = turnDeps;
+    globalTabTurnRegistry = createTabTurnRegistry((_key, viewId) =>
+      globalTurnDepsForRegistry?.(
+        viewId,
+        durableTabsRef.current.find((t) => t.id === viewId)?.threadId ?? ''
+      ) ?? ({} as ChatTurnRuntimeDeps)
+    );
   }
   turnRegistryRef.current = globalTabTurnRegistry;
 
@@ -1115,7 +1130,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       if (!targetTab) return;
 
       const isRunning =
-        turnRegistryRef.current?.peek(tabId)?.isRunning() ||
+        turnRegistryRef.current?.peek(conversationKeyForTab(tabId))?.isRunning() ||
         tabRuntimes.get(tabId)?.status === 'processing';
 
       const doDelete = async () => {
@@ -1252,7 +1267,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       pendingConfirmation: null,
       confirmationResolver: undefined,
     });
-    turnRegistryRef.current?.peek(activeTabId)?.resolveApproval(confirmed);
+    turnRegistryRef.current?.peek(conversationKeyForTab(activeTabId))?.resolveApproval(confirmed);
     setTurnRevision((prev) => prev + 1);
   }, [activeTabId]);
 
@@ -1267,7 +1282,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
   const runtimeTabId = activeRuntimeTabId;
   // `turnRevision` forces a re-read of the registry after every runtime publish.
   const activeTurnRuntime = useMemo(
-    () => turnRegistryRef.current?.peek(activeRuntimeTabId),
+    () => turnRegistryRef.current?.peek(conversationKeyForTab(activeRuntimeTabId)),
     [activeRuntimeTabId, turnRevision, tabRuntimes.snapshot]
   );
   const activeToolEvents = activeRuntime?.toolEvents ?? [];
@@ -1295,7 +1310,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     // started yet, so aborting it cannot cancel anything — drop the tab's prelude token so the
     // staged turn can never start, and release the staged UI now rather than when the awaited
     // prelude finally returns.
-    if (!turnRegistryRef.current?.peek(activeRuntimeTabId)?.isRunning()) {
+    if (!turnRegistryRef.current?.peek(conversationKeyForTab(activeRuntimeTabId))?.isRunning()) {
       preludeTokenRef.current.delete(activeRuntimeTabId);
       markPrelude(activeRuntimeTabId, false);
     }
@@ -1303,7 +1318,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     // the registry, then abort the local turn. Idempotent if the runtime already did it.
     cancelRunningToolsForTab(activeRuntimeTabId);
     abortHostTurn(activeRuntimeTabId);
-    turnRegistryRef.current?.abortTab(activeRuntimeTabId);
+    turnRegistryRef.current?.abort(conversationKeyForTab(activeRuntimeTabId), 'user-stop');
     aiTurnManager.abortTurn(activeRuntimeTabId);
     runtime?.requestController?.abort();
     runtime?.confirmationResolver?.(false);
@@ -1447,13 +1462,13 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     // A prelude in flight counts as in-flight: the runtime is still idle, so without this a second
     // send would supersede a turn whose prompt was already assembled and about to start.
     if (
-      turnRegistryRef.current?.peek(turnTabId)?.isRunning() ||
+      turnRegistryRef.current?.peek(conversationKeyForTab(turnTabId))?.isRunning() ||
       preludeTabs[turnTabId]
     ) {
       return;
     }
 
-    const runtime = turnRegistryRef.current!.get(turnTabId, turnTab.threadId ?? activeThreadId ?? '');
+    const runtime = turnRegistryRef.current!.get(conversationKeyForTab(turnTabId), turnTabId, () => turnDepsRef.current!(turnTabId, turnTab.threadId ?? activeThreadId ?? ''));
     tabRuntimes.initialize(turnTabId, turnTab.threadId ?? activeThreadId ?? '');
     tabRuntimes.patch(turnTabId, {
       error: null,
@@ -2193,7 +2208,7 @@ ${systemInstruction.trim() ? `\nBelow is the ground-truth context of the current
       return;
     }
     const tabRuntime = tabRuntimesRef.current.get(runtimeTabId);
-    const turnRuntime = turnRegistryRef.current?.peek(runtimeTabId);
+    const turnRuntime = turnRegistryRef.current?.peek(conversationKeyForTab(runtimeTabId));
     const text = tabRuntime?.lastSubmittedText ?? '';
     if (!text || !turnRuntime) return;
     tabRuntimesRef.current.patch(runtimeTabId, { status: 'processing', error: null });

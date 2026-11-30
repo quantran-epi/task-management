@@ -26,6 +26,10 @@ const CHAT_TWO = '💬 Cuộc trò chuyện #2';
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+vi.mock('../../src/components/ui/message', () => ({
+  useMessage: () => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }),
+}));
+
 describe('AIChatDrawer multi-tab isolation', () => {
   let db: TaskPlannerDatabase;
   let streamSignals: AbortSignal[];
@@ -190,7 +194,7 @@ describe('AIChatDrawer multi-tab isolation', () => {
     expect(streamSignals[0]?.aborted).toBe(false);
   });
 
-  it('unmounting the drawer aborts every tab request', async () => {
+  it('unmounting the drawer leaves every tab request running', async () => {
     await seedTabs({ analysisMode: true });
     hangStream();
     const { unmount } = render(
@@ -206,8 +210,8 @@ describe('AIChatDrawer multi-tab isolation', () => {
     await waitFor(() => expect(streamSignals).toHaveLength(2));
 
     unmount();
-    expect(streamSignals[0]?.aborted).toBe(true);
-    expect(streamSignals[1]?.aborted).toBe(true);
+    expect(streamSignals[0]?.aborted).toBe(false);
+    expect(streamSignals[1]?.aborted).toBe(false);
   });
 
   it('keeps a composer draft per tab across tab switches', async () => {
