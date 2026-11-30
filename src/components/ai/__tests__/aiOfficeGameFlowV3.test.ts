@@ -146,7 +146,12 @@ describe('office flow v3 — CEO → Leader', () => {
     const sendCoordinator = readFileSync('src/services/ai/office/teamRunCoordinator.ts', 'utf8');
     expect(flow).toContain('replyToId');
     expect(sendCoordinator).toContain('correlation?.replyToId ? { replyToId: correlation.replyToId }');
-    expect(sendCoordinator).toContain('correlation?.assignmentId ? { assignmentId: correlation.assignmentId }');
+    // Dual-write: the correlation assignment id now lands on both columns; the routing
+    // invariant (NeedInput reply keeps BOTH replyToId and assignmentId) is unchanged. Pin the
+    // full conditional so a dropped ternary guard (writing unconditionally) fails here.
+    expect(sendCoordinator).toContain(
+      '...(correlation?.assignmentId\n          ? { assignmentId: correlation.assignmentId, logAssignmentId: correlation.assignmentId }\n          : {}),'
+    );
     const css = readFileSync('src/components/ai/aiOfficeGame.css', 'utf8');
     const railRule = css.split('\n').find((line) => line.startsWith('.ai-office-game__leader-rail {')) ?? '';
     expect(railRule).not.toContain('position: absolute');

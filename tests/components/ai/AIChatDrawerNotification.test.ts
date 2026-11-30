@@ -25,6 +25,12 @@ describe('AIChatDrawer - Desktop Notification on completion', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    // Intent routing can fall through to completeJson -> fetch; a real DNS/TLS round-trip
+    // races the assertions (the config endpoint here is a real-looking host). No case in this
+    // file depends on the network, so fail fast instead.
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      throw new Error('network disabled in AIChatDrawerNotification tests');
+    }));
     vi.spyOn(graphitiMcpClient, 'getGraphitiMcpToolDefinitions').mockResolvedValue([]);
     vi.spyOn(nineRouterTokenService, 'getNineRouterApiKey').mockResolvedValue('test-api-key');
     vi.spyOn(nineRouterTokenService, 'getNineRouterConfig').mockResolvedValue({
@@ -46,6 +52,7 @@ describe('AIChatDrawer - Desktop Notification on completion', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     clearGroundedTurnTestHooks();
     if (originalHidden) {
       Object.defineProperty(Document.prototype, 'hidden', originalHidden);
@@ -100,10 +107,13 @@ describe('AIChatDrawer - Desktop Notification on completion', () => {
     fireEvent.click(screen.getByLabelText('Gửi tin nhắn'));
 
     await waitFor(() => {
+      // 261126-1q1-02 made `deeplink` part of every notification payload by design. Pin the
+      // EXACT shape so an extra or missing key fails: the drawer owns 4 keys, no more.
       expect(desktopNotification.sendDesktopNotification).toHaveBeenCalledWith({
         title: `${APP_NAME} AI`,
         body: mockResponseText,
         tag: 'ai-turn-finished',
+        deeplink: '#/dashboard',
       });
     });
   });
@@ -141,6 +151,7 @@ describe('AIChatDrawer - Desktop Notification on completion', () => {
         title: `${APP_NAME} AI`,
         body: 'A'.repeat(120) + '...',
         tag: 'ai-turn-finished',
+        deeplink: '#/dashboard',
       });
     });
   });

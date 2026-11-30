@@ -340,7 +340,9 @@ describe('BudgetTopUpModal', () => {
     render(<BudgetTopUpModal {...baseProps} onConfirm={onConfirm} />);
 
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '2000' } });
-    expect(screen.getByText(/Ngân sách mới: 12000 token/)).toBeInTheDocument();
+    // Same `toLocaleString` formatting as the usage rows above ("8,000 token"), so the
+    // preview is 12,000 — the old assertion pinned the unformatted number.
+    expect(screen.getByText(/Ngân sách mới: 12,000 token/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('budget-topup-confirm'));
     expect(onConfirm).toHaveBeenCalledWith(2000);

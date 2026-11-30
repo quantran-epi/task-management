@@ -240,9 +240,13 @@ describe('AIChatDrawer multi-tab isolation', () => {
     });
 
     await openTab(CHAT_TWO);
-    expect(
-      (screen.getByLabelText('Nội dung tin nhắn trò chuyện AI') as HTMLTextAreaElement).value
-    ).toBe('');
+    // The composer is re-keyed to the new tab's runtime after the durable tab/thread read
+    // resolves, so the blank value arrives on a later tick than the tab's aria-selected.
+    await waitFor(() =>
+      expect(
+        (screen.getByLabelText('Nội dung tin nhắn trò chuyện AI') as HTMLTextAreaElement).value
+      ).toBe('')
+    );
 
     await openTab(CHAT_ONE);
     await waitFor(() =>

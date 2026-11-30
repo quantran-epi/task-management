@@ -121,7 +121,9 @@ describe('AIChatDrawer retry reuses the original user row (D-14)', () => {
       throw new Error('network disabled in AIChatDrawer tests');
     }));
     dispatches = [];
-    failNext = 2;
+    // Exactly one transport failure, then success: the engine has no automatic multi-attempt
+    // retry — a second attempt only happens when the user presses "Thử lại".
+    failNext = 1;
     db = new TaskPlannerDatabase(`retry-${Date.now()}-${Math.random()}`);
     await db.open();
     await db.changeRequests.add({
@@ -192,6 +194,29 @@ describe('AIChatDrawer retry reuses the original user row (D-14)', () => {
     expect(retriedUsers).toHaveLength(1);
   });
 
+  it('surfaces a second transport failure on retry instead of hanging', async () => {
+    // The engine has no automatic retry, so TWO failures are needed for "retry also fails":
+    // the first turn fails once, the user's retry fails once more.
+    failNext = 2;
+    const { first } = await seedTabs();
+    render(<AIChatDrawer open onClose={() => {}} db={db} activeScope={SCOPE} />);
+    await openTab(CHAT_ONE);
+
+    submit('Lỗi cả hai lần');
+    await waitFor(() => expect(turnStarts()).toHaveLength(1));
+    await waitFor(() => expect(screen.getByTestId('inline-api-error-card')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByLabelText('Thử lại'));
+
+    await waitFor(() => expect(turnStarts()).toHaveLength(2));
+    // Still failed: the card is back, no fake assistant row, and the composer is usable again.
+    await waitFor(() => expect(screen.getByTestId('inline-api-error-card')).toBeInTheDocument());
+    expect(await assistantRows(first.threadId)).toHaveLength(0);
+    expect(await userRows(first.threadId)).toHaveLength(1);
+    expect(screen.queryByText(/Phản hồi sau khi thử lại/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Nội dung tin nhắn trò chuyện AI')).not.toBeDisabled();
+  });
+
   it('retries a failed assistant-only turn without resurrecting failed output', async () => {
     const { first } = await seedTabs();
     render(<AIChatDrawer open onClose={() => {}} db={db} activeScope={SCOPE} />);
@@ -213,7 +238,7 @@ describe('AIChatDrawer retry reuses the original user row (D-14)', () => {
     await waitFor(() => expect(screen.getByTestId('inline-api-error-card')).toBeInTheDocument());
 
     await openTab(CHAT_TWO);
-    failNext = 2;
+    failNext = 1;
     submit('Câu hỏi của tab B');
     await waitFor(() => expect(turnStarts()).toHaveLength(2));
     await waitFor(() => expect(screen.getByTestId('inline-api-error-card')).toBeInTheDocument());

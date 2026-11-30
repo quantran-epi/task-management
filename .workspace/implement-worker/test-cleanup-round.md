@@ -1,0 +1,113 @@
+# Đợt dọn test pre-existing — lý do từng thay đổi
+
+Mỗi mục: test cũ sai ở đâu → hành vi đúng theo đâu → đổi thành gì.
+Mục đích: code-reviewer soi test-pass-giả.
+
+## 1. `tests/ai/AIChatDrawerRetry.test.tsx`
+
+- `failNext = 2 → 1` (2 chỗ). Sai: comment cũ nói "orchestrator retries once without tools on a
+  stream error", nhưng `chatTurnRuntime.start()` không có auto-retry — nó gọi `deps.runLoop` đúng
+  một lần; lượt thử lại chỉ xảy ra khi user bấm "Thử lại". Với `failNext = 2`, lượt đầu fail 1 lần
+  rồi thành công ngay trong mock ⇒ test chờ error card không bao giờ tới (đó là flaky/timeout cũ).
+- Test mới `surfaces a second transport failure on retry instead of hanging`: `failNext = 2` để
+  fail cả lượt đầu lẫn lượt retry, assert không có assistant row giả, không có text thành công,
+  composer mở lại, user row đúng 1. Giữ coverage "retry cũng fail".
+
+## 2. `tests/components/ai/AIChatDrawerNotification.test.ts`
+
+- Stub `globalThis.fetch` reject trong `beforeEach`, `vi.unstubAllGlobals()` trong `afterEach`:
+  `routeIntent → completeJson` đi ra fetch thật (DNS/TLS ~90s) làm suite flaky. Không case nào
+  trong file cần network.
+- Assert exact payload thay `objectContaining`: drawer luôn gửi đúng 4 key
+  `{title, body, tag, deeplink:'#/dashboard'}` (`notifyIfBlurred`, AIChatDrawer.tsx:1370-1377).
+  `objectContaining` che mất key thừa/thiếu; pin exact mới giữ nghĩa.
+- 2 fail trước đó là do network + field `deeplink` mới (`9adabcf0`), không phải logic sai.
+
+## 3. `src/components/ai/__tests__/aiOfficeGameFlowV3.test.ts`
+
+- Source-assert cũ tìm chuỗi phẳng `assignmentId: correlation.assignmentId` (không còn tồn tại).
+  Code thật (`teamRunCoordinator.ts:3360-3363`, dual-write từ `a2d3bca94`) là ternary
+  `...(correlation?.assignmentId ? { assignmentId, logAssignmentId } : {})`. Assert cũ vừa
+  không khớp vừa mất guard conditional. Đổi sang pin nguyên khối ternary (giữ cả 3 dòng), nên nếu
+  ai bỏ ternary ghi vô điều kiện thì fail.
+
+## 4. `tests/ai/AIChatDrawerIsolation.test.tsx`
+
+- "keeps a composer draft per tab across tab switches": assert draft ngay sau `openTab(CHAT_TWO)`;
+  tab switch là async (durable tab + runtime seed) nên flaky. Bọc `waitFor` cho assert draft —
+  không đổi nghĩa.
+
+## 5. `tests/ai/AIChatDrawerGroundedWiring.test.tsx` (27 fail)
+
+Root cause: commit `38fcd9ed` (plan 261126-diw) **xoá hẳn nhánh grounded khỏi đường submit** của
+drawer — `runGroundedTurn`/`executeGroundedTurn` không còn call site trong `src` (chỉ Telegram
+worker dùng `runGroundedTurn`), `setRoutedScopeByTab` chỉ còn được gọi với `{}`,
+`setTransientClarifyMessage` chỉ còn `null`. Chat luôn đi `registry.submit → orchestrator loop`.
+27 case cũ đều assert hook `setGroundedTurnTestHooks({runGroundedTurn})` được gọi ⇒ test đúng ý
+định cũ, code chủ ý bỏ.
+
+Behaviour còn sống (và được test lại trong file mới):
+- Render path của grounding đã persist: `GroundedAnswerCard`, `EvidenceOnlyCard`,
+  `ScopeChipsBar`? (xem dưới), `SeedEntityCard`, citation chip → QuickPreview.
+- `synthesizeFromStoredEvidence` qua nút "Tạo câu trả lời từ bằng chứng" (hook còn dùng thật).
+- `onFindRelated` → `handleSendTurn` fixed copy (còn dùng thật).
+- Tool-event `retrieve_knowledge` = `NO_PUBLISHED_SETS` → system row với
+  `KNOWLEDGE_SERVER_EMPTY_NOTICE` (AIChatDrawer.tsx:763-779, còn sống).
+- Conventions global đi vào system prompt lượt thường (còn sống).
+
+Case bị xoá vì hành vi không còn tồn tại trong code (báo coordinator, không phải skip):
+- `6. Intent clarification`: `clarify_intent` của grounded pipeline; `clarifyByTab` không còn
+  writer nào ngoài `null` ⇒ drawer không bao giờ hỏi lại ý định. Component
+  `IntentRoutingPrompt` vẫn được test riêng (`GroundedAnswerCard.test.tsx` #23).
+- `15. ScopeChipsBar renders after routing`: `routedScopeByTab` không còn writer ⇒ bar không bao
+  giờ hiện ở drawer. Component test riêng: `GroundedAnswerCard.test.tsx` #24. (Dead state này nên
+  được dọn khỏi drawer ở wave sau — ngoài phạm vi file test.)
+- `16. Pure query_knowledge with live MCP citations`: nhánh grounded submit đã bỏ; render path
+  của cùng dữ liệu phủ bởi case 14 + `GroundedAnswerCard.test.tsx`.
+- `grounded server_empty with localFallback…`: fallback row do nhánh đã bỏ ghi; thay bằng render
+  path `LOCAL_FALLBACK_SYNTHESIS` (banner "local" đúng authority local).
+- `3b. scope change discards a resolving pipeline`: pipeline không còn; scope change giờ chỉ
+  `releaseView` (conversation chạy tiếp — DESIGN §C "Drawer unmount không huỷ", requirement 8).
+  Thay bằng test: scope change không abort lượt đang chạy.
+
+## 6. `tests/ai/ActiveAiTurnIndicator.test.tsx` — budget preview
+
+`BudgetTopUpModal` render `Ngân sách mới: ${(budget + added).toLocaleString()} token`, cùng
+`toLocaleString` như các dòng "Đã dùng"/"Ngân sách hiện tại" ngay trên. Test cũ assert
+`12000` (không dấu phẩy) ⇒ sai, không phải code sai. Đổi thành `12,000` (giữ format tiền tệ
+nhất quán trong modal).
+
+## 7. Rewrite `GroundedWiring` — file mới
+
+File mới `AIChatDrawerGroundedWiring.test.tsx` (14 case) thay 29 case cũ. Chi tiết case cũ ↔
+mới ở mục 5. Không case nào dùng `.skip`/`.todo`; phần lớn là render path của grounding đã
+persist (chạy được độc lập với pipeline submit đã bị xoá), cộng 3 case ownership (close/unmount/
+scope-change không abort; Stop không tạo assistant row, không vẽ error card).
+
+Case "Stop" lấy từ case cũ `a turn stopped mid-grounding…` nhưng khẳng định đúng hành vi còn
+sống: Stop khi loop treo ⇒ `aborted`, không `inline-api-error-card`, không assistant row.
+
+## Ghi chú: case bị xoá cần coordinator xác nhận
+
+Các case dưới đây assert hành vi **không còn tồn tại trong code** (không phải test yếu đi để pass):
+
+- grounded submit routing (`runGroundedTurn` được gọi khi gửi) — bị bỏ bởi `38fcd9ed`.
+- `clarify_intent` (IntentRoutingPrompt hiện trong drawer sau khi gửi) — `clarifyByTab` không
+  còn writer. Component vẫn test riêng `GroundedAnswerCard.test.tsx` #23.
+- `ScopeChipsBar` "Đang tra cứu:" sau routing — `routedScopeByTab` không còn writer (dead state
+  trong drawer, nên dọn ở wave sau, ngoài phạm vi test). Component test riêng #24.
+- server_empty grounded + localFallback row (nhánh submit đã bỏ) — thay bằng render path
+  `LOCAL_FALLBACK_SYNTHESIS`.
+- scope change discards a resolving pipeline — không còn pipeline; thay bằng
+  "scope change không abort lượt" (đúng requirement 8 / DESIGN §C).
+
+## 8. BUG THẬT phát hiện khi dọn: `onFreshLookup` không tới card
+
+`AIChatDrawer` dựng `groundedCallbacks.onFreshLookup` (gọi `handleSendTurn(lastSubmittedText)`),
+`GroundedAnswerCardCallbacks` khai báo `onFreshLookup`, `GroundedAnswerCard` vẽ nút "Tra cứu lại"
+khi có `onFreshLookup` — nhưng `ChatMessageBubble` **không truyền** prop này xuống card. Nút không
+bao giờ render ⇒ người dùng mất chức năng tra cứu lại sau một câu trả lời không đạt.
+
+Sửa: `src/components/ai/ChatMessageBubble.tsx` thêm `onFreshLookup={() => groundedCallbacks?.onFreshLookup?.()}`.
+Test pin: `"Tra cứu lại" re-sends the last prompt as a fresh turn` (seed card `NO_EVIDENCE` +
+một lượt thật để có `lastSubmittedText`, click ⇒ loop dispatch lần 2 với đúng prompt cũ).
