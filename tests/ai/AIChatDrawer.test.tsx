@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { cleanup, configure, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ChatHeader } from '../../src/components/ai/ChatHeader';
 import { AIChatDrawer, TURN_STATUS_TO_TAB } from '../../src/components/ai/AIChatDrawer';
 import * as orchestrator from '../../src/services/ai/aiOrchestratorLoop';
@@ -19,6 +19,13 @@ import {
 vi.mock('../../src/utils/pptxExport', () => ({
   exportPresentationAsFile: vi.fn(),
 }));
+
+// Merged six-suite runs put this 30-case drawer suite under load: first paint + Dexie hydrate
+// can exceed Testing Library's 1s default, so `waitFor`/`findBy*` flake only in the merged run
+// (observed once in 9 runs on its own, 0 fail when the file runs alone). Same dose and
+// rationale as AIChatDrawerGroundedWiring.test.tsx. `configure` is per-file because vitest
+// isolates each test file's module state; no global default is changed.
+configure({ asyncUtilTimeout: 5000 });
 
 describe('ChatHeader', () => {
   it('displays title, popout button, pin toggle, and more options', () => {
