@@ -498,7 +498,7 @@
 }
 .ai-office-game__chat-head {
   display: grid;
-  grid-template-columns: auto auto minmax(28px, 1fr) auto;
+  grid-template-columns: auto auto minmax(28px, 1fr) auto auto;
   grid-template-areas: 'clear close avatar name switch';
   align-items: center;
   gap: 8px;
