@@ -158,3 +158,52 @@ gọi nó với content raw) — coordinator đã xác nhận design sai, giữ 
 - Bỏ mask ở CẢ HAI nơi thì case vẫn XANH, vì `appendTeamMessageRow` mask hộ ở choke point.
   Nếu ai "đơn giản hoá" mutation thành bỏ cả hai rồi thấy xanh mà tưởng test yếu, đó là
   hiểu nhầm — test đang chứng minh đúng thứ nó cần (hai projection cùng một chuỗi đã mask).
+
+## Môi trường: verify trên `git archive` (cây sạch, không lọt `form.tsx`)
+
+`src/components/ui/form.tsx` là WIP của người khác trong working tree; muốn verify đúng cái
+mình commit thì export HEAD ra chỗ khác. Làm đúng thứ tự sau, **lần đầu mất 10 phút vì thiếu
+`fs.allow`** (vitest báo `Error: Denied ID …/node_modules/pdfjs-dist/…?url`):
+
+```bash
+V=/tmp/verify-xxx && rm -rf $V && mkdir -p $V
+git archive HEAD | tar -x -C $V
+ln -sfn /Users/tranducquan/Working/Personal/task-management/node_modules $V/node_modules
+cp vite.config.ts $V/ && cp tests/setup.ts $V/tests/
+# BẮT BUỘC: thêm fs.allow (archive trỏ node_modules qua symlink ra ngoài root)
+python3 - <<'PY'
+p='/tmp/verify-xxx/vite.config.ts'
+s=open(p).read().replace("  server: {\n    port: 5173,", "  server: {\n    fs: { allow: ['/tmp/verify-xxx', '/Users/tranducquan/Working/Personal/task-management'] },\n    port: 5173,")
+open(p,'w').write(s)
+PY
+cd $V && npx vitest run <paths>
+```
+
+Không có `fs.allow` ⇒ mọi suite import gián tiếp `pdfjs-dist` fail collect với `Denied ID`,
+trông như lỗi code nhưng là lỗi cấu hình.
+
+**Bẫy khác:** repo KHÔNG có `.prettierrc`. `npx prettier --write` sẽ đổi toàn bộ dấu nháy
+sang `"` và bọc lại mọi call trong file — đừng chạy, dùng patch tay (`python3` replace) cho
+file 1.000+ dòng như `teamTools.test.ts` / `aiTeamRepo.test.ts`.
+
+## Task 3.6/3.7/3.8 — dọn test đỏ pre-existing
+
+Ba wave liền nhau, cùng nguyên tắc: **xác định code sai hay test sai trước khi sửa**, và
+test sửa xong phải **chặt hơn**, không lỏng hơn.
+
+| Commit | Nội dung | Mutation đã đo |
+|---|---|---|
+| `2e5a558a` | 19 fail `tests/services/ai/office`: list tool exact 14, `-n '20'` quote, 1 nhãn/field cho WR-01/03, `byCreatedAt` tie-break `id` (tách `src/utils/sortByCreatedAt.ts`), seed lead thứ hai bằng `db.aiLeads.add()` + 2 case khoá `MAX_LEADS` | bỏ tie-break ⇒ unit đỏ; `MAX_LEADS = 2` ⇒ 2 case cap đỏ |
+| `98df5a27` | 12 fail `tests/components/settings`: `<App>` holder, mock `App.useApp()` thay static `message`/`notification`, `importOriginal` cho `timerPopout`, 2 assert stale (Tauri `send_clickable_notification`, toast text) | bỏ `<App>` ở GitHubSyncCard ⇒ case pull đỏ |
+| `beba714c` | 12 dòng pin version: bỏ "latest-pin", giữ "history-pin" (`>= 16` + comment), thay tautology bằng `CURRENT === BACKUP` + biên ±1, thêm `crMilestones` vào core-table list | xoá `crMilestones` khỏi schema ⇒ case list đỏ |
+
+**Phân loại gốc `tests/components/settings`** (3 lớp, cùng một triệu chứng):
+1. Component gọi `useMessage()`/`useNotification()` = `App.useApp()`, test render không có `<App>`.
+2. Test stub **static** `antd.message`/`antd.notification` — hook không đọc object đó, nên mock
+   chưa từng nằm trên đường gọi; assert xanh/đỏ với giá trị không ai dùng.
+3. `vi.mock(mod, () => ({ fn: vi.fn() }))` **thay cả module** ⇒ import của export khác nổ
+   `No "X" export is defined on the mock`. Sửa: `async (importOriginal) => ({ ...(await importOriginal()), fn: vi.fn() })`.
+
+Còn **~107 factory object-literal** trong `tests/` cùng lớp 3 (survey bằng
+`grep -rn "vi.mock(.*, () => ({" tests/`); chỉ đỏ khi có ai thêm import vào module bị mock.
+Đã backlog cho coordinator, KHÔNG sửa ngoài phạm vi 3.7.
