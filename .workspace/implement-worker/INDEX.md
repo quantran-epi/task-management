@@ -27,6 +27,24 @@ Trạng thái: **đang đọc DESIGN, chờ Task 1 accepted**. Chưa chạm file
 Kế hoạch chi tiết: [`task2-plan.md`](task2-plan.md) — 5 task A→E, mỗi task có files / test / điều kiện dừng / rủi ro.
 DESIGN: `.planning/quick/261201-t2a-…/DESIGN.md` Rev 5 (591 dòng) · Reviewer: `.workspace/solution-architect-reviewer/INDEX.md` §Vòng 5 (APPROVE, 3 LOW doc-only).
 
+## Định nghĩa "6 suite" chuẩn (chốt 2026-12-01, coordinator)
+
+Con số báo cáo dùng **bộ của automation-tester** (`run-q5y-suites.sh` + JSON reporter), không dùng bộ
+tôi tự gom trước đó:
+
+| # | File | Test |
+|---|---|---|
+| 1 | `tests/ai/AIChatDrawer.test.tsx` | 30 |
+| 2 | `tests/ai/AIChatDrawerGroundedWiring.test.tsx` | 17 |
+| 3 | `tests/ai/AIChatDrawerRetry.test.tsx` | 6 |
+| 4 | `tests/ai/ActiveAiTurnIndicator.test.tsx` | 14 |
+| 5 | `tests/ai/AiChatWidget.test.tsx` | 19 |
+| 6 | `src/components/ai/__tests__/aiOfficeGameFlowV3.test.ts` | 6 |
+
+Tổng **92** trên `5eea0fa5`. `tests/components/ai/AIChatDrawerNotification.test.ts` (4) vẫn chạy trong
+verify nhưng **không** tính vào con số "6 suite". `ChatMessageBubble.test.tsx` (27) cũng chạy nhưng là
+suite regression, không thuộc bộ 6.
+
 ## Đợt dọn test pre-existing (đêm 2026-11-30)
 
 | Hạng mục | Kết quả | Commit |
@@ -35,7 +53,7 @@ DESIGN: `.planning/quick/261201-t2a-…/DESIGN.md` Rev 5 (591 dòng) · Reviewer
 | BUG THẬT: `onFreshLookup` không tới card + GroundedWiring rewrite | 15/15 ×3 | `a4fcf012` |
 | Retry (failNext=1 + case retry-fail) / Notification (exact payload + fetch stub) / V3 ternary / Budget `12,000` / draft `waitFor` | ✅ | `36674aac` |
 | ChatMessageBubble export signature 6 arg | 27/27 | `4c1d7ba2` |
-| 6 suite mục tiêu | **64/64 ×3** | — |
+| Bộ tôi tự gom (KHÔNG phải chuẩn — xem §Định nghĩa) | 64/64 ×3 rồi 66/66 ×3 | — |
 | Regression: Isolation + Bubble + GroundedAnswerCard + AIChatDrawer | 111/111 | — |
 | R4 (reviewer): exact payload, ternary guard, retry-fail case | ✅ | trong `36674aac` |
 

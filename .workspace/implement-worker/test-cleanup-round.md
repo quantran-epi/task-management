@@ -146,3 +146,10 @@ asyncUtilTimeout: 5000 })` **trong file test này** (không đụng `tests/setup
 
 Case "a manually typed message still reaches the loop verbatim" thêm kiểm tra số `grounded-bubble`
 không tăng sau lượt gõ tay (đếm trước/sau vì card SEED_ONLY đã seed sẵn trên màn hình).
+
+## 13. `AIChatDrawerNotification.test.ts` — flaky quan sát 1 lần
+
+Một vòng chạy lẻ báo 1 failed / 3 passed trong suite này; **không tái lập**: 5 lần chạy liên tiếp sau đó
+4/4 xanh, và mọi run gộp (6 suite + 7 suite) đều xanh. Không có log của lần fail. Ghi nhận để reviewer
+biết — **không** tính là fail của wave, không sửa gì thêm. Đã stub `fetch` reject trong `beforeEach`
+nên nguyên nhân network đã bị loại; nếu tái xuất hiện cần log `--reporter=verbose` của lần đó.

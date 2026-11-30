@@ -9,6 +9,13 @@ Thứ tự bắt buộc: **A → B → C → D → E** (B/C/D/E đều đi qua a
 Môi trường: mọi vitest scoped chạy với `--config /tmp/vitest-shim/foreign-form.config.mts`
 (`form.tsx` là foreign WIP, không đụng). Không `git stash`. Không push.
 
+**Định nghĩa "6 suite" (chuẩn của automation-tester, chốt 2026-12-01)** — dùng đúng bộ này khi báo số:
+`tests/ai/AIChatDrawer.test.tsx` (30) + `AIChatDrawerGroundedWiring.test.tsx` (17) +
+`AIChatDrawerRetry.test.tsx` (6) + `ActiveAiTurnIndicator.test.tsx` (14) + `AiChatWidget.test.tsx` (19) +
+`src/components/ai/__tests__/aiOfficeGameFlowV3.test.ts` (6) = **92** trên `5eea0fa5`.
+`AIChatDrawerNotification.test.ts` (4) và `ChatMessageBubble.test.tsx` (27) vẫn chạy trong verify nhưng
+KHÔNG tính vào con số "6 suite".
+
 ---
 
 ## Task A — Adapter (`buildTurn` dùng chung drawer + game)
