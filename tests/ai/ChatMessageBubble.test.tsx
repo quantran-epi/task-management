@@ -296,11 +296,15 @@ describe('ChatMessageBubble', () => {
     const downloadBtn = screen.getByRole('button', { name: /Tải về/i });
     fireEvent.click(downloadBtn);
 
+    // `261128-ral` added the media map and the db handle to the signature; a file with no
+    // embedded images passes `undefined` for the map, so pin all six positions.
     expect(exportSpy).toHaveBeenCalledWith(
       '# Genuine Document Content\n- Task 1',
       'tasks.docx',
       'docx',
-      false
+      false,
+      undefined,
+      expect.anything()
     );
     expect(exportSpy).not.toHaveBeenCalledWith(
       expect.stringContaining('Hello! I have created'),

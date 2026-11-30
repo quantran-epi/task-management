@@ -111,3 +111,10 @@ bao giờ render ⇒ người dùng mất chức năng tra cứu lại sau một
 Sửa: `src/components/ai/ChatMessageBubble.tsx` thêm `onFreshLookup={() => groundedCallbacks?.onFreshLookup?.()}`.
 Test pin: `"Tra cứu lại" re-sends the last prompt as a fresh turn` (seed card `NO_EVIDENCE` +
 một lượt thật để có `lastSubmittedText`, click ⇒ loop dispatch lần 2 với đúng prompt cũ).
+
+## 9. `tests/ai/ChatMessageBubble.test.tsx` — export signature stale (pre-existing)
+
+`261128-ral` (`f4ddb354`) mở rộng `exportContentAsFile(content, filename, format, autoDownload,
+images?, db?)`; `handleDownloadGeneratedFile` truyền đủ 6 tham số. Test cũ pin 4 ⇒ luôn fail
+(không liên quan thay đổi của wave này — chứng minh bằng cách chạy trên `abac68b4`, vẫn fail 1).
+Sửa: pin đủ 6 vị trí, `images` là `undefined` khi file không có ảnh, `db` là `expect.anything()`.
