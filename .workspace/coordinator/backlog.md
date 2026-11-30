@@ -465,3 +465,45 @@ Nếu cần format: chỉ sửa tay đúng dòng, hoặc thêm `.prettierrc` ở
 `git archive` + `cp -al node_modules` ở `/tmp` ⇒ vite không resolve được `pdfjs-dist` (ngoài root).
 Worker đã workaround; cách của coordinator: `cp -al node_modules` (hardlink) đặt TRONG export, không
 symlink — hoặc symlink `knowledge-server` + để nguyên node_modules của repo. Ghi để lần sau khỏi mò.
+
+## Quy tắc pin version (chốt cho Task 3.8 và về sau)
+- Pin số **lịch sử** (test migration V33 khoá migration mang số 33; test round-trip khoá tính năng ra
+  đời ở v16) = GIỮ, kèm comment nói vì sao số đó bất biến.
+- Pin **"latest hiện tại"** (`LATEST_SCHEMA_VERSION).toBe(N)`) = BỎ literal; assert quan hệ
+  `db.verno === LATEST_SCHEMA_VERSION`. Đã đỏ liên tục 3 lần bump (V31/V32/V33).
+- `CURRENT_SCHEMA_VERSION` / `BACKUP_SCHEMA_VERSION` cùng nguồn ⇒ assert `A === B`, không assert `=== 16`
+  hai lần (tautology với hằng).
+
+## Bẫy lớn: 99 `vi.mock(<module>, () => ({ ... }))` thay cả module
+Đếm: `grep -rn "vi.mock(.*, () => ({" tests/` = **99 hit trên 103 file có vi.mock**.
+Factory object literal **thay toàn bộ module** ⇒ mọi export không liệt kê biến mất. Đây là lý do
+`TIMER_POPOUT_LABEL` biến mất ở `NineRouterConfigCard.test.tsx:6` và `GhostDevConfigCard.test.tsx:8`.
+Mẫu ĐÚNG: `vi.mock(m, async (orig) => ({ ...(await orig()), onlyStub: vi.fn() }))` (như
+`GraphitiSqlConfigCard.test.tsx:6-9`).
+KHÔNG sửa 99 chỗ này (diff khổng lồ, mỗi file có lý do riêng — nhiều mock cố ý thay cả module để cô lập
+Dexie/tauri). Chỉ sửa file đỏ. Nhưng bẫy này sẽ đỏ tiếp mỗi khi module thật thêm export mới.
+Ghi nhận: nếu muốn dọn thật thì làm theo lô, mỗi file có test chứng minh, không gộp vào task nhỏ.
+
+## Bài học: "pin literal để bump không lọt" là lập luận sai trong thực tế repo này
+`validateBackup.test.ts:154` có comment "Keep this a LITERAL pin so a bump cannot slip by". Nhưng
+V31/V32/V33 đều bump mà pin vẫn đỏ và vẫn không được cập nhật — friction không tạo ra quyết định có ý
+thức, chỉ tạo test đỏ bị bỏ qua. Pin number chỉ có giá trị khi nó là **sự kiện lịch sử** ("migration
+mang số 33", "tính năng game ra đời ở v16") — còn "latest hiện tại là N" thì phải biểu diễn bằng quan
+hệ (`verno === LATEST_SCHEMA_VERSION`, `CURRENT === BACKUP`).
+
+## `schemaV15Migration.test.ts:132` — test stale, KHÔNG phải regression (ca thứ 20)
+`SystemTypeSchema` đổi từ enum cố định sang regex mở ở `99b295a7` (261116-e64): loại hệ thống do người
+dùng tự định nghĩa, validate bằng `SYSTEM_TYPE_VALUE_PATTERN` (`src/validation/schemas.ts:149-157`).
+Test dùng `type: 'INVALID_TYPE'` — chuỗi HOA + gạch dưới, **khớp regex hợp lệ** ⇒ không throw.
+Đây là test đúng ý đồ cũ (enum đóng), không phải bug code.
+Fix khi ai chạm file: đổi fixture sang chuỗi thật sự vi phạm pattern (vd `'invalid type'` có dấu cách
+thường), hoặc bỏ case vì nó đang khẳng định một ràng buộc đã bị thay có chủ ý.
+KHÔNG sửa trong Task 3.8 (ngoài phạm vi version pin).
+
+## Telegram bridge CHẾT lúc ~05:00, 3 tin kẹt tới 05:51 (đã khôi phục)
+Triệu chứng: `outbox/` có 3 file từ 05:00/05:20/05:45; `ps` không có `telegram-bridge.mjs` (chỉ còn
+watcher). Watcher đọc inbox, KHÔNG gửi outbox ⇒ im lặng hoàn toàn, đúng kiểu hỏng khó thấy.
+Đã `nohup node scripts/telegram-bridge.mjs >> /tmp/telegram-bridge.log 2>&1 &`, drain 3 tin.
+Một tin bị Telegram trả 400 ở parse_mode HTML ⇒ bridge tự retry plain text (cơ chế có sẵn, hoạt động).
+BÀI HỌC: kiểm `ps aux | grep telegram-bridge` mỗi lần báo cáo, không chỉ kiểm outbox rỗng.
+Nếu muốn tự phục hồi: launchd/cron restart, chưa làm vì ngoài phạm vi.
