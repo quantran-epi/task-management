@@ -1,7 +1,9 @@
 # Báo cáo đêm 2026-12-01 — Unified AI Engine (Phase 2)
 
-Branch `pre-v1.6-baseline`. **ĐÃ PUSH `c8497be8..c8459f79` (8 commit).**
+Branch `pre-v1.6-baseline`. HEAD `beba714c` (+ docs), đã push tới `origin`.
 Sếp đọc phần "Cần sếp quyết" trước.
+
+Đã push đêm nay: Task 3 (8 commit `d8eef052..c8459f79`) + dọn nợ test (`2e5a558a`, `beba714c`).
 
 ## Cần sếp quyết
 
@@ -12,6 +14,14 @@ Fix đêm nay chỉ đóng leak *về sau*. Muốn làm sạch dữ liệu cũ t
 **2. PAN dính liền chữ số, không separator, vẫn lọt** (`số thẻ 14111111111111111`).
 Giới hạn regex gốc. **Đừng** sửa bằng "trượt mọi cửa sổ Luhn": Luhn pass ~10%/cửa sổ ⇒ mask oan
 64–97% ID 16–20 số. Muốn làm phải kèm bảng IIN prefix.
+
+**3. Ảnh base64 trong backup không mask được ở tầng text.** `generatedFiles[].images[].data` đi vào
+backup nguyên. Nếu AI sinh ảnh chụp bảng dữ liệu có PAN thì ảnh đó raw. Muốn đóng phải chặn ở tầng tool
+hoặc cảnh báo khi export có ảnh.
+
+**4. Task 4 (team → registry) đã chốt hướng BỌC — chờ sếp duyệt.** Architect xác nhận scheduler giữ
+owner admission; thêm factory định tuyến ~50 dòng, zero behavior change (không có đường production nào
+mở drawer `type:'team'`). Chi tiết `.workspace/coordinator/handoff-task4.md`.
 
 ## Canary 14 bước trên `c8459f79` — PASS TOÀN BỘ
 
