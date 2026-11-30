@@ -67,7 +67,20 @@ Task 2 — adapter 3 shell (A→E): **CODE XONG**, chờ 2 verdict review (D, E)
 - UAT đợt 1 PASS trên `51929b55` (6/6, pageErrors []). Đợt 2 (DLP canary, backup v16, persistence reload, clear/cascade) đang chạy trên `22352dd8`.
 - Known pre-existing: `schemaV27/V31Migration` pin 30/31 vs LATEST 33; flake `keeps a composer draft per tab` ~1/10 (có từ `e211f5c4`).
 - Backlog: dead grounded surface, `compactChatHistory`/`gameToolsForTurn` (đã xoá gameToolsForTurn), 6 import cycle cũ, `--danger` contrast, `telegram chatId` bridge log.
-Task 3 (team → registry) / Task 4: chưa bắt đầu.
+Task 3 — **ĐỊNH NGHĨA LẠI + XONG** (`d8eef052`, 2026-12-01): "team → registry" là tên **sai/quá rộng**
+(architect Rev 9e). Task 3 đúng nghĩa = **đưa writer team về một cửa ghi**, và việc đó đã hoàn tất:
+`teamTranscriptRepo.ts` 4 creation site mask một lần dùng cùng chuỗi cho chat row + log row, choke point
+`teamEventLog.buildTeamMessageRow` mask (phủ `appendMessage` log-only), `supersede` không mask;
+allowlist `ponytail: Task 3` = **0 hit** trên `src`+`tests`.
+
+**Task 4 (mới) — "team → registry": CHƯA LÀM, để khi có người review chéo.** Lý do không làm đêm:
+`teamRunCoordinator.ts` (4791 dòng) sở hữu trọn vòng đời turn qua **ba cổng** — `scheduler.acquire`,
+`leadTurnChain`, `agentDeferreds` — cộng `assignmentControllers`/`retiredAssignmentIds`/
+`finalizeAttempt`. Đưa turn vào registry sẽ là **owner thứ hai** cho cùng một turn
+(vỡ §0.2 của Task 2 design và post-condition Phase 1) và tạo 3 lớp serialize tranh nhau
+(registry per-key + scheduler + leadTurnChain) với thứ tự không ai định nghĩa.
+**Điều kiện tiên quyết trước khi viết design Task 4:** chốt scheduler bị registry **thay** hay chỉ
+**bọc** — không chốt điểm đó thì design sẽ sai hướng.
 
 ## Phase 3 — routing/history/UAT (CHƯA LÀM)
 
