@@ -523,3 +523,13 @@ Nếu muốn tự phục hồi: launchd/cron restart, chưa làm vì ngoài ph�
 ⇒ đĩa còn 4.1GB. Đã xoá 4 export của worker.
 Quy tắc: export phải xoá NGAY sau khi verify (`rm -rf /tmp/xNN` cùng lệnh với lần chạy cuối). Không
 để export qua đêm. `/tmp/debt` của tester đang chạy nên giữ.
+
+## Survey đầy đủ: `vi.mock` object-literal factory — `f5f72394`
+File: `.workspace/implement-worker/mock-factory-survey.md` (16.6KB, bảng 44 dòng).
+Số đo chính xác bằng script: **220** `vi.mock(` trong `tests/`; **98** factory object-literal trên
+**64 file** / **52 module**; **113** đã dùng `importOriginal` (an toàn); **44 factory ĐANG che ≥1 runtime
+export** ⇒ đây là danh sách landmine thật, không phải cả 98.
+Chỉ đỏ khi có ai thêm import vào module bị mock. KHÔNG sửa hàng loạt: mỗi file có lý do riêng (nhiều mock
+cố ý thay cả module để cô lập Dexie/tauri).
+Fix khi chạm file vì việc khác:
+`vi.mock(m, async (orig) => ({ ...(await orig()), onlyStub: vi.fn() }))`.
