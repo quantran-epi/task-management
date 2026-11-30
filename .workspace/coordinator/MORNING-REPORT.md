@@ -62,6 +62,9 @@ Việc "team → registry" tách thành Task 4, **cố ý không làm đêm** �
 | 3.3 | Header chat 2 hàng ở ≤560px, tên nhóm không bị bóp (2.25px → 150px) | `ac55ef72` |
 | 3.4 | Modal nhập backup: TOO_OLD/TOO_NEW/hỏng thật là 3 trạng thái loại trừ; envelope không in "N/A"; nhãn lỗi tiếng Việt | `778301f1` |
 | 3.5 | `saveRuntimeTeamMessage` gate cả `generatedFiles[].content` + `grounding` (trước đó 2 field này raw) | `a5424a6d` → `c8459f79` |
+| 3.6 | Dọn 19 test đỏ pre-existing ở `tests/services/ai/office` — 4 nguyên nhân gốc, có 1 code smell thật (`byCreatedAt`) | `2e5a558a` |
+| 3.8 | Dọn 12 dòng pin version stale: bỏ literal "latest", giữ số lịch sử | `beba714c` |
+| 3.7 | Dọn 11 test đỏ `tests/components/settings` (thiếu `<AntApp>` + mock sai kiểu) | *đang chạy* |
 
 ### Bug thật bắt được trong đêm (đều có test + mutation proof)
 
@@ -84,8 +87,7 @@ Việc "team → registry" tách thành Task 4, **cố ý không làm đêm** �
 ### Verify
 
 - Cây sạch (`git archive c8459f79`): **211/212** trên backup + DLP + modal + team repo suites.
-  Fail duy nhất `officeBackup: expected 16 to be 14` — **pre-existing**, đã truy ra pin stale từ
-  `828ce9a6` (`LATEST` pin sai từ trước wave: thực tế 31, test pin 30).
+  Fail duy nhất `officeBackup: expected 16 to be 14` — **đã dọn ở `beba714c`**.
 - `git diff --check` sạch. Secret sweep toàn bộ 8 commit: 0 hit.
 - `tsc --noEmit`: chỉ `src/components/ui/form.tsx` — **WIP của session khác**, HEAD không có import đó.
   Xác nhận trên cây sạch: 0 lỗi.
