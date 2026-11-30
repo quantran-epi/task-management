@@ -83,6 +83,25 @@ Việc "team → registry" tách thành Task 4, **cố ý không làm đêm** �
 2. Phase 3 — routing hai chiều, history view, seen/cursor, background lifecycle, UAT với LLM thật + Oracle thật.
 3. Quyết định về việc quét row raw cũ (mục "Cần sếp quyết" #1).
 
+## Canary 14 bước trên `c8459f79` — PASS TOÀN BỘ
+
+`allPass: true`, `failures: []`, `pageErrors: []`, ~9 phút, Chrome thật + IndexedDB thật.
+
+| Bước | Kết quả đo |
+|---|---|
+| 9 | `"số thẻ 1 4111111111111111"` → `"số thẻ 1 411111••••••1111"` |
+| 10 | `"v1 4111111111111111"` → `"v1 411111••••••1111"` |
+| 11 | `"mã đơn 14111111111111113"` → **byte-identical** (đúng: không cửa sổ Luhn nào) |
+| 12 | `"mã tham chiếu 4111111111110000"` → **byte-identical** (đúng: Luhn-invalid) |
+| 13 | `chat.content === log.content` cùng chuỗi `"gửi thẻ 411111••••••1111 cho tôi"` |
+| 14 | 3 lớp mask: `content`, `generatedFiles[].content`, `grounding`; `documentId` nguyên vẹn |
+| 2 | 5 nhánh loại trừ đúng: sạch/999/5/app sai/`exportedAt:'hello'` → `hasNA:true`, `invalidDate:false` |
+
+Card render sau reload thật: `"Quy trình CYTP1002 xác thực thẻ 411111••••••1111 qua OTP [1]"`, React key không vỡ.
+
+**6 fail ở run trước đều là lỗi harness của tester**, không phải app (seed raw IDB gây treo 30 phút; thiếu
+`from`/`to`; assert sai field; đọc sai thread; fixture dùng `name` thay `filename`). Tester không sửa app lần nào.
+
 ## Bổ sung sau khi chạy thêm 3 gate
 
 - **Production build** trên cây sạch `c8459f79`: `npx vite build` **PASS 1.97s**, exit 0. Chỉ warning có

@@ -88,6 +88,8 @@ Fail duy nhất `officeBackup: expected 16 to be 14` — pre-existing.
 Review `c8459f79`: **0 BLOCKER / 0 HIGH / 0 MEDIUM / 3 LOW** (LOW-1 structure-test limit, LOW-2
 `teamDlpGate` không tự bắt spread-rơi-field, cả hai backlog; LOW-3 đã đóng bằng test).
 UI: Task 3.2/3.3 ZERO findings; Task 3.4 4/4 PASS; Task 3.5 ZERO findings.
+**Canary 14 bước trên `c8459f79`: `allPass: true`, `failures: []`, `pageErrors: []`** (Chrome + IndexedDB thật,
+~9 phút). Gồm PAN retry 4 dạng, `chat.content === log.content`, 3 lớp mask, 5 nhánh modal import.
 
 **Task 4 (mới) — "team → registry": CHƯA LÀM, cố ý.** Handoff: `.workspace/coordinator/handoff-task4.md`.
 `teamRunCoordinator.ts` (4791 dòng) sở hữu vòng đời turn qua **ba cổng** — `scheduler.acquire`,
