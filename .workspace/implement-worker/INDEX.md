@@ -16,22 +16,35 @@ Implement 5 task A→E theo `DESIGN.md` Rev 8 (fix 8 finding Phase 2 Task 1).
 | D — game modal registry | ✅ verify sạch | `d0519911` |
 | E — app-exit abortAll + shared refusal | ✅ verify sạch | `ac40083a` |
 | docs | ✅ | `b70d27bf` |
+| review round C/D/E + UIUX | ✅ verify sạch | `e7213ef3` |
 
-## Kết quả verify (scoped)
+## Kết quả verify (scoped, sau `e7213ef3`)
 
-- `tests/ai/conversationRuntimeRegistry.test.ts` 25/25
+- `tests/ai/conversationRuntimeRegistry.test.ts` 26/26 (thêm ca UI-signal không wake theo token)
 - `tests/ai/tabTurnRegistry.test.ts` + `tests/ai/useChatTurn.test.tsx` 10/10
-- `src/components/ai/__tests__/aiOfficeGameChat.test.ts` 10/10
-- `tests/ai/AIChatDrawerIsolation.test.tsx` 14/14 · `AIChatDrawerTabs` 5/5 · `AIChatDrawerRetry` pass
-- `tests/ai/AiChatWidget.test.tsx` 16/17
+- `src/components/ai/__tests__/aiOfficeGameChat.test.ts` 12/12 (thêm D-M1 onAbort + B1/M5 CSS invariants)
+- `tests/ai/AIChatDrawerIsolation.test.tsx` 17/17 (thêm C-H1 cross-surface, C-M2 parked queue + streaming send refused)
+- `tests/ai/AiChatWidget.test.tsx` 17/18 (thêm ca parked+queued; 1 fail pre-existing ở HEAD)
 - `tests/ai/approvalConflict.test.ts` 3/3 · `tests/ai/chatTurnTeardown.test.tsx` 2/2
 - `npx tsc --noEmit`: sạch trừ `src/components/ui/form.tsx` (foreign WIP)
 - scoped eslint §7: sạch · `git diff --check`: sạch
 
+## Vòng review C/D/E (commit `e7213ef3`)
+
+Đã đóng code review: C-H1, C-M1, C-M2 (2 ca), C-L2, C-L3, D-M1 (+test), D-L1, E-M1 (invariant + comment).
+Đã đóng UIUX: B1 (token thật, contrast), H1 (chip không bị ẩn khi park), H2 (game vẽ live status/tool),
+H3 (copy parked+queued cả 2 surface), M1 (__chat-stop danger), M2 (Menu item onClick = keyboard),
+M3 (confirm abort-all), M4 (role/aria-live card + chip), M5 (--danger token + Alert dùng chung),
+L3 (Button type=primary thống nhất). Chấp nhận: D-L3/LOW-11 (clearTranscript xoá team data, confirm-gated),
+UIUX L1 (375px chỉ desktop Tauri), L2 (font game nhỏ — đã nâng về token `--font-size-xs`), L4 (indicator
+không có turn game khi game chạy một mình — Task 2).
+
+`confirmationResolver` đã xoá khỏi `tabTypes.ts` (C-L2).
+
 ## Findings còn mở
 
 - **Môi trường test hỏng do file ngoài scope**: `src/components/ui/form.tsx` (mtime 20:50, WIP của session khác) import `./native/classNames` + `./openidea/Input.module.css` — chỉ có trên `feature/intellij-workbench`. Mọi test kéo chuỗi UI barrel fail resolve import: `AIChatDrawer.test.tsx`, `AIChatDrawerGroundedWiring`, `ActiveAiTurnIndicator`, `TeamWorkspaceApprovalConflict`. Đã chứng minh fail cả khi stash wave về HEAD. KHÔNG sửa (ngoài scope wave).
-- `AiChatWidget.test.tsx` "renders exactly one approval control set…" fail cả ở HEAD (expects `toHaveBeenCalledWith(true)` nhưng call là `(true, undefined)`); `AIChatDrawerRetry.test.tsx:176` và `aiOfficeGameFlowV3` source-assert `correlation?.assignmentId` cũng pre-existing.
+- `AiChatWidget.test.tsx` "renders exactly one approval control set…" fail cả ở HEAD (assert `toHaveBeenCalledWith(true)` trong khi widget gọi `(true, undefined)` — sửa test là 1 dòng, chưa làm vì nằm ngoài phạm vi finding); `AIChatDrawerRetry.test.tsx:176` và `aiOfficeGameFlowV3` source-assert `correlation?.assignmentId` cũng pre-existing.
 
 ## Mục lục file chi tiết
 
