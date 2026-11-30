@@ -1,4 +1,5 @@
 import type { TaskPlannerDatabase } from '../../../db';
+import type { ChatMessage } from '../../../types/models';
 import {
   cursorId,
   USER_PARTICIPANT_ID,
@@ -50,6 +51,117 @@ function assertAddressed(to: string[]): void {
   if (!Array.isArray(to) || to.length === 0) {
     throw new Error('TEAM_MESSAGE_UNADDRESSED');
   }
+  if (to.some((id) => typeof id !== 'string' || id.trim().length === 0)) {
+    throw new Error('TEAM_MESSAGE_UNADDRESSED');
+  }
+}
+
+export type ReplyValidationCode = 'REPLY_TO_NOT_FOUND' | 'REPLY_TO_OTHER_THREAD';
+
+/** A reply that cannot be resolved inside the current thread/team is refused before any write. */
+export class ReplyValidationError extends Error {
+  readonly code: ReplyValidationCode;
+
+  constructor(code: ReplyValidationCode, message: string) {
+    super(message);
+    this.name = 'ReplyValidationError';
+    this.code = code;
+  }
+}
+
+/**
+ * 261130-frt: `replyToId` is an address, not a free-form id. The quoted row must exist and
+ * belong to the thread being written; a log row from another team is refused as well.
+ * Called inside the same `rw` transaction as the insert, so the check and the write cannot race.
+ */
+export async function validateReplyTarget(
+  replyToId: string,
+  threadId: string | undefined,
+  teamId: string,
+  db: TaskPlannerDatabase
+): Promise<void> {
+  const chat = await db.chatMessages.get(replyToId);
+  if (!chat) {
+    throw new ReplyValidationError(
+      'REPLY_TO_NOT_FOUND',
+      `replyToId "${replyToId}" không trỏ tới tin nhắn nào trong cuộc hội thoại này`
+    );
+  }
+  if (threadId !== undefined && chat.threadId !== threadId) {
+    throw new ReplyValidationError(
+      'REPLY_TO_OTHER_THREAD',
+      `replyToId "${replyToId}" thuộc cuộc hội thoại khác`
+    );
+  }
+  const log = await db.teamMessages.get(replyToId);
+  if (log && log.teamId !== teamId) {
+    throw new ReplyValidationError(
+      'REPLY_TO_OTHER_THREAD',
+      `replyToId "${replyToId}" thuộc nhóm khác`
+    );
+  }
+}
+
+export type TeamMessageRowInput = AppendMessageInput & {
+  id: string;
+  seq: number;
+  createdAt?: string | undefined;
+};
+
+/** Pure row builder shared by the standalone appender and the dual-write primitive. */
+export function buildTeamMessageRow(input: TeamMessageRowInput): TeamMessage {
+  return {
+    id: input.id,
+    teamId: input.teamId,
+    seq: input.seq,
+    from: input.from,
+    to: [...input.to],
+    content: input.content,
+    kind: input.kind ?? 'chat',
+    ...(input.attachments && input.attachments.length > 0
+      ? { attachments: [...input.attachments] }
+      : {}),
+    ...(input.assignmentId !== undefined ? { assignmentId: input.assignmentId } : {}),
+    ...(input.deliversMessageId !== undefined
+      ? { deliversMessageId: input.deliversMessageId }
+      : {}),
+    ...(input.replyToId !== undefined ? { replyToId: input.replyToId } : {}),
+    createdAt: input.createdAt ?? new Date().toISOString(),
+  };
+}
+
+/**
+ * Append a projection row inside the CALLER's `rw` transaction. It never opens a scope:
+ * the dual-write primitive and the existing ledger/saveMessage scopes already include
+ * `teamMessages`. Validation happens here, before the insert.
+ */
+export async function appendTeamMessageRow(
+  input: Omit<TeamMessageRowInput, 'seq'>,
+  db: TaskPlannerDatabase
+): Promise<TeamMessage> {
+  assertAddressed(input.to);
+  const chat = input.replyToId !== undefined
+    ? await db.chatMessages.get(input.replyToId)
+    : undefined;
+  // A reply to a chat row written inside this same transaction is not visible to a separate
+  // scope yet; `validateReplyTarget` is called by the writer in that case. Here we only reject
+  // a row already stored in another team.
+  if (chat && input.replyToId !== undefined) {
+    const existingLog = await db.teamMessages.get(input.replyToId);
+    if (existingLog && existingLog.teamId !== input.teamId) {
+      throw new ReplyValidationError(
+        'REPLY_TO_OTHER_THREAD',
+        `replyToId "${input.replyToId}" thuộc nhóm khác`
+      );
+    }
+  }
+  const last = await db.teamMessages
+    .where('[teamId+seq]')
+    .between([input.teamId, -Infinity], [input.teamId, Infinity])
+    .last();
+  const row = buildTeamMessageRow({ ...input, seq: (last?.seq ?? 0) + 1 });
+  await db.teamMessages.add(row);
+  return row;
 }
 
 /**
@@ -61,34 +173,13 @@ export async function appendMessage(
   db: TaskPlannerDatabase
 ): Promise<AppendMessageResult> {
   assertAddressed(input.to);
-  const now = new Date().toISOString();
 
   const message = await db.transaction('rw', db.teamMessages, async (): Promise<TeamMessage> => {
-    const last = await db.teamMessages
-      .where('[teamId+seq]')
-      .between([input.teamId, -Infinity], [input.teamId, Infinity])
-      .last();
-    const seq = (last?.seq ?? 0) + 1;
-    const row: TeamMessage = {
-      id: generateId(),
-      teamId: input.teamId,
-      seq,
-      from: input.from,
-      to: [...input.to],
-      content: input.content,
-      kind: input.kind ?? 'chat',
-      ...(input.attachments && input.attachments.length > 0
-        ? { attachments: [...input.attachments] }
-        : {}),
-      ...(input.assignmentId !== undefined ? { assignmentId: input.assignmentId } : {}),
-      ...(input.deliversMessageId !== undefined
-        ? { deliversMessageId: input.deliversMessageId }
-        : {}),
-      ...(input.replyToId !== undefined ? { replyToId: input.replyToId } : {}),
-      createdAt: now,
-    };
-    await db.teamMessages.add(row);
-    return row;
+    if (input.replyToId !== undefined) {
+      // `appendMessage` has no chat row of its own; the quoted message must already exist.
+      await validateReplyTarget(input.replyToId, undefined, input.teamId, db);
+    }
+    return appendTeamMessageRow({ ...input, id: generateId() }, db);
   });
 
   return { message, newlyDelivered: [...input.to] };
@@ -101,50 +192,27 @@ export async function appendMessage(
  * transaction, so there is never a moment where one exists without the other, and no second
  * source of truth for "what was said".
  */
+export type AppendForExistingInput = Omit<TeamMessageRowInput, 'seq'> & {
+  /** The row being written in the same transaction, when the caller already has it. */
+  chatRow?: ChatMessage | undefined;
+};
+
 export async function appendForExistingMessage(
-  input: {
-    id: string;
-    teamId: string;
-    from: string;
-    to: string[];
-    content: string;
-    kind?: TeamMessageKind | undefined;
-    attachments?: string[] | undefined;
-    assignmentId?: string | undefined;
-    deliversMessageId?: string | undefined;
-    replyToId?: string | undefined;
-    createdAt?: string | undefined;
-  },
+  input: AppendForExistingInput,
   db: TaskPlannerDatabase
 ): Promise<TeamMessage> {
   assertAddressed(input.to);
   const row = await db.transaction('rw', db.teamMessages, async (): Promise<TeamMessage> => {
     const existing = await db.teamMessages.get(input.id);
     if (existing) return existing;
-    const last = await db.teamMessages
-      .where('[teamId+seq]')
-      .between([input.teamId, -Infinity], [input.teamId, Infinity])
-      .last();
-    const row: TeamMessage = {
-      id: input.id,
-      teamId: input.teamId,
-      seq: (last?.seq ?? 0) + 1,
-      from: input.from,
-      to: [...input.to],
-      content: input.content,
-      kind: input.kind ?? 'chat',
-      ...(input.attachments && input.attachments.length > 0
-        ? { attachments: [...input.attachments] }
-        : {}),
-      ...(input.assignmentId !== undefined ? { assignmentId: input.assignmentId } : {}),
-      ...(input.deliversMessageId !== undefined
-        ? { deliversMessageId: input.deliversMessageId }
-        : {}),
-      ...(input.replyToId !== undefined ? { replyToId: input.replyToId } : {}),
-      createdAt: input.createdAt ?? new Date().toISOString(),
-    };
-    await db.teamMessages.add(row);
-    return row;
+    if (input.replyToId !== undefined) {
+      if (input.chatRow?.id === input.replyToId) {
+        // Self-reply is not a quote; it would render a bubble quoting itself.
+        throw new ReplyValidationError('REPLY_TO_NOT_FOUND', 'replyToId không thể trỏ tới chính tin nhắn này');
+      }
+      await validateReplyTarget(input.replyToId, input.chatRow?.threadId, input.teamId, db);
+    }
+    return appendTeamMessageRow(input, db);
   });
   return row;
 }

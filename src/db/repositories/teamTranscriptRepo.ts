@@ -1,6 +1,12 @@
 import { db as defaultDb, type TaskPlannerDatabase } from '../index';
 import type { ChatMessage, ChatRole, ChatThread, ChatTokenUsage } from '../../types/models';
 import {
+  ReplyValidationError,
+  appendTeamMessageRow,
+  validateReplyTarget,
+  type AppendForExistingInput,
+} from '../../services/ai/office/teamEventLog';
+import {
   ASSIGNMENT_HISTORY_CAP,
   BATCH_HISTORY_LIMIT,
   RECENT_WINDOW_TURNS,
@@ -135,6 +141,195 @@ export async function saveTeamMessage(
 
   notifyAIChatSync({ type: 'message_saved', threadId: input.threadId });
   return message;
+}
+
+import type { SaveMessageInput } from './chatRepo';
+import { ChatMessageGroundingSchema } from '../../services/ai/groundedAnswerSchemas';
+
+export type SaveRuntimeTeamMessageInput = SaveMessageInput & {
+  teamId: string;
+  from: string;
+  to: string[];
+  kind?: AppendForExistingInput['kind'] | undefined;
+  assignmentId?: string | undefined;
+  deliversMessageId?: string | undefined;
+  replyToId?: string | undefined;
+}
+
+/**
+ * 261130-frt: the runtime `saveMessage` seam's chat row plus its routing projection, in one
+ * transaction. Mirrors `chatRepo.saveMessage` field-for-field so grounding/generated files do
+ * not disappear from the transcript.
+ */
+export async function saveRuntimeTeamMessage(
+  input: SaveRuntimeTeamMessageInput,
+  db: TaskPlannerDatabase = defaultDb
+): Promise<ChatMessage> {
+  if (input.grounding !== undefined) {
+    const parsed = ChatMessageGroundingSchema.safeParse(input.grounding);
+    if (!parsed.success) {
+      const error = new Error(`Malformed message grounding: ${parsed.error.message}`);
+      (error as Error & { code: string }).code = 'INVALID_GROUNDING';
+      throw error;
+    }
+  }
+  const now = new Date().toISOString();
+  const row: ChatMessage = {
+    id: generateId(),
+    threadId: input.threadId,
+    role: input.role,
+    content: input.content,
+    createdAt: now,
+    ...(input.isContextBoundary ? { isContextBoundary: true } : {}),
+    ...(typeof input.durationMs === 'number' ? { durationMs: input.durationMs } : {}),
+    ...(input.tokenUsage ? { tokenUsage: input.tokenUsage } : {}),
+    ...(input.generatedFiles && input.generatedFiles.length > 0
+      ? { generatedFiles: input.generatedFiles }
+      : {}),
+    ...(input.attachments && input.attachments.length > 0
+      ? { attachments: [...input.attachments] }
+      : {}),
+    ...(input.grounding ? { grounding: input.grounding } : {}),
+    ...(input.agentId ? { agentId: input.agentId } : {}),
+    ...(input.agentName ? { agentName: input.agentName } : {}),
+    ...(input.agentKind ? { agentKind: input.agentKind } : {}),
+    ...(input.messageKind ? { messageKind: input.messageKind } : {}),
+    ...(input.replyToId ? { replyToId: input.replyToId } : {}),
+  };
+  await db.transaction('rw', [db.chatMessages, db.chatThreads, db.teamMessages], async () => {
+    await db.chatMessages.add(row);
+    await db.chatThreads.update(input.threadId, { updatedAt: now });
+    await appendProjectionInTransaction(row, input, db);
+  });
+  notifyAIChatSync({ type: 'message_saved', threadId: input.threadId });
+  return row;
+}
+
+export interface DualWriteTeamMessageInput extends SaveTeamMessageInput {
+  teamId: string;
+  from: string;
+  to: string[];
+  logKind?: AppendForExistingInput['kind'];
+  logAssignmentId?: string | undefined;
+  logDeliversMessageId?: string | undefined;
+  skipLog?: boolean | undefined;
+}
+
+
+/**
+ * 261130-frt: one chat row and its routing projection, written in ONE `rw` transaction.
+ * `replyToId` is validated against the chat row's thread before either insert, so a quote
+ * from another conversation can never be rendered in this one. A team with no addressee
+ * keeps the user's text in the transcript but writes no routing row (`skipLog`).
+ */
+export async function dualWriteTeamMessage(
+  input: DualWriteTeamMessageInput,
+  db: TaskPlannerDatabase = defaultDb
+): Promise<{ chat: ChatMessage; log?: Awaited<ReturnType<typeof appendTeamMessageRow>> }> {
+  const now = new Date().toISOString();
+  const chat: ChatMessage = {
+    id: generateId(),
+    threadId: input.threadId,
+    role: input.role,
+    content: input.content,
+    createdAt: now,
+    ...(input.agentId ? { agentId: input.agentId } : {}),
+    ...(input.agentName ? { agentName: input.agentName } : {}),
+    ...(input.agentKind ? { agentKind: input.agentKind } : {}),
+    ...(input.messageKind ? { messageKind: input.messageKind } : {}),
+    ...(input.targetAgentId ? { targetAgentId: input.targetAgentId } : {}),
+    ...(input.replyToId ? { replyToId: input.replyToId } : {}),
+    ...(input.tokenUsage ? { tokenUsage: input.tokenUsage } : {}),
+    ...(input.attachments && input.attachments.length > 0
+      ? { attachments: [...input.attachments] }
+      : {}),
+    ...linkFields(input),
+  };
+
+  const log = await db.transaction(
+    'rw',
+    [db.chatMessages, db.chatThreads, db.teamMessages],
+    async () => {
+      await db.chatMessages.add(chat);
+      await db.chatThreads.update(input.threadId, { updatedAt: now });
+      if (input.replyToId !== undefined && input.replyToId !== chat.id) {
+        await validateReplyTarget(input.replyToId, input.threadId, input.teamId, db);
+      }
+      if (input.skipLog) return undefined;
+      return appendTeamMessageRow(
+        {
+          id: chat.id,
+          teamId: input.teamId,
+          from: input.from,
+          to: input.to,
+          content: input.content,
+          createdAt: chat.createdAt,
+          ...(input.logKind !== undefined ? { kind: input.logKind } : {}),
+          ...(input.attachments && input.attachments.length > 0
+            ? { attachments: [...input.attachments] }
+            : {}),
+          ...(input.logAssignmentId !== undefined
+            ? { assignmentId: input.logAssignmentId }
+            : {}),
+          ...(input.logDeliversMessageId !== undefined
+            ? { deliversMessageId: input.logDeliversMessageId }
+            : {}),
+          ...(input.replyToId !== undefined ? { replyToId: input.replyToId } : {}),
+        },
+        db
+      );
+    }
+  );
+
+  notifyAIChatSync({ type: 'message_saved', threadId: input.threadId });
+  return { chat, ...(log !== undefined ? { log } : {}) };
+}
+
+/**
+ * 261130-frt: append a routing row inside the CALLER's `rw` scope, which already includes
+ * `teamMessages`. Used by `finalizeAttempt` and the runtime `saveMessage` hook — never nests a
+ * transaction. The chat row is already persisted in that scope, so a reply is validated here.
+ */
+export async function appendProjectionInTransaction(
+  row: ChatMessage,
+  input: {
+    teamId: string;
+    from: string;
+    to: string[];
+    threadId?: string | undefined;
+    kind?: AppendForExistingInput['kind'] | undefined;
+    assignmentId?: string | undefined;
+    deliversMessageId?: string | undefined;
+    replyToId?: string | undefined;
+  },
+  db: TaskPlannerDatabase = defaultDb
+): Promise<void> {
+  if (input.replyToId !== undefined) {
+    if (input.replyToId === row.id) {
+      throw new ReplyValidationError('REPLY_TO_NOT_FOUND', 'replyToId không thể trỏ tới chính tin nhắn này');
+    }
+    await validateReplyTarget(input.replyToId, input.threadId ?? row.threadId, input.teamId, db);
+  }
+  await appendTeamMessageRow(
+    {
+      id: row.id,
+      teamId: input.teamId,
+      from: input.from,
+      to: input.to,
+      content: row.content,
+      createdAt: row.createdAt,
+      ...(input.kind !== undefined ? { kind: input.kind } : {}),
+      ...(row.attachments && row.attachments.length > 0
+        ? { attachments: [...row.attachments] }
+        : {}),
+      ...(input.assignmentId !== undefined ? { assignmentId: input.assignmentId } : {}),
+      ...(input.deliversMessageId !== undefined
+        ? { deliversMessageId: input.deliversMessageId }
+        : {}),
+      ...(input.replyToId !== undefined ? { replyToId: input.replyToId } : {}),
+    },
+    db
+  );
 }
 
 export interface InsertReportMessageInput

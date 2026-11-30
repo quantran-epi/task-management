@@ -94,13 +94,15 @@ import {
 } from './teamRunTelemetry';
 import { ensureTeamDocsReady } from '../../../db/repositories/teamDocsRepo';
 import {
+  appendProjectionInTransaction,
+  dualWriteTeamMessage,
   findCurrentSynthesisMessageId,
   insertReportMessage,
   listAssignmentHistory,
   listRecentBatches,
   listRecentTurns,
   notifyAIChatSync,
-  saveTeamMessage,
+  saveRuntimeTeamMessage,
   supersedeTeamMessage,
 } from '../../../db/repositories/teamTranscriptRepo';
 import {
@@ -121,12 +123,7 @@ import {
 } from '../../../db/repositories/aiTeamRunRepo';
 import { generateId } from '../../../utils/uuid';
 import { getLatestApprovedVersionNumber } from '../../../db/repositories/aiSkillVersionRepo';
-import {
-  advanceCursor,
-  appendForExistingMessage,
-  getCursor,
-  readMessagesAfter,
-} from './teamEventLog';
+import { advanceCursor, getCursor, readMessagesAfter } from './teamEventLog';
 import { USER_PARTICIPANT_ID, type TeamMessage } from '../../../types/teamChat';
 import type { AttachmentScope } from '../../../types/sshFsTool';
 
@@ -1361,14 +1358,10 @@ export function createTeamRunCoordinator(
     // Only the caller that actually committed the terminal write notifies; a losing
     // concurrent caller must not emit a second `message_saved` for the same commit.
     let committed = false;
-    // WR-04: the insert branch writes a bubble no other path logs. Remembered in a holder
-    // (not a nullable local — TS narrows those to `never` across the closure) so the append
-    // can run after the commit; Dexie cannot nest `rw` scopes.
-    const inserted: { row?: { id: string; agentId: string; content: string; createdAt: string } } = {};
 
     const finalized = await db.transaction(
       'rw',
-      [db.chatMessages, db.aiTeamAssignments],
+      [db.chatMessages, db.aiTeamAssignments, db.teamMessages],
       async (): Promise<AiTeamAssignment | null> => {
         const row = await db.aiTeamAssignments.get(assignmentId);
         // A vanished row (team deleted mid-run) writes nothing — there is no ledger to link.
@@ -1391,13 +1384,7 @@ export function createTeamRunCoordinator(
           }
           reportId = generateId();
           const reportCreatedAt = new Date().toISOString();
-          inserted.row = {
-            id: reportId,
-            agentId: row.agentId,
-            content: contentWhenMissing,
-            createdAt: reportCreatedAt,
-          };
-          await insertReportMessage(
+          const insertedReport = await insertReportMessage(
             {
               id: reportId,
               threadId,
@@ -1414,6 +1401,22 @@ export function createTeamRunCoordinator(
             },
             db
           );
+          if (roster.lead) {
+            await appendProjectionInTransaction(
+              insertedReport,
+              {
+                teamId,
+                from: row.agentId,
+                to: [roster.lead.id],
+                kind: 'report',
+                assignmentId: row.id,
+                ...(row.instructionMessageId !== undefined
+                  ? { replyToId: row.instructionMessageId }
+                  : {}),
+              },
+              db
+            );
+          }
         } else {
           // The runtime saved this row through `saveMessage` and the override stamped
           // `runStatus: 'running'` as its INITIAL value. Exactly three fields are superseded;
@@ -1461,29 +1464,6 @@ export function createTeamRunCoordinator(
       // After the commit, never inside it: one owner, and the row and the notification
       // carry the same `threadId` value.
       notifyAIChatSync({ type: 'message_saved', threadId });
-    }
-    // WR-04 / R1: a report this call INSERTED is a real message in the conversation, so it
-    // must be in the log too — otherwise a stopped/errored agent's bubble is absent from
-    // every cursor and the log stops describing the conversation it claims to record.
-    // Appended after the transaction: `appendForExistingMessage` opens its own `rw` scope.
-    const insertedRow = inserted.row;
-    if (committed && insertedRow !== undefined && roster.lead) {
-      await appendForExistingMessage(
-        {
-          id: insertedRow.id,
-          teamId,
-          from: insertedRow.agentId,
-          to: [roster.lead.id],
-          content: insertedRow.content,
-          kind: 'report',
-          assignmentId,
-          ...(finalized?.instructionMessageId !== undefined
-            ? { replyToId: finalized.instructionMessageId }
-            : {}),
-          createdAt: insertedRow.createdAt,
-        },
-        db
-      );
     }
     // The `userStopped` marker is cleared only when that agent starts its NEXT turn: the
     // stop path and the settle path race to finalize, and both must map to `stopped`.
@@ -1825,118 +1805,94 @@ export function createTeamRunCoordinator(
        */
       saveMessage: (async (input: Parameters<typeof innerSaveMessage>[0], inputDb: any) => {
         const replyToId = replyTargetByAgent.get(agentId);
+        const active = activeAssignmentByAgent.get(agentId);
+        const isSynthesis = input.role === 'assistant' && input.messageKind === 'synthesis';
+        const isMentionReply =
+          !active && input.role === 'assistant' && input.messageKind === 'report';
+        const isDispatchedReport = Boolean(active && input.role === 'assistant' && input.messageKind === 'report');
+
+        // One atomic write for the two projections. `inputDb` is the runtime's own seam; the
+        // team projection stays on this coordinator's `db`. Ledger-stamped reports take the
+        // settled-guard branch below, which shares the same transaction with both writes.
+        if (!isDispatchedReport) {
+          const projection: {
+            teamId: string;
+            from: string;
+            to: string[];
+            kind: 'synthesis' | 'chat' | 'report';
+          } | undefined = isSynthesis
+            ? {
+                teamId,
+                from: roster.lead?.id ?? agentId,
+                to: [USER_PARTICIPANT_ID],
+                kind: 'synthesis',
+              }
+            : isMentionReply && replyRecipientByAgent.get(agentId) !== undefined
+              ? {
+                  teamId,
+                  from: agentId,
+                  to: [replyRecipientByAgent.get(agentId)!],
+                  kind: 'chat',
+                }
+              : undefined;
+          const saved = await saveRuntimeTeamMessage(
+            {
+              ...input,
+              ...(projection ?? { teamId, from: agentId, to: [roster.lead?.id ?? USER_PARTICIPANT_ID] }),
+              ...(replyToId !== undefined && input.role === 'assistant'
+                ? { replyToId }
+                : {}),
+            },
+            inputDb ?? db
+          );
+          if (isSynthesis) lastSynthesisMessageId = saved.id;
+          return saved;
+        }
         const row = await innerSaveMessage(
           replyToId !== undefined && input.role === 'assistant'
             ? { ...input, replyToId }
             : input,
           inputDb ?? db
         );
-        // D-12/T-37-25: remember the synthesis row so a re-synthesis can mark it superseded.
-        if (input.role === 'assistant' && input.messageKind === 'synthesis') {
-          lastSynthesisMessageId = row.id;
-          // 37.1 R1: the synthesis is the leader's message to the USER. Agents read it (their
-          // cursor covers the whole log) but owe no reply — addressing them would inject the
-          // synthesis into their next tool round and make them answer it.
-          if (roster.lead) {
-            await appendForExistingMessage(
+        // One transaction: the chat row, its log projection and the racing `finalizeAttempt`
+        // guard commit together. A settled attempt drops BOTH rows, so no orphan log survives.
+        await db.transaction(
+          'rw',
+          [db.chatMessages, db.chatThreads, db.teamMessages, db.aiTeamAssignments],
+          async () => {
+            const assignment = await db.aiTeamAssignments.get(active!.assignmentId);
+            const settled =
+              !assignment ||
+              assignment.reportMessageId !== undefined ||
+              TERMINAL_RUN_STATUSES.has(assignment.runStatus);
+            if (settled) {
+              await db.chatMessages.delete(row.id);
+              return;
+            }
+            await db.chatMessages.update(row.id, {
+              batchId: active!.batchId,
+              assignmentId: active!.assignmentId,
+              attemptNo: active!.attemptNo,
+              runStatus: 'running',
+              stopReason: 'none',
+            });
+            await db.aiTeamAssignments.update(active!.assignmentId, {
+              reportMessageId: row.id,
+            });
+            await appendProjectionInTransaction(
+              { ...row, batchId: active!.batchId, assignmentId: active!.assignmentId, attemptNo: active!.attemptNo },
               {
-                id: row.id,
-                teamId,
-                from: roster.lead.id,
-                to: [USER_PARTICIPANT_ID],
-                content: row.content,
-                kind: 'synthesis',
-                ...(replyTargetByAgent.get(agentId) !== undefined
-                  ? { replyToId: replyTargetByAgent.get(agentId)! }
-                  : {}),
-                createdAt: row.createdAt,
-              },
-              db
-            );
-          }
-        }
-        const active = activeAssignmentByAgent.get(agentId);
-        if (!active || input.role !== 'assistant' || input.messageKind !== 'report') {
-          // 37.1: a turn started by a mention or by `send_message` has NO assignment, so the
-          // branch below never ran and this answer was never logged. Without a log row no
-          // cursor covers it, so the user never saw a read receipt on the agent's reply —
-          // the one direction UAT caught.
-          if (
-            !active &&
-            input.role === 'assistant' &&
-            input.messageKind === 'report' &&
-            replyRecipientByAgent.get(agentId) !== undefined
-          ) {
-            await appendForExistingMessage(
-              {
-                id: row.id,
                 teamId,
                 from: agentId,
-                // The user asked, so the user gets the answer. A peer asked, so the peer
-                // does. Only a dispatched turn answers the leader, and that is the branch
-                // below — this one never has an attempt.
-                to: [replyRecipientByAgent.get(agentId)!],
-                content: row.content,
-                kind: 'chat',
-                ...(replyTargetByAgent.get(agentId) !== undefined
-                  ? { replyToId: replyTargetByAgent.get(agentId)! }
-                  : {}),
-                createdAt: row.createdAt,
+                to: [roster.lead?.id ?? USER_PARTICIPANT_ID],
+                kind: 'report',
+                assignmentId: active!.assignmentId,
+                ...(replyToId !== undefined ? { replyToId } : {}),
               },
               db
             );
           }
-          return row;
-        }
-        // One transaction so this stamp and a racing `finalizeAttempt` cannot interleave:
-        // Dexie serializes `rw` scopes, so either the attempt is still live here (stamp, and
-        // the terminal writer patches THIS row) or it already settled (this row arrived after
-        // the terminal one — drop it, or the attempt would own two report bubbles).
-        let kept = false;
-        await db.transaction('rw', [db.chatMessages, db.aiTeamAssignments], async () => {
-          const assignment = await db.aiTeamAssignments.get(active.assignmentId);
-          const settled =
-            !assignment ||
-            assignment.reportMessageId !== undefined ||
-            TERMINAL_RUN_STATUSES.has(assignment.runStatus);
-          if (settled) {
-            await db.chatMessages.delete(row.id);
-            return;
-          }
-          await db.chatMessages.update(row.id, {
-            batchId: active.batchId,
-            assignmentId: active.assignmentId,
-            attemptNo: active.attemptNo,
-            runStatus: 'running',
-            stopReason: 'none',
-          });
-          await db.aiTeamAssignments.update(active.assignmentId, {
-            reportMessageId: row.id,
-          });
-          kept = true;
-        });
-        // 37.1 R1: the report is a real message (agent → lead). Logged only when the report
-        // row survived — a superseded report was deleted above and must not be in the log.
-        // Appended outside the transaction: `appendForExistingMessage` opens its own `rw`
-        // scope on `teamMessages`, which Dexie cannot nest inside this one.
-        if (kept) {
-          await appendForExistingMessage(
-            {
-              id: row.id,
-              teamId,
-              from: agentId,
-              to: [roster.lead?.id ?? USER_PARTICIPANT_ID],
-              content: row.content,
-              kind: 'report',
-              assignmentId: active.assignmentId,
-              ...(replyTargetByAgent.get(agentId) !== undefined
-                ? { replyToId: replyTargetByAgent.get(agentId)! }
-                : {}),
-              createdAt: row.createdAt,
-            },
-            db
-          );
-        }
+        );
         return row;
       }) as ChatTurnRuntimeDeps['saveMessage'],
       onDelta: (delta) => {
@@ -3311,46 +3267,37 @@ export function createTeamRunCoordinator(
     // UAT-41 test 14: the user's own row lands BEFORE every per-turn preparation. A stalled
     // MCP discovery (an unreachable endpoint with no client timeout) would otherwise leave the
     // await pending forever with the user's message nowhere on disk — the transcript would look
-    // as if the text was never sent. Nothing below this line can hide it again.
-    const row = await saveTeamMessage(
+    // as if the text was never sent. Chat and routing projection commit together (261130-frt).
+    const dual = await dualWriteTeamMessage(
       {
         threadId: options.threadId,
         role: 'user',
         content: text,
         ...(attachments && attachments.length > 0 ? { attachments: [...attachments] } : {}),
         ...(correlation?.replyToId ? { replyToId: correlation.replyToId } : {}),
-        ...(correlation?.assignmentId ? { assignmentId: correlation.assignmentId } : {}),
+        ...(correlation?.assignmentId
+          ? { assignmentId: correlation.assignmentId, logAssignmentId: correlation.assignmentId }
+          : {}),
+        teamId,
+        from: USER_PARTICIPANT_ID,
+        to: recipients,
+        logKind: targets.length > 0 ? 'instruction' : 'chat',
+        // WR-05: no addressee keeps the text in the transcript but writes no routing row.
+        skipLog: recipients.length === 0,
       },
       db
     );
     notify();
     // WR-05: a team with no lead has nobody to answer a plain message. The old code saved the
     // row, appended nothing and returned `'started'` — a silent drop that looked like success.
-    // The message stays in the transcript (the user's text is never lost) but it is NOT
-    // appended to the log, because the log is the addressing record and there is no addressee.
-    // The caller turns this into a visible refusal.
+    // The caller turns this into a visible refusal; the text itself is already durable.
     if (recipients.length === 0) {
       return 'refused';
     }
-    const logRow = await appendForExistingMessage(
-      {
-        id: row.id,
-        teamId,
-        from: USER_PARTICIPANT_ID,
-        to: recipients,
-        content: text,
-        kind: targets.length > 0 ? 'instruction' : 'chat',
-        ...(attachments && attachments.length > 0 ? { attachments: [...attachments] } : {}),
-        ...(correlation?.replyToId ? { replyToId: correlation.replyToId } : {}),
-        ...(correlation?.assignmentId ? { assignmentId: correlation.assignmentId } : {}),
-        createdAt: row.createdAt,
-      },
-      db
-    );
     // Claim synchronously: any await here would let the busy turn's `drainInbox` inject the
     // row into its own prompt and double-answer it.
     const plainToLead = targets.length === 0 && recipients.includes(roster.lead!.id);
-    if (plainToLead) claimLeadReply(logRow, attachments);
+    if (plainToLead) claimLeadReply(dual.log!, attachments);
     notify();
     if (disposed) return 'steered';
 
@@ -3395,7 +3342,7 @@ export function createTeamRunCoordinator(
       // A live addressee reads it at its next round — that is a steer, batch or not.
       if (idle.length === 0) return 'steered';
       if (busy) {
-        await runLeadTurn(text, undefined, 'lead-thinking', row.id);
+        await runLeadTurn(text, undefined, 'lead-thinking', dual.chat.id);
         return 'refused';
       }
       // Team idle: this message IS each agent's turn. They run one after another — the
@@ -3405,7 +3352,7 @@ export function createTeamRunCoordinator(
       try {
         for (const target of idle) {
           if (disposed) break;
-          await startEmployeeTurn(target, text, text, undefined, undefined, row.id);
+          await startEmployeeTurn(target, text, text, undefined, undefined, dual.chat.id);
         }
         return 'started';
       } finally {
@@ -3420,8 +3367,8 @@ export function createTeamRunCoordinator(
       scheduleLeadReplyDrain();
       return 'steered';
     }
-    takeLeadReply(logRow.id);
-    await runLeadTurn(text, undefined, 'lead-thinking', row.id);
+    takeLeadReply(dual.log!.id);
+    await runLeadTurn(text, undefined, 'lead-thinking', dual.chat.id);
     return 'started';
   }
 
@@ -3471,7 +3418,7 @@ export function createTeamRunCoordinator(
     // recipient's answer appears BEFORE the question. Same id in both tables, exactly like
     // the composer path — one message, two projections.
     const sender = roster.employees.find((entry) => entry.id === fromId);
-    const saved = await saveTeamMessage(
+    const dual = await dualWriteTeamMessage(
       {
         threadId: options.threadId,
         role: 'assistant',
@@ -3481,24 +3428,16 @@ export function createTeamRunCoordinator(
           : roster.lead && fromId === roster.lead.id
             ? { agentId: roster.lead.id, agentName: roster.lead.name, agentKind: 'lead' as const }
             : {}),
-        // R14: the rendered row carries the same link as the log row, so the bubble quotes.
+        // R14: both projections carry the same link, so the bubble quotes its question.
         ...(replyToId !== undefined ? { replyToId } : {}),
-      },
-      db
-    );
-    const logRow = await appendForExistingMessage(
-      {
-        id: saved.id,
         teamId,
         from: fromId,
         to,
-        content,
-        kind: 'chat',
-        ...(replyToId !== undefined ? { replyToId } : {}),
-        createdAt: saved.createdAt,
+        logKind: 'chat',
       },
       db
     );
+    const logRow = dual.log!;
     // 261129-v3o: when an agent asks the USER, remember the real question id on the active
     // assignment so a follow-up can reply with a structured `replyToId`. CAS null = lost race,
     // silently ignored. Never fabricate an id from report/instruction rows.
@@ -3542,7 +3481,7 @@ export function createTeamRunCoordinator(
         registerTeamTurn();
         if (leadWaits) beginLeadWait(leadId, recipientId);
         try {
-          await startEmployeeTurn(employee, content, content, undefined, undefined, saved.id);
+          await startEmployeeTurn(employee, content, content, undefined, undefined, dual.chat.id);
           outcomes.push({ to: recipientId, outcome: 'started' });
         } finally {
           if (leadWaits) endLeadWait(leadId, recipientId);
@@ -3558,14 +3497,14 @@ export function createTeamRunCoordinator(
           outcomes.push({ to: recipientId, outcome: 'queued' });
           continue;
         }
-        takeLeadReply(saved.id);
-        await runLeadTurn(content, undefined, 'lead-thinking', saved.id);
+        takeLeadReply(dual.chat.id);
+        await runLeadTurn(content, undefined, 'lead-thinking', dual.chat.id);
         outcomes.push({ to: recipientId, outcome: 'started' });
         continue;
       }
       outcomes.push({ to: recipientId, outcome: 'unknown' });
     }
-    return JSON.stringify({ sent: saved.id, outcomes });
+    return JSON.stringify({ sent: dual.chat.id, outcomes });
   }
 
   /** The team turn's waiting label; the SAME string the assistant status row shows. */
@@ -3886,7 +3825,7 @@ export function createTeamRunCoordinator(
         // `stopReason` (the terminal writer patches the REPORT row), so stamping `queued` here
         // rendered a permanent queue badge, a stop button for the lead, and a retry button
         // that refuses. The ledger row is the single source of attempt status.
-        const instructionRow = await saveTeamMessage(
+        const { chat: instructionRow } = await dualWriteTeamMessage(
           {
             threadId: options.threadId,
             role: 'assistant',
@@ -3901,25 +3840,16 @@ export function createTeamRunCoordinator(
             batchId: batch.id,
             assignmentId: attemptRow.id,
             attemptNo: attemptRow.attemptNo,
-          },
-          db
-        );
-        // 37.1 R1: the dispatch is a real message (lead → agent) in the team log. Without
-        // this row the leader's own cursor would never cover what it told the agent, so
-        // "the leader has seen the whole conversation" would be false for its own turns.
-        await appendForExistingMessage(
-          {
-            id: instructionRow.id,
             teamId,
             from: lead.id,
             to: [employee.id],
-            content: assignment.task,
-            kind: 'instruction',
-            assignmentId: attemptRow.id,
-            createdAt: instructionRow.createdAt,
+            logKind: 'instruction',
+            logAssignmentId: attemptRow.id,
           },
           db
         );
+        // 37.1 R1: the dispatch is a real message (lead → agent) in the team log, now written
+        // with the chat row in one transaction. The leader's cursor covers its own instruction.
         // D-16/T-37-08: the dispatch task is not awaited here, but a rejection must still not
         // surface as unhandled — the task itself settles the agent and its ledger row.
         void dispatchAssignment(
