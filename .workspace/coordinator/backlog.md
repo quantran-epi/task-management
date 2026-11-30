@@ -507,3 +507,13 @@ watcher). Watcher đọc inbox, KHÔNG gửi outbox ⇒ im lặng hoàn toàn, �
 Một tin bị Telegram trả 400 ở parse_mode HTML ⇒ bridge tự retry plain text (cơ chế có sẵn, hoạt động).
 BÀI HỌC: kiểm `ps aux | grep telegram-bridge` mỗi lần báo cáo, không chỉ kiểm outbox rỗng.
 Nếu muốn tự phục hồi: launchd/cron restart, chưa làm vì ngoài phạm vi.
+
+## Ảnh chụp trạng thái 05:55 (để phiên sau tiếp)
+- Code HEAD `beba714c` (đã push). Sau đó chỉ commit docs: `536d4f0d`, `294c9552`, `7b365818`, `9f83fdbf`,
+  `dd340b8f`, `9611aab7`, `0e480e1a`.
+- Task 3.7 (11 test settings): implement-worker đang sửa, mới 3/8 file (GitHubSyncCard, JiraConfigCard,
+  NotificationSettingsCard), tất cả là wrap `<AntApp>`. Còn 5 file + 2 mock `timerPopout`.
+- automation-tester đang chạy DEBT-SCAN (quét nợ test theo cụm, chỉ đo không sửa) — chưa ra file.
+- Telegram bridge đã chết lúc ~05:00, restart 05:51, đã drain. Nếu sáng sếp thấy thiếu báo cáo 05:00–05:45
+  thì đó là lý do.
+- Đĩa: ~5.2–5.6GB trống, dao động theo export tạm. Mọi export đã dọn.
