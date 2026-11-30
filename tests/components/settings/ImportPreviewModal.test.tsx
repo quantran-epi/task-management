@@ -1,8 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { App as AntApp } from 'antd';
 import { TaskPlannerDatabase } from '../../../src/db/index';
 import { ImportPreviewModal } from '../../../src/components/settings/ImportPreviewModal';
 import { APP_MARKER, CURRENT_SCHEMA_VERSION } from '../../../src/services/backup/exportBackup';
+
+// `useNotification()` is `AntApp.useApp().notification`; without an <AntApp> ancestor it is an
+// empty object and the restore callback throws before `onRestoreSuccess` ever fires.
+const renderModal = (element: React.ReactElement) => render(<AntApp>{element}</AntApp>);
 
 describe('ImportPreviewModal', () => {
   let testDb: TaskPlannerDatabase;
@@ -52,8 +57,7 @@ describe('ImportPreviewModal', () => {
   };
 
   it('renders envelope metadata and 4-column comparison table for valid backup', async () => {
-    render(
-      <ImportPreviewModal
+    renderModal(<ImportPreviewModal
         open={true}
         payload={validPayload}
         rawFileName="test-backup.json"
@@ -76,8 +80,7 @@ describe('ImportPreviewModal', () => {
     const handleRestoreSuccess = vi.fn();
     const handleClose = vi.fn();
 
-    render(
-      <ImportPreviewModal
+    renderModal(<ImportPreviewModal
         open={true}
         payload={validPayload}
         rawFileName="test-backup.json"
@@ -111,8 +114,7 @@ describe('ImportPreviewModal', () => {
       counts: {},
     };
 
-    render(
-      <ImportPreviewModal
+    renderModal(<ImportPreviewModal
         open={true}
         payload={invalidPayload}
         rawFileName="invalid-backup.json"
@@ -125,5 +127,76 @@ describe('ImportPreviewModal', () => {
     expect(screen.getByText(/Tệp sao lưu không hợp lệ/i)).toBeInTheDocument();
     const okButton = screen.getByRole('button', { name: /Xác nhận khôi phục/i });
     expect(okButton).toBeDisabled();
+  });
+
+  // UIUX Round 8. The modal validates `payload` itself, so each case is a real envelope shape
+  // rather than a stubbed result — what the user actually hits on import.
+  describe('version-gate alerts', () => {
+    // Only the schemaVersion (or app) field changes; the rest of the HEAD fixture is already a
+    // payload that validates, so each case has the version gate as its sole problem.
+
+    const renderWith = (payloadObj: unknown) =>
+      renderModal(<ImportPreviewModal
+          open={true}
+          payload={payloadObj}
+          rawFileName="b.json"
+          db={testDb}
+          onClose={vi.fn()}
+          onRestoreSuccess={vi.fn()}
+        />
+      );
+
+    it('a newer-app file shows the update hint and no row table', async () => {
+      renderWith({ ...validPayload, schemaVersion: 999 });
+      // Content-based, not alert-counting: antd's Alert and notifications both carry `role=alert`.
+      expect(
+        await screen.findByText(/đến từ phiên bản ứng dụng mới hơn/i)
+      ).toBeInTheDocument();
+      // `Descriptions bordered` is ALSO a <table>, so detect the error table by its header.
+      expect(screen.queryByText('Vị trí')).toBeNull();
+      expect(screen.queryByText('Tệp sao lưu không hợp lệ')).toBeNull();
+    });
+
+    it('a too-old file gets its own hint, not the generic invalid-file wording', async () => {
+      renderWith({ ...validPayload, schemaVersion: 12 });
+      expect(await screen.findByText('Bản sao lưu quá cũ')).toBeInTheDocument();
+      // Distinguishable from a corrupt file, and no error table to tabulate.
+      expect(screen.queryByText('Tệp sao lưu không hợp lệ')).toBeNull();
+      expect(screen.queryByText('Vị trí')).toBeNull();
+    });
+
+    it('a newer app with another envelope defect shows both alerts and a table without the version row', async () => {
+      // `validateBackupPayload` aborts before table inspection once an envelope error exists, so
+      // "newer AND bad ROWS" cannot occur. "Newer AND another envelope defect" can, and it is
+      // the case that must show both alerts rather than hiding the second problem.
+      renderWith({ ...validPayload, schemaVersion: 999, app: 'wrong-app' });
+      // Both problems visible: the update hint AND the generic error alert.
+      expect(await screen.findByText(/đến từ phiên bản ứng dụng mới hơn/i)).toBeInTheDocument();
+      expect(screen.getByText('Tệp sao lưu không hợp lệ')).toBeInTheDocument();
+      // The version complaint is explained by its own alert, so it must not also be a table row.
+      expect(await screen.findByText('Vị trí')).toBeInTheDocument();
+      expect(screen.queryByText(/không tương thích/)).toBeNull();
+    });
+
+    it('a corrupt file shows the generic error alert plus the row table', async () => {
+      renderWith({ ...validPayload, app: 'wrong-app' });
+      expect(await screen.findByText(/Tệp sao lưu không hợp lệ/i)).toBeInTheDocument();
+      expect(screen.getByText('Vị trí')).toBeInTheDocument();
+    });
+
+    it('shows the envelope fields from the raw payload when validation fails', async () => {
+      // Before: envelope is only set on success, so a newer-app file printed "Ứng dụng: N/A"
+      // directly under an alert saying it came from a newer app.
+      renderWith({
+        app: APP_MARKER,
+        schemaVersion: 999,
+        exportedAt: '2026-11-30T10:00:00.000Z',
+        tables: {},
+        counts: {},
+      });
+      expect(await screen.findByText('999')).toBeInTheDocument();
+      expect(screen.queryByText('N/A')).toBeNull();
+      expect(screen.getAllByText(APP_MARKER).length).toBeGreaterThan(0);
+    });
   });
 });

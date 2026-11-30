@@ -26,6 +26,14 @@ interface TableComparisonRow {
   delta: number;
 }
 
+/** Display names for the raw envelope/table keys that appear in validation errors. */
+const FIELD_LABELS: Record<string, string> = {
+  envelope: 'Thông tin tệp',
+  tables: 'Bảng dữ liệu',
+  schemaVersion: 'Phiên bản sơ đồ',
+  table: 'Bảng',
+};
+
 const TABLE_NAMES: Record<string, string> = {
   changeRequests: 'Yêu cầu thay đổi (Change Requests)',
   crMilestones: 'Mốc triển khai (CR Milestones)',
@@ -206,20 +214,44 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
   const newerAppVersionOnly = newerAppVersion
     && validationResult.errors.every((err) => err.code === 'SCHEMA_TOO_NEW');
 
+  // A too-OLD envelope is the mirror case: the file is intact but written for a model this app
+  // no longer imports. It used to share the generic red "invalid" alert with a corrupt file, so a
+  // user could not tell "upgrade/downgrade the app" from "this file is broken".
+  const olderAppVersion = validationResult.errors.some((err) => err.code === 'SCHEMA_TOO_OLD');
+  const olderAppVersionOnly = olderAppVersion
+    && validationResult.errors.every((err) => err.code === 'SCHEMA_TOO_OLD');
+
+  // The envelope is only populated when validation PASSES, which made a newer-app file show
+  // "Ứng dụng: N/A" right next to an alert saying it came from a newer app. Read the raw fields
+  // for DISPLAY only — the decision above still comes from error codes, never from these values.
+  const rawEnvelope = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
+  const displaySchemaVersion =
+    validationResult.envelope?.schemaVersion
+    ?? (typeof rawEnvelope.schemaVersion === 'number' ? rawEnvelope.schemaVersion : 'N/A');
+  const displayExportedAt =
+    validationResult.envelope?.exportedAt
+    ?? (typeof rawEnvelope.exportedAt === 'string' ? rawEnvelope.exportedAt : null);
+  const displayApp =
+    validationResult.envelope?.app
+    ?? (typeof rawEnvelope.app === 'string' ? rawEnvelope.app : 'N/A');
+
+  // Raw JSON keys leaked into the UI ("envelope"/"tables"/"schemaVersion"). Translate at the
+  // DISPLAY layer only; an unmapped key keeps its original spelling.
+  const labelFor = (key: string) => FIELD_LABELS[key] ?? key;
   const errorColumns = [
     {
       title: 'Vị trí',
       dataIndex: 'table',
       key: 'table',
       width: 140,
-      render: (t: string) => <Tag color="volcano">{t}</Tag>,
+      render: (t: string) => <Tag color="volcano">{labelFor(t)}</Tag>,
     },
     {
       title: 'Trường lỗi',
       dataIndex: 'field',
       key: 'field',
       width: 150,
-      render: (f: string) => <Text code>{f}</Text>,
+      render: (f: string) => <Text code>{labelFor(f)}</Text>,
     },
     {
       title: 'Mô tả',
@@ -251,17 +283,11 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
       <Space direction="vertical" style={{ width: '100%' }} size="middle">
         <Descriptions size="small" bordered column={2}>
           <DescriptionsItem label="Tên tệp">{rawFileName}</DescriptionsItem>
-          <DescriptionsItem label="Phiên bản sơ đồ">
-            {validationResult.envelope?.schemaVersion ?? 'N/A'}
-          </DescriptionsItem>
+          <DescriptionsItem label="Phiên bản sơ đồ">{displaySchemaVersion}</DescriptionsItem>
           <DescriptionsItem label="Thời gian xuất">
-            {validationResult.envelope?.exportedAt
-              ? new Date(validationResult.envelope.exportedAt).toLocaleString('vi-VN')
-              : 'N/A'}
+            {displayExportedAt ? new Date(displayExportedAt).toLocaleString('vi-VN') : 'N/A'}
           </DescriptionsItem>
-          <DescriptionsItem label="Ứng dụng">
-            {validationResult.envelope?.app ?? 'N/A'}
-          </DescriptionsItem>
+          <DescriptionsItem label="Ứng dụng">{displayApp}</DescriptionsItem>
         </Descriptions>
 
         {!validationResult.valid ? (
@@ -278,22 +304,29 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
                 style={{ marginBottom: newerAppVersionOnly ? 0 : 12 }}
               />
             )}
-            {!newerAppVersionOnly && (
+            {olderAppVersion && (
+              <Alert
+                type="warning"
+                showIcon
+                message="Bản sao lưu quá cũ"
+                description={`${LEGACY_BACKUP_MESSAGE} Cần bản TaskMate hỗ trợ phiên bản sơ đồ v13 trở lên để nhập tệp này.`}
+                style={{ marginBottom: olderAppVersionOnly ? 0 : 12 }}
+              />
+            )}
+            {!newerAppVersionOnly && !olderAppVersionOnly && (
               <>
                 <Alert
                   type="error"
                   showIcon
                   message="Tệp sao lưu không hợp lệ"
-                  description={
-                    validationResult.errors.some((err) => err.code === 'SCHEMA_TOO_OLD')
-                      ? LEGACY_BACKUP_MESSAGE
-                      : 'Tệp sao lưu có cấu trúc không đúng định dạng hoặc vi phạm tính toàn vẹn quan hệ. Dữ liệu hiện tại trong máy hoàn toàn an toàn và không bị thay đổi.'
-                  }
+                  description="Tệp sao lưu có cấu trúc không đúng định dạng hoặc vi phạm tính toàn vẹn quan hệ. Dữ liệu hiện tại trong máy hoàn toàn an toàn và không bị thay đổi."
                   style={{ marginBottom: 12 }}
                 />
                 <Table
                   size="small"
-                  dataSource={validationResult.errors.filter((err) => !newerAppVersion || err.code !== 'SCHEMA_TOO_NEW').map((err, idx) => ({ ...err, key: idx }))}
+                  dataSource={validationResult.errors
+                    .filter((err) => err.code !== 'SCHEMA_TOO_NEW' && err.code !== 'SCHEMA_TOO_OLD')
+                    .map((err, idx) => ({ ...err, key: idx }))}
                   columns={errorColumns}
                   pagination={{ pageSize: 5 }}
                 />
