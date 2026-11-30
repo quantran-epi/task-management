@@ -437,9 +437,18 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
           aria-live="polite"
           data-testid="ai-turn-status-live"
           style={{
-            margin: '0 0 var(--gap-8)',
-            fontSize: 'var(--font-size-small)',
-            color: token.colorTextSecondary,
+            // R5-L1: the live region is announced, not read. Without sr-only it painted a
+            // second copy of the tag row / bubble label on screen (UIUX round 5). Same
+            // geometry as src/components/common/AriaLiveRegion.tsx.
+            position: 'absolute',
+            width: 1,
+            height: 1,
+            padding: 0,
+            margin: -1,
+            overflow: 'hidden',
+            clip: 'rect(0, 0, 0, 0)',
+            whiteSpace: 'nowrap',
+            border: 0,
           }}
         >
           {announcement}
