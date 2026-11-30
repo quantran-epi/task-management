@@ -51,10 +51,7 @@ import type { AiEmployee, AiLead, AiSkill, AiTeam } from '../../../../src/types/
 import type { AiOrchestratorLoopOptions } from '../../../../src/services/ai/aiOrchestratorLoop';
 import type { AiToolDefinition } from '../../../../src/services/ai/aiTools';
 import type { ChatTurnRuntimeDeps } from '../../../../src/components/ai/runtime/chatTurnRuntime';
-import {
-  READ_ONLY_REFUSAL,
-  SANITIZED_TURN_ERROR,
-} from '../../../../src/components/ai/runtime/chatTurnRuntime';
+import { SANITIZED_TURN_ERROR } from '../../../../src/components/ai/runtime/chatTurnRuntime';
 import {
   resetTokenEstimatorForTests,
   setEncoderLoaderForTests,
@@ -63,10 +60,7 @@ import {
   dispatchBudgetWarning,
   resetAllBudgetWarnings,
 } from '../../../../src/services/ai/office/budgetWarning';
-import {
-  DEFAULT_ORACLE_CONFIG,
-  saveOracleToolConfig,
-} from '../../../../src/services/ai/oracleSqlclService';
+import { saveOracleConnectionProfiles } from '../../../../src/services/ai/oracleSqlclService';
 
 /**
  * Phase 38 D-06/T-38-20: the OS notification channel is the only observable for a warning.
@@ -609,7 +603,7 @@ describe('teamRunCoordinator (AIO-TEAM-01..04, D-01..D-08, D-12..D-14, D-22)', (
       expect(captured.length).toBeGreaterThan(0);
     });
 
-    it('composes the employee payload with no mutation tool and no delegate_batch', async () => {
+    it('composes the employee payload with full DB tools under approve policy and no delegate_batch', async () => {
       let captured: any[] = [];
       harness = await createHarness({
         scripts: {
@@ -624,9 +618,11 @@ describe('teamRunCoordinator (AIO-TEAM-01..04, D-01..D-08, D-12..D-14, D-22)', (
       await coordinator.send('@[An](agent:' + employees[0]!.id + ') kiểm tra giúp');
 
       const names = captured.map((tool) => normalizeToolName(tool.function.name));
+      // T6S/T6U: employees get the full DB payload; the mutation gate is the control plane,
+      // not tool withholding. Lead-only tools stay filtered by handler and payload.
       expect(names).not.toContain('delegate_batch');
-      expect(names.some((name) => isMutationTool(name))).toBe(false);
-      expect(payloadHasMutationTool(captured)).toBe(false);
+      expect(payloadHasMutationTool(captured)).toBe(true);
+      expect(names).toContain('create_note');
       expect(names).toContain('search_team_history');
     });
 
@@ -1873,8 +1869,35 @@ describe('teamRunCoordinator (AIO-TEAM-01..04, D-01..D-08, D-12..D-14, D-22)', (
       await coordinator.send('Xin chào');
       await coordinator.send('@[An](agent:' + employees[0]!.id + ') việc A');
 
+      // CR-04 under T6S/T6U: both payloads advertise mutations. Employees take the
+      // SAME approval path as the lead; an actual mutation call parks in the control plane
+      // until resolveApproval, instead of being structurally refused.
       expect(payloadHasMutationTool(leadTools)).toBe(true);
-      expect(payloadHasMutationTool(employeeTools)).toBe(false);
+      expect(payloadHasMutationTool(employeeTools)).toBe(true);
+
+      let checked: { proceed: boolean } | undefined;
+      harness = await createHarness({
+        scripts: {
+          [EMP_A_MODEL]: async (options) => {
+            const pending = options.onMutationCheck?.('create_note', { title: 'p', body: 'q' });
+            // Resolve from the same turn: awaiting before resolving deadlocks the park.
+            const control = harness!;
+            await waitFor(() =>
+              control.coordinator.getState().pendingApprovals.some(
+                (card) => card.agentId === control.employees[0]!.id
+              )
+            );
+            control.coordinator.resolveApproval(true, control.employees[0]!.id);
+            checked = await pending;
+            return loopResult('báo cáo');
+          },
+        },
+      });
+      const agentId = harness.employees[0]!.id;
+      await harness.coordinator.send('@[An](agent:' + agentId + ') việc A');
+      expect(checked?.proceed).toBe(true);
+      expect(harness.coordinator.getState().pendingApprovals).toHaveLength(0);
+      await waitForReady(harness.coordinator);
     });
 
     // Oracle read reaches both team agents, but only while the AI Tool is on — a disabled
@@ -1908,7 +1931,24 @@ describe('teamRunCoordinator (AIO-TEAM-01..04, D-01..D-08, D-12..D-14, D-22)', (
         expect(names).not.toContain('oracle_describe');
       }
 
-      await saveOracleToolConfig({ ...DEFAULT_ORACLE_CONFIG, sshConfigId: 'ssh-1', connectionString: 'user/pass@host:1521/srv' }, db);
+      // T45 named-profile API is the authority: legacy `oracle_ai_tool_config` is migrated
+      // into an active profile on first read, so writing it here would falsely gate the tools.
+      await saveOracleConnectionProfiles(
+        [
+          {
+            id: 'oracle-profile-1',
+            name: 'Oracle test',
+            environment: 'TEST',
+            isActive: true,
+            sshConfigId: 'ssh-1',
+            connectionString: 'user/pass@host:1521/srv',
+            sqlclPath: 'sql',
+            envVars: '',
+            maxRows: 100,
+          },
+        ],
+        db
+      );
       await coordinator.send('Xin chào lần nữa');
       await coordinator.send('@[An](agent:' + employees[0]!.id + ') việc A lần nữa');
 
@@ -2138,16 +2178,16 @@ describe('teamRunCoordinator (AIO-TEAM-01..04, D-01..D-08, D-12..D-14, D-22)', (
     it('uses the seam lead and model, never the construction-time option', async () => {
       const seen: Array<{ model: string; system: string }> = [];
       harness = await createHarness({ useSeam: true, scripts: {} });
-      const otherLead = await createLead(
-        {
-          name: 'Hà',
-          role: 'Trưởng nhóm khác',
-          capability: 'Điều phối',
-          persona: 'Bạn là Hà.',
-          model: 'seam-lead-model',
-        },
-        harness.db
-      );
+      // MAX_LEADS = 1 is a product cap: the seam lead is a roster object, never a second
+      // persisted row. Construction-time options below must not win over this override.
+      const otherLead: AiLead = {
+        ...harness.lead,
+        name: 'Hà',
+        role: 'Trưởng nhóm khác',
+        capability: 'Điều phối',
+        persona: 'Bạn là Hà.',
+        model: 'seam-lead-model',
+      };
       harness.roster.lead = otherLead;
 
       const coordinator = createTeamRunCoordinator({
@@ -3437,7 +3477,8 @@ describe('teamRunCoordinator (AIO-TEAM-01..04, D-01..D-08, D-12..D-14, D-22)', (
 
       const sent = current.coordinator.send('Làm báo cáo');
       await waitFor(() => current.coordinator.getRunningCount() === 1);
-      await sleep(20);
+      // Admission and the script call are separate steps; count the real start, not a sleep.
+      await waitFor(() => started.length === 1);
       expect(started).toEqual([EMP_A_MODEL]);
 
       current.coordinator.setTeamSettings({ concurrencyLimit: 3 });
@@ -3477,6 +3518,7 @@ describe('teamRunCoordinator (AIO-TEAM-01..04, D-01..D-08, D-12..D-14, D-22)', (
 
       const sent = current.coordinator.send('Làm báo cáo');
       await waitFor(() => current.coordinator.getRunningCount() === 2);
+      await waitFor(() => started.length === 2);
 
       current.coordinator.setTeamSettings({ concurrencyLimit: 1 });
       await sleep(30);
@@ -7587,8 +7629,10 @@ describe('teamRunCoordinator (AIO-TEAM-01..04, D-01..D-08, D-12..D-14, D-22)', (
       await waitForReady(coordinator);
 
       const names = captured.map((tool) => normalizeToolName(tool.function.name));
+      // D-01 under T6S/T6U: write_doc stays employee-only and DB mutations are also
+      // advertised; their execution parks on the shared approval card.
       expect(names).toContain('write_doc');
-      expect(payloadHasMutationTool(captured)).toBe(false);
+      expect(payloadHasMutationTool(captured)).toBe(true);
     });
 
     it('withholds write_doc from the lead payload and keeps create_note (D-06, T-41-33)', async () => {
@@ -7628,28 +7672,73 @@ describe('teamRunCoordinator (AIO-TEAM-01..04, D-01..D-08, D-12..D-14, D-22)', (
       expect(isMutationTool('create_note')).toBe(true);
     });
 
-    it('refuses create_note at runtime under a read-only turn while write_doc is never checked', async () => {
-      let mutationCheck: ((name: string, args: Record<string, any>) => Promise<any>) | undefined;
+    it('parks an employee create_note in pendingApprovals and settles after control-plane resolve', async () => {
+      let mutationCheck:
+        | ((name: string, args: Record<string, any>) => Promise<{ proceed: boolean; cancellationResult?: string }>)
+        | undefined;
+      let approvalSeen: { promoted: boolean; agentId: string; info: { toolName: string; summary: string } } | undefined;
       docsHarness = await createHarness({
         scripts: {
           [EMP_A_MODEL]: async (options) => {
             mutationCheck = options.onMutationCheck as typeof mutationCheck;
+            // Drive the real loop gate inside the script: the park must reach the
+            // coordinator's control plane, not just the runtime callback.
+            const checked = await options.onMutationCheck?.('create_note', { title: 'x', body: 'y' });
+            expect(checked?.proceed).toBe(false);
             return loopResult('báo cáo');
           },
         },
       });
       const { coordinator, employees } = docsHarness;
 
-      await coordinator.send('@[An](agent:' + employees[0]!.id + ') viết tài liệu');
+      const sent = coordinator.send('@[An](agent:' + employees[0]!.id + ') viết tài liệu');
+      await waitFor(() => {
+        const card = coordinator.getState().pendingApprovals[0];
+        if (!card || card.info.toolName !== 'create_note') return false;
+        approvalSeen = {
+          promoted: coordinator.getState().phase === 'awaiting-mutation-approval',
+          agentId: card.agentId,
+          info: { toolName: card.info.toolName, summary: card.info.summary },
+        };
+        return true;
+      });
+      expect(mutationCheck).toBeDefined();
+      expect(approvalSeen?.promoted).toBe(true);
+      expect(approvalSeen?.agentId).toBe(employees[0]!.id);
+      expect(approvalSeen?.info.summary).toContain('x');
+      expect(isMutationTool('write_doc')).toBe(false);
+
+      // First decision rejects the parked card and the turn settles with a report.
+      coordinator.resolveApproval(false, employees[0]!.id);
+      await sent;
       await waitForReady(coordinator);
 
-      expect(mutationCheck).toBeDefined();
-      // CONTEXT test 5, the runtime half, made direct: the employee turn is read-only, so the
-      // gate refuses the leader's DB write path while `write_doc` is not mutation-classified.
-      const refused = await mutationCheck!('create_note', { title: 'x', body: 'y' });
-      expect(refused.proceed).toBe(false);
-      expect(refused.cancellationResult).toBe(READ_ONLY_REFUSAL);
-      expect(isMutationTool('write_doc')).toBe(false);
+      // A second turn proves the approve branch too: the same tool parks again and a
+      // control-plane approve settles it, without bypassing the card.
+      let secondCheck: Promise<{ proceed: boolean; cancellationResult?: string }> | undefined;
+      docsHarness = await createHarness({
+        scripts: {
+          [EMP_A_MODEL]: async (options) => {
+            secondCheck = options.onMutationCheck?.('create_note', { title: 'z', body: 'y' });
+            return loopResult('báo cáo đã duyệt');
+          },
+        },
+      });
+      const secondHarness = docsHarness;
+      const secondAgentId = secondHarness.employees[0]!.id;
+      const second = secondHarness.coordinator;
+      const secondSent = second.send('@[An](agent:' + secondAgentId + ') viết tài liệu đã duyệt');
+      await waitFor(() =>
+        second.getState().pendingApprovals.some(
+          (card) => card.info.toolName === 'create_note' && card.agentId === secondAgentId
+        )
+      );
+      expect(second.getState().phase).toBe('awaiting-mutation-approval');
+      second.resolveApproval(true, secondAgentId);
+      await secondSent;
+      await waitForReady(second);
+      expect((await secondCheck)?.proceed).toBe(true);
+      expect(second.getState().pendingApprovals).toHaveLength(0);
     });
 
     it('routes write_doc to teamTools, not the MCP fall-through', () => {

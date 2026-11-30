@@ -516,9 +516,9 @@ export function createChatTurnRuntime(deps: ChatTurnRuntimeDeps): ChatTurnRuntim
           deps.onFileGenerated?.(file);
         },
         onMutationCheck: async (toolName, args) => {
-          // D-12: an employee turn is structurally read-only. This must precede the
-          // artifact branch and autoApprove — a hallucinated mutation name still
-          // matches isMutationTool and would otherwise park an approvable card.
+          // T6S/T6U: employees advertise the full DB payload under `mutationPolicy:'approve'`.
+          // Only an explicit read-only turn refuses here; an approve turn must take the same
+          // park -> resolve path as the lead (resolved by the host control plane).
           if (request.mutationPolicy === 'read-only') {
             return { proceed: false, cancellationResult: READ_ONLY_REFUSAL };
           }

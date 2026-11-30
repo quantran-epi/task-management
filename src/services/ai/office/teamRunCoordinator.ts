@@ -35,6 +35,8 @@ import { dispatchAiToolCall } from '../aiOrchestratorLoop';
 import type { ChatCompletionMessage } from '../types';
 import {
   AI_DATABASE_TOOLS,
+  ORACLE_READ_TOOLS,
+  SSH_READ_TOOLS,
   isMutationTool,
   normalizeToolName,
   type AiToolDefinition,
@@ -1631,14 +1633,21 @@ export function createTeamRunCoordinator(
     const isDeveloper = agentId !== undefined && agentId === developerAgentId();
     // T6S: full DB payload like the lead; `mutationPolicy:'approve'` sends mutations through
     // the shared approval card. Lead-only handlers still refuse employees; MCP stays read-only.
+    const addenda = await gatedAddenda();
+    // T6S advertises the full DB payload; SSH/Oracle read tools must still respect the
+    // per-team enablement + connection readiness gate, so strip them from the base list
+    // before appending the gated addenda. Without this the employee always sees them.
+    const gatedSet = new Set(
+      [...ORACLE_READ_TOOLS, ...SSH_READ_TOOLS].map((tool) => normalizeToolName(tool.function.name))
+    );
     return [
-      ...AI_DATABASE_TOOLS,
+      ...AI_DATABASE_TOOLS.filter((tool) => !gatedSet.has(normalizeToolName(tool.function.name))),
       ...TEAM_TOOL_DEFINITIONS.filter((tool) =>
         !LEAD_ONLY_TEAM_TOOLS.has(normalizeToolName(tool.function.name)) &&
         (isDeveloper || !AGENT_DEVELOPER_ONLY_TEAM_TOOLS.has(normalizeToolName(tool.function.name)))
       ),
       ...mcpReadOnlyTools(),
-      ...(await gatedAddenda()),
+      ...addenda,
     ];
   }
 
