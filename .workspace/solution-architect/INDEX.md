@@ -4,7 +4,7 @@ Cập nhật: 2026-11-30 · Branch `pre-v1.6-baseline` · Coordinator: `task-man
 
 ## Mục tiêu hiện tại
 
-**Hai việc song song**: (1) Task 1 DESIGN Rev 9 — đã APPROVE IMPLEMENT, chốt M-1/E-M1; (2) **Task 2 DESIGN Rev 5 = APPROVE IMPLEMENT** — `.planning/quick/261201-t2a-unified-engine-task2-adapter-tool-parity/DESIGN.md` (adapter 3 shell, tool parity, compaction, game persistence + DLP một cửa, history/queue), đã đóng vòng 1 (3B/4H/4M/3L), vòng 2 (1B/2H/3M/3L), vòng 3 (1H/5M/3L), vòng 4 (1H/2M/4L).
+**Hai việc song song**: (1) Task 1 DESIGN Rev 9 — đã APPROVE IMPLEMENT, chốt M-1/E-M1; (2) **Task 2 DESIGN Rev 8** — `.planning/quick/261201-t2a-unified-engine-task2-adapter-tool-parity/DESIGN.md` (adapter drawer + game port ở D, tool parity, compaction, game persistence + DLP một cửa, history/queue). Reviewer APPROVE Rev 7; Rev 8 = amendment cơ chế (hostContext 4 resolver).
 
 
 Thiết kế fix 8 finding mở Phase 2 Task 1 — unified AI engine. **DESIGN Rev 9**: đóng vòng 1 (3H/4M/4L), vòng 2 (2H/3M/2L), vòng 3 (1H/2M/2L), vòng 4 (0H/1M/3L — **APPROVE IMPLEMENT**), chốt M-1 + E-M1 sau UAT/code review.
@@ -72,6 +72,26 @@ Rev 5 sinh lỗi dây chuyền vì thêm state ở host. Rev 6 gom về **một*
 | M-1: composer disable khi stream ⇒ không queue được qua UI | **(a) giữ disable** (guard HEAD, an toàn); queue từ UI chỉ approval-park/retry/game; test §C#1 đổi thành cấp handler | §C2, §9 |
 | E-M1: 2 owner dừng turn | **Đủ**: registry + `aiTurnManager`/coordinator tách rời; mọi `registerTurn` tiêm `abort` trỏ owner thật; idempotent + độc lập thứ tự | §E1, §9 |
 
+## Task 2 — Rev 8 (cơ chế: hostContext resolver)
+
+| Vấn đề | Chốt |
+|---|---|
+| §0.7 "mọi DB read trong `prepare(slot)`" vs §2 "fragment resolve sẵn ở shell" | `systemInstruction`/`conventionsSegment`/`graphitiSkillSegment`/`mentionedContexts` **cần DB** ⇒ **4** resolver async await **trong P2'** |
+| Resolver throw | **Rev 8b bỏ fail-fast** — resolver **ở shell** catch + `logAiChatError` + `''`/`[]`; adapter gọi thẳng, không try/catch (giữ truy vết); fail-fast = thay đổi sản phẩm riêng |
+| `isStandaloneChat` | bỏ qua `resolveSystemInstruction` + `resolveConventions` |
+| Golden drawer | **5 tổ hợp** (task / cr / **global non-standalone** / global standalone / remote) — nhánh global chỉ chạy non-standalone nên phải có case riêng (R8b-M1) |
+| `<mentioned_entities>` wrapper | **adapter** dựng (`turnPrompt.ts:77`), resolver trả `string[]` thô (R8b-L2) |
+| `graphitiSkillSegment` | **resolver thứ 4** (coordinator bác ngoại lệ — 1 dòng spec + 1 dòng code); chạy cả khi standalone (parity HEAD) |
+
+## Task 2 — Rev 7 đóng vòng 6 (doc-only)
+
+| Finding | Chốt |
+|---|---|
+| M-1 `compactChatHistory` gỡ ở đâu | **D** (caller `AIOfficeGame.tsx:993,2503`; `aiOfficeGameUx.test.ts`) |
+| M-2/M-3 nhãn test | `gameContexts` + `rosterGame` = **D**; `roster` allowlist thuần = A |
+| M-4 8 call site `prepareGameChatTurn` | phải port ở D, không chỉ 20 pin `GAME_CHAT_KEY` |
+| LOW | D Files + verify D + DoD golden 4+2 + §2 dẫn §7 + B/C Verify + commit D nhắc port |
+
 ## Task 2 — Rev 6 amend thứ tự (hướng A)
 
 | Vấn đề | Chốt |
@@ -132,13 +152,13 @@ Rev 5 sinh lỗi dây chuyền vì thêm state ở host. Rev 6 gom về **một*
 
 | Task | Nội dung | File chính |
 |---|---|---|
-| A | `buildTurn` adapter dùng chung drawer+game | `runtime/turnAdapter.ts` (mới) |
-| B | `buildToolPayload` parity theo config, game + MCP/Graphiti | `runtime/toolPayload.ts` (mới) |
-| C | Compaction engine-owned; bỏ heuristic React-state game | adapter + `AIOfficeGame.tsx` |
-| D | Game transcript persist (`scopeType:'game'`) + DLP gate | `db/schema.ts`, `db/index.ts` v33, `backupSchemas.ts`, `transcriptDlp.ts` (mới) |
+| A | `buildTurn` adapter — **drawer** (game ở D) | `runtime/turnAdapter.ts`, `runtime/turnPrompt.ts` (mới) |
+| B | `buildToolPayload` parity theo config (hàm thuần; wiring game ở D) | `runtime/toolPayload.ts` (mới) |
+| C | Compaction engine-owned (drawer); game dời D | adapter |
+| D | Game transcript persist + DLP gate + **port game sang adapter** | `db/schema.ts` (v33), `backupSchemas.ts`, `chatDlp.ts` (mới), `gamePrompt.ts` (mới), `aiOfficeGameChat.ts`, `AIOfficeGame.tsx` |
 | E | History/search + queue cho game thread thật | `aiOfficeGameChat.ts` |
 
-Phụ thuộc: Task 1 đã land; Task 3 (team→registry) chưa — adapter không route team. Không đổi `BACKUP_SCHEMA_VERSION`.
+Phụ thuộc: Task 1 **ACCEPTED + PUSHED** (`4e0d5558`); Task 3 (team→registry) chưa — adapter không route team. `BACKUP_SCHEMA_VERSION` bump 15→16 ở Task D.
 
 ## Mục lục file chi tiết
 
@@ -148,7 +168,28 @@ Phụ thuộc: Task 1 đã land; Task 3 (team→registry) chưa — adapter khô
 | [design-review-response.md](design-review-response.md) | Từng finding vòng 1/2/3/4 + M-1/E-M1 → sửa/chấp nhận + lý do; tự kiểm Rev 7/8 | 2026-11-30 |
 | [grounded-case-verdict.md](grounded-case-verdict.md) | Verdict 6 case grounded/clarify bị xoá: bỏ có chủ ý bởi `38fcd9ed` (2026-11-26, trước wave) + dead surface cần chốt | 2026-11-30 |
 | [task2-design-decisions.md](task2-design-decisions.md) | Task 2 Rev 5 (khoá): quyết định vòng 1–4, trình tự A→E, phụ thuộc + rủi ro + pre-existing | 2026-11-30 |
+| [task4-direction.md](task4-direction.md) | Task 4: scheduler **BỌC** (không THAY) — lý do theo code, đổi gì ở facade, rủi ro, dữ liệu cần đo | 2026-12-01 |
 
 ## Bước tiếp theo
 
-Task 1: Rev 9 chốt (APPROVE IMPLEMENT). Task 2: Rev 6 = **APPROVE IMPLEMENT** + amend thứ tự hướng A (Task A chỉ drawer, game port sang adapter ở Task D). Chờ Task 1 accepted để implement; implement-worker sẽ hỏi khi vướng. Idle.
+**Task 4 chốt hướng (2026-12-01): BỌC** → [task4-direction.md](task4-direction.md). Scheduler giữ owner
+admission (`scheduler.ts:52`, `setLimit` `teamRunCoordinator.ts:4440`, clamp 1..12/def 3); registry chỉ
+giữ per-key serialization nên không biểu diễn được limit team. **Không** đăng ký team key vào registry;
+"unify" Task 4 = scope router ở tầng shell + một writer cho control UI. Concurrency max không phải ẩn số
+(code clamp); chỉ `getQueuedCount()` thực tế là đáng đo, không đổi hướng.
+
+Task 1: **ACCEPTED + PUSHED** (`4e0d5558` trên origin). **Task A landed** (`6db3a8e4`, chưa push): 75/75 ×6, tsc sạch (trừ `src/components/ui/form.tsx` foreign có từ trước phiên).
+**Task B landed** (`32bc557e`) ⇒ sinh **Rev 9** (R9-HIGH-1 hijack extra tool, chốt throw `EXTRA_TOOL_COLLIDES_WITH_BASE`; worker đang sửa 3 dòng + 2 test, commit riêng sau Task C).
+**Task C commit** `16737906` (20/20 scoped); **Task B follow-up** `51929b55` (16/16); **Task D đã giao worker**.
+**Rev 9e — Task 3 chốt phạm vi**: "Task 3 xong" = **writer về một cửa** (xoá 5 entry `task-3`, đổi note), KHÔNG phải "team → registry". Registry cho team turn = owner thứ hai (vi phạm §0.2) + bẻ post-condition Phase 1; 6 điểm gắn attempt (`assignmentControllers`, `agentDeferreds`, `retiredAssignmentIds`, `activeAssignmentByAgent`/`finalizeAttempt`, `beforeToolRound`/`triggerMessageId`, `scheduler`) + 3 cổng serialize chồng nhau ⇒ chuyển thành **Task 4+**, chốt trước: scheduler bị thay hay bị bọc.
+**Rev 9d — Task 3.1 chốt** (task riêng, không gộp wave): mask **cả `teamMessages.content`** (choke point `teamEventLog.ts:163 appendTeamMessageRow`, phủ `appendMessage` không có chat row); sanitize 1 lần đầu 3 creation site; structure test mở rộng sang `teamMessages`; trần = không sạch legacy rows/backup cũ.
+**Rev 9c (doc, Task D đang chạy)**: DLP — `scanOutboundUserText` là stub no-op (dùng `scanField`); `OutboundFieldType` phải thêm 3 giá trị chat; conn-string rule là **viết mới**, không có sẵn.
+**Rev 9b (doc)**: §8 bẫy test seed cùng 1ms (`chatRepo.ts:142-146` xếp theo id ⇒ boundary chèn giữa transcript; luật seed `createdAt` tăng dần) + §4 xác nhận Stop không bị `catch` P3 nuốt (`contextCompaction.ts:188-195` tự catch; `discardIfCancelled` đọc cờ sync registry). Task 2: **Rev 9** — R9-HIGH-1 (hijack extra tool ↔ base, sau Task B `32bc557e`): chốt throw `EXTRA_TOOL_COLLIDES_WITH_BASE`. Trước đó **Rev 8c = APPROVE IMPLEMENT** (0 HIGH / 0 MEDIUM). Amendment **cơ chế** (hostContext: **4** resolver async await trong `prepare(slot)` P2' thay vì shell resolve trước `buildTurn`; implement-worker bắt mâu thuẫn R2-B1). Chuỗi duyệt: Rev 7 APPROVE → Rev 8/8b/8c amendment cơ chế → **Rev 8c APPROVE IMPLEMENT (0 HIGH / 0 MEDIUM / 2 LOW doc, đã đóng)**.
+
+**Task A đang chạy** (implement-worker): golden 4 nhánh drawer đã capture trên HEAD trước refactor — coordinator tự kiểm: task 73 tool / cr 73 (+CR-GOLDEN) / global-standalone **8** / remote **81** ⇒ 4 nhánh thật khác nhau, không phải 4 lần cùng một nhánh.
+
+**Rev 8 xong** (cơ chế): hostContext có **4 resolver async** (`resolveSystemInstruction` / `resolveConventions` / `resolveGraphitiSkillSegment(text)` / `resolveMentionedContexts`) await trong `prepare(slot)` P2'; graphiti chạy cả khi standalone (parity HEAD `AIChatDrawer.tsx:1838`).
+
+**Quy tắc giao tiếp** (coordinator chốt 2026-12-01, siết sau Task A): **một đầu mối** — worker báo coordinator, coordinator gửi xuống tôi. Tôi **không** gửi implement-worker. Nếu worker nhắn **thẳng** tôi: chỉ báo coordinator, **không** trả lời nội dung (kể cả doc-only).
+
+**Chờ**: finding Task A chạm cơ chế ⇒ coordinator gọi ⇒ Rev 9. Idle.
