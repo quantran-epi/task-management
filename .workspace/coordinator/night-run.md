@@ -82,3 +82,27 @@ Task 1 phải đạt TẤT CẢ:
 - Production build: PASS 1.97s trên cây sạch.
 - Task 4 chốt **BỌC** (architect), có bằng chứng zero-behavior-change — chờ sếp duyệt, chưa làm.
 - Đang làm **Task 3.7** (11 test settings thiếu `<AntApp>` + 2 mock `timerPopout` sai kiểu).
+
+## 06:30 — lượt quét nợ thứ hai (sau khi đóng wave)
+
+Mục tiêu: chứng minh suite có thể sạch thật, không chỉ sạch phần mình chạm.
+
+**Đã hoàn tất**
+- `81ff7418` — 8 test `aiOrchestratorLoop` (2 gốc: retry không-tools bị xoá ở `0f58b370`; arity `callId`
+  thêm ở `b54fba2f`). Tôi verify độc lập trên cây sạch: **47/47**.
+- `fe842bd6` — `schemaV15Migration` (regex mở `99b295a7`). Thêm 2 case khoá ý đồ mới.
+- Phân loại xong cả 4 cụm: 41 (đợt 1) + 44 (đợt 2) test đỏ pre-existing, **0 bug app**.
+
+**Đang chạy**
+- 3.12 — 8 test `ChangeRequestDetailView.test.tsx` (implement-worker). 4 nhóm, tất cả stale/harness/race,
+  không có bug. Tôi đã tự probe: testid rơi lên chính `<input>`; link editor chuyển vào Modal `f8780806`;
+  accessible name của link button là URL; `crNotesCount` là `useLiveQuery` async nên đọc sớm ra `0`.
+- 3.15 — 25 test `tests/components` (chờ 3.12).
+
+**Còn lại sau đó**
+- 35 test `tests/views` + `workbench` + `hooks`. 32 stale-pin, 2 harness, 1 race đã loại. Đây là nhóm lớn
+  nhất, toàn gõ test. Có thể để sếp quyết có đánh đổi thời gian hay không.
+
+**Nhận định quan trọng để sếp đọc báo cáo**: production-ready không phụ thuộc vào 60 test đỏ này. Chúng
+là nợ test (assert cái UI cũ + thiếu holder), không phải lỗi sản phẩm. Nhưng "suite sạch" là mục tiêu sếp
+đặt ra; tôi đang tiếp tục tới mức có thể làm được, với nguyên tắc không case nào bị xoá cho xanh.
