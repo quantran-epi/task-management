@@ -1163,7 +1163,7 @@ export const TeamWorkspace: React.FC<TeamWorkspaceProps> = ({
                   />
                 </div>
               )}
-              {hasApprovalConflict(snapshot) && (
+              {snapshot.pendingApprovals.length > 0 && hasApprovalConflict(snapshot) && (
                 <div style={{ padding: '8px 16px 0' }} data-testid="team-approval-conflict">
                   <Alert type="warning" showIcon message={APPROVAL_CONFLICT_COPY} />
                 </div>

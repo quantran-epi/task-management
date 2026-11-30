@@ -99,6 +99,29 @@ function conflictSnapshot(agentId: string): TeamRunSnapshot {
   });
 }
 
+function benignResultSnapshot(agentId: string): TeamRunSnapshot {
+  return makeTeamRunSnapshot({
+    phase: 'awaiting-mutation-approval',
+    pendingApprovals: [{
+      key: 'conv-1::call-1',
+      agentId,
+      info: { toolName: 'create_note', summary: 'Tạo ghi chú' },
+    }],
+    agents: [{
+      agentId,
+      status: 'running',
+      streamingText: '',
+      steps: [{
+        id: 'step-1',
+        label: 'create_note',
+        at: '2026-11-30T00:00:00.000Z',
+        phase: 'result',
+        resultPreview: JSON.stringify({ ok: true }),
+      }],
+    }],
+  });
+}
+
 describe('TeamWorkspace approval conflict reason (UI-REVIEW-V2-APPROVAL-REFUSAL)', () => {
   let db: TaskPlannerDatabase;
   let team: AiTeam;
@@ -139,6 +162,33 @@ describe('TeamWorkspace approval conflict reason (UI-REVIEW-V2-APPROVAL-REFUSAL)
     expect(screen.queryAllByTestId('ai-mutation-approval')).toHaveLength(0);
     expect(conflict.textContent).not.toContain('model-supplied raw detail');
     expect(currentStub.resolveApproval).not.toHaveBeenCalled();
+  });
+
+  it('hides stale conflict after the last approval is resolved or stopped', async () => {
+    const agentId = team.leadId!;
+    const stale = conflictSnapshot(agentId);
+    snapshot = { ...stale, pendingApprovals: [], phase: 'idle' };
+    currentStub = createStub();
+
+    render(<TeamWorkspace team={team} lead={undefined} members={[]} employees={[]} skills={[]} db={db} />);
+    await screen.findByTestId('team-workspace-header');
+    await screen.findByTestId('ai-chat-widget');
+
+    expect(screen.queryByTestId('team-approval-conflict')).toBeNull();
+    expect(hasApprovalConflict(snapshot)).toBe(true);
+  });
+
+  it('hides the banner when a pending card has no conflict result', async () => {
+    const agentId = team.leadId!;
+    snapshot = benignResultSnapshot(agentId);
+    currentStub = createStub();
+
+    render(<TeamWorkspace team={team} lead={undefined} members={[]} employees={[]} skills={[]} db={db} />);
+    await screen.findByTestId('team-workspace-header');
+    await screen.findByTestId('ai-chat-widget');
+
+    expect(snapshot.pendingApprovals).toHaveLength(1);
+    expect(screen.queryByTestId('team-approval-conflict')).toBeNull();
   });
 
   it('detects only cancelled + APPROVAL_ALREADY_PENDING, never raw message', () => {
