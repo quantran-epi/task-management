@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -9,8 +9,18 @@ import { listEmployees, listLeads } from '../../db/repositories/aiOfficeRepo';
 import { useThemeMode } from '../../hooks/useThemeMode';
 import type { AiTeamAssignment, AiTeamBatch, AiTeamMember } from '../../types/aiOffice';
 import { MarkdownContentRenderer } from './ChatMessageBubble';
-import { createGameChatTurn, type GameChatTurn } from './aiOfficeGameChat';
-import type { ChatTurnApprovalInfo } from './runtime/chatTurnRuntime';
+import {
+  GAME_CHAT_KEY,
+  GAME_CHAT_CONVERSATION_ID,
+  prepareGameChatTurn,
+  type GameTurnContext,
+} from './aiOfficeGameChat';
+import {
+  EMPTY_VIEW_STATE,
+  acquireSharedRegistry,
+  isTurnAbortedError,
+} from './runtime/conversationRuntimeRegistry';
+import { APPROVAL_CONFLICT_COPY, isApprovalAlreadyPending } from './runtime/approvalConflict';
 import type { TeamRunSnapshot } from '../../services/ai/office/teamRunCoordinator';
 import { Button, Tooltip } from '../ui';
 import {
@@ -342,10 +352,18 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const [chatChannel, setChatChannel] = useState<string>('broadcast');
   const [chatHistory, setChatHistory] = useState<Record<string, Array<{ role: 'user' | 'agent'; text: string; agentId?: string | undefined }>>>({});
   const [chatDraft, setChatDraft] = useState('');
-  const [chatBusy, setChatBusy] = useState(false);
   const [chatError, setChatError] = useState('');
-  const [chatApproval, setChatApproval] = useState<ChatTurnApprovalInfo | null>(null);
-  const gameChatRef = useRef<GameChatTurn | null>(null);
+  const [conflictNotice, setConflictNotice] = useState(false);
+  // One shared registry per db; the game only attaches a view alias to its conversation.
+  const registry = useMemo(() => acquireSharedRegistry(db), [db]);
+  const viewState = useSyncExternalStore(
+    useCallback(
+      (cb) => registry.subscribeView(GAME_CHAT_KEY, 'game-modal', cb),
+      [registry]
+    ),
+    () => registry.getViewState(GAME_CHAT_KEY) ?? EMPTY_VIEW_STATE,
+    () => EMPTY_VIEW_STATE
+  );
   const [, setUiTick] = useState(0);
   const [envHour, setEnvHour] = useState(() => new Date().getHours());
   const [manualHour, setManualHour] = useState<number | null>(null);
@@ -648,12 +666,10 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   };
 
   const closeChatModal = useCallback(() => {
-    // PHASE2-TASK1: closing the modal releases the view only. The conversation turn
-    // keeps running until an explicit Stop or app exit.
-    gameChatRef.current = null;
-    setChatApproval(null);
-    setChatBusy(false);
+    // Closing the modal releases the view only. The conversation turn keeps running until
+    // an explicit Stop or app exit; reopening reads the live registry state.
     setConfirmClear(false);
+    setConflictNotice(false);
     setChatOpen(false);
     chatOpenerRef.current?.focus();
     chatOpenerRef.current = null;
@@ -929,6 +945,11 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     pushToast('success', `Phản hồi ${assignmentId} đã gửi`);
   }, [db, data.assignments, data.memberships, flowContext.teamId, pushToast, view.agents]);
 
+  // A new turn clears the previous refusal banner; registry phase is the single trigger.
+  useEffect(() => {
+    if (viewState.phase === 'preparing') setConflictNotice(false);
+  }, [viewState.phase]);
+
   const clearTranscript = useCallback(async () => {
     setChatHistory({});
     if (!flowContext.teamId) return;
@@ -942,11 +963,10 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
 
   const sendGameChat = useCallback(async () => {
     const text = chatDraft.trim();
-    if (!text || chatBusy) return;
+    if (!text) return;
     const channel = chatChannel;
     const roster = view.agents;
     const recipients = channel === 'broadcast' ? roster : roster.filter((agent) => agent.id === channel);
-    setChatBusy(true);
     setChatError('');
     const history = compactChatHistory(chatHistoryRef.current[channel] ?? []) as Array<{
       role: 'user' | 'agent'; text: string; agentId?: string | undefined;
@@ -966,30 +986,41 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       [channel]: [...history, { role: 'user', text }],
     }));
     setChatDraft('');
+
+    // Same engine/tools/capability as the drawer; the shared registry serializes game turns
+    // so a send while busy queues behind the active one. Transcript stays in React state.
+    const context: GameTurnContext = {
+      history,
+      recipients,
+      channel,
+      roster: rosterSnapshot,
+      conversationId: GAME_CHAT_CONVERSATION_ID,
+      lastUserText: text,
+    };
+    const clientTurnId = crypto.randomUUID();
+    const prepared = prepareGameChatTurn(db, context, clientTurnId, {
+      onToolEvent: (event) => {
+        if (isApprovalAlreadyPending(event.result)) setConflictNotice(true);
+      },
+    });
     try {
-      // Same engine/tools/capability as the drawer, through the shared turn runtime so
-      // mutations park on the approval card instead of being hard-denied. Transcript stays local.
-      const turn = await createGameChatTurn(
-        db,
-        { history, recipients, channel, roster: rosterSnapshot },
-        { onAwaitingApproval: (info) => setChatApproval(info) }
-      );
-      gameChatRef.current = turn;
-      setChatBusy(turn.isRunning());
-      const clean = await turn.start(text);
-      const replies = attributeBroadcastReply(clean, recipients);
+      const outcome = await registry.submit(GAME_CHAT_KEY, prepared.prepare, {
+        createDeps: () => prepared.deps,
+        viewId: 'game-modal',
+        clientTurnId,
+      });
+      const replies = attributeBroadcastReply(prepared.parseOutcome(outcome), recipients);
       setChatHistory((old) => ({
         ...old,
         [channel]: [...(old[channel] ?? []), ...replies],
       }));
     } catch (error) {
-      setChatError(String(error));
-    } finally {
-      setChatApproval(null);
-      setChatBusy(false);
-      gameChatRef.current = null;
+      if (isTurnAbortedError(error)) return;
+      setChatError(error instanceof Error ? error.message : String(error));
     }
-  }, [chatDraft, chatBusy, chatChannel, view.agents, db, leaderSkills]);
+    // Holder intentionally not cleared: pump serialized turns, and a stale context is only
+    // read by a runLoop that ran right after its own prepare() overwrote it.
+  }, [chatDraft, chatChannel, view.agents, db, leaderSkills, registry]);
 
   // --- three.js scene, mounted once. Static furniture merged by material. ---
   useEffect(() => {
@@ -2644,18 +2675,21 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
             })}
           </div>
           {chatError && <p className="ai-office-game__status blocked">{chatError}</p>}
-          {chatApproval && (
+          {conflictNotice && (
+            <p className="ai-office-game__status blocked" role="alert">{APPROVAL_CONFLICT_COPY}</p>
+          )}
+          {viewState.pendingApproval && (
             <div className="ai-office-game__chat-approval" role="status" aria-label="Xác nhận thay đổi dữ liệu">
-              <b>{chatApproval.toolName}</b>
-              <span>{chatApproval.summary}</span>
+              <b>{viewState.pendingApproval.toolName}</b>
+              <span>{viewState.pendingApproval.summary}</span>
               <div className="ai-office-game__chat-head-actions">
                 <Button
                   danger
-                  onClick={() => gameChatRef.current?.resolveApproval(false)}
+                  onClick={() => registry.peek(GAME_CHAT_KEY)?.resolveApproval(false)}
                 >Từ chối</Button>
                 <Button
                   type="primary"
-                  onClick={() => gameChatRef.current?.resolveApproval(true)}
+                  onClick={() => registry.peek(GAME_CHAT_KEY)?.resolveApproval(true)}
                 >Chấp thuận</Button>
               </div>
             </div>
@@ -2716,7 +2750,17 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
             />
             <div className="ai-office-game__chat-actions">
               <span className="ai-office-game__chat-hint">Nháp giữ lại khi đổi kênh hoặc đóng/mở.</span>
-              <button type="button" onClick={() => void sendGameChat()} disabled={chatBusy || !chatDraft.trim()}>{chatBusy ? 'Đang gửi…' : 'Gửi'}</button>
+              {viewState.phase !== 'idle' || viewState.queuedCount > 0 ? (
+                <button
+                  type="button"
+                  className="ai-office-game__chat-stop"
+                  onClick={() => registry.abort(GAME_CHAT_KEY, 'user-stop')}
+                >Dừng</button>
+              ) : null}
+              {viewState.queuedCount > 0 ? (
+                <span className="ai-office-game__chat-hint">{`Đang xếp hàng · ${viewState.queuedCount} lượt`}</span>
+              ) : null}
+              <button type="button" onClick={() => void sendGameChat()} disabled={!chatDraft.trim()}>Gửi</button>
             </div>
           </div>
           <details className="ai-office-game__chat-utils" aria-label="Hướng dẫn nhanh">

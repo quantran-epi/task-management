@@ -8,12 +8,13 @@ import { getSshFsToolConfig } from '../../services/ai/sshFsToolService';
 import { getToolsForTurnWithRemote } from '../../services/ai/chatTurnTools';
 import { dispatchAiToolCall, runAiOrchestratorLoop } from '../../services/ai/aiOrchestratorLoop';
 import {
-  createChatTurnRuntime,
   createDefaultChatTurnDeps,
-  type ChatTurnApprovalInfo,
-  type ChatTurnStatus,
+  type ChatTurnOutcome,
+  type ChatTurnRequest,
+  type ChatTurnRuntimeDeps,
   type ChatTurnToolEvent,
 } from './runtime/chatTurnRuntime';
+import { conversationKeyOf, type ConversationKey } from './runtime/conversationRuntimeRegistry';
 import { getNineRouterApiKey, getNineRouterConfig } from '../../services/ai/nineRouterTokenService';
 
 export interface GameCapability {
@@ -86,90 +87,123 @@ export function gameRosterSnapshot(entries: readonly GameRosterEntry[]): string 
   return JSON.stringify({ leader: entries.find((e) => e.isLead)?.id ?? null, agents: entries });
 }
 
-export interface GameChatCallbacks {
-  onStatus?: (status: ChatTurnStatus) => void;
-  onDelta?: (delta: string) => void;
-  onToolEvent?: (event: ChatTurnToolEvent) => void;
-  onAwaitingApproval?: (info: ChatTurnApprovalInfo) => void;
-  onError?: (message: string) => void;
-}
-
-export interface GameChatTurn {
-  start(prompt: string): Promise<string>;
-  resolveApproval(approved: boolean): void;
-  abort(): void;
-  isRunning(): boolean;
-}
-
 /** Game chat thread id is synthetic: the game owns its transcript in React state only. */
 const GAME_CHAT_THREAD_ID = 'ai-office-game';
 
+/** One stable conversation identity for the whole game modal. */
+export const GAME_CHAT_CONVERSATION_ID = 'ai-office-game';
+export const GAME_CHAT_KEY: ConversationKey = conversationKeyOf({
+  conversationId: GAME_CHAT_CONVERSATION_ID,
+});
+
+/** Everything a single game turn needs; lives in the holder, read when the loop runs. */
+export interface GameTurnContext {
+  history: readonly { role: 'user' | 'agent'; text: string; agentId?: string | undefined }[];
+  recipients: readonly { id: string; name: string; role: string }[];
+  channel: string;
+  roster: readonly GameRosterEntry[];
+  conversationId: string;
+  lastUserText: string;
+}
+
+export interface GameTurnHolder {
+  readonly current: GameTurnContext | null;
+  set(ctx: GameTurnContext): void;
+}
+
 /**
- * One real engine turn through the SHARED chat-turn runtime, with game-owned transcript.
- * `autoApprove:false` + `mutationPolicy:'approve'` parks mutations on the host approval card.
- * `saveMessage` is a type-safe no-op — the runtime only reads `.id`; nothing is written to
- * `chatMessages`. The only intercept seam is `deps.runLoop`, where `office_roster` is answered
- * locally before the runtime's dispatch runs.
+ * R3-HIGH-1: module-scoped, ONE instance per process (the game has exactly one conversation
+ * key). The registry entry outlives the component, so a per-component holder would leave the
+ * old deps closure reading a stale roster after remount.
  */
-export async function createGameChatTurn(
-  db: TaskPlannerDatabase,
-  context: {
-    history: readonly { role: 'user' | 'agent'; text: string; agentId?: string | undefined }[];
-    recipients: readonly { id: string; name: string; role: string }[];
-    channel: string;
-    roster?: readonly GameRosterEntry[] | undefined;
-  },
-  callbacks: GameChatCallbacks = {}
-): Promise<GameChatTurn> {
-  const [apiKey, config, capability] = await Promise.all([
-    getNineRouterApiKey(db),
-    getNineRouterConfig(db),
-    gameCapabilities(db),
-  ]);
-  if (!apiKey?.trim()) throw new Error('Chưa cấu hình API Key AI trong Cài đặt.');
-  const names = context.recipients.map((agent) => `${agent.id} (${agent.name} · ${agent.role})`).join(', ');
-  const roster = context.roster ?? [];
-  const leader = roster.find((agent) => agent.isLead);
-  const systemMessages = [
-    gameCapabilityPrompt(capability),
-    context.channel === 'broadcast'
-      ? `Tin này gửi tới toàn bộ roster: ${names}. Gắn tên agent khi trả lời cho từng người.`
-      : `Tin này gửi tới ${names}. Trả lời với tư cách agent này.`,
-    leader
-      ? `Leader duy nhất: ${leader.name} (${leader.id}). Leader quản lý/chia việc; agent báo cáo/hỏi input qua send_message; brainstorm chỉ khi leader mời.`
-      : 'Không có leader trong roster; không tự tạo leader và không dispatch thay leader.',
-    `Hiện trạng roster: ${gameRosterSnapshot(roster)}. Dùng capability/skill và trạng thái bận/rảnh/xếp hàng để phối hợp; không random, không bịa kỹ năng, không đọc ledger team.`,
-  ].map((content) => ({ role: 'system' as const, content }));
-  const tools = context.roster
-    ? [...gameToolsForTurn(capability), gameRosterToolDefinition()]
-    : gameToolsForTurn(capability);
-  const runtime = createChatTurnRuntime({
+export const gameTurnHolder: GameTurnHolder = (() => {
+  let current: GameTurnContext | null = null;
+  return {
+    get current() {
+      return current;
+    },
+    // Overwrite-only. Never cleared: pump serializes turns, and a dirty holder is only read
+    // inside a runLoop that ran right after its own prepare() set it.
+    set: (ctx) => {
+      current = ctx;
+    },
+  };
+})();
+
+/** R4-LOW-2: not exported. `prepareGameChatTurn` is the only place that builds game deps. */
+function createGameTurnDeps(db: TaskPlannerDatabase): ChatTurnRuntimeDeps {
+  return {
     ...createDefaultChatTurnDeps(db),
+    // The game keeps its transcript in React state; the runtime only reads `.id`.
     saveMessage: async () => ({
       id: '', threadId: GAME_CHAT_THREAD_ID, role: 'user', content: '', createdAt: '',
     }),
-    runLoop: (options) => {
-      const roster = context.roster ?? [];
-      return runAiOrchestratorLoop({
+    runLoop: (options) =>
+      runAiOrchestratorLoop({
         ...options,
-        executeToolFn: (name, args, toolDb, signal, loopContext, loopCallId) =>
-          name === GAME_ROSTER_TOOL
-            ? Promise.resolve(gameRosterSnapshot(roster))
-            : (options.executeToolFn ?? dispatchAiToolCall)(name, args, toolDb, signal, loopContext, loopCallId),
-      });
-    },
-    ...(callbacks.onStatus ? { onStatus: callbacks.onStatus } : {}),
-    ...(callbacks.onDelta ? { onDelta: callbacks.onDelta } : {}),
-    ...(callbacks.onToolEvent ? { onToolEvent: callbacks.onToolEvent } : {}),
-    ...(callbacks.onAwaitingApproval ? { onAwaitingApproval: callbacks.onAwaitingApproval } : {}),
-    onError: (error) => { callbacks.onError?.(error.message); },
-  });
+        executeToolFn: (name, args, toolDb, signal, loopCtx, callId) => {
+          const ctx = gameTurnHolder.current;
+          if (!ctx) throw new Error('GAME_TURN_CONTEXT_MISSING');
+          return name === GAME_ROSTER_TOOL
+            ? Promise.resolve(gameRosterSnapshot(ctx.roster))
+            : (options.executeToolFn ?? dispatchAiToolCall)(name, args, toolDb, signal, loopCtx, callId);
+        },
+      }),
+  };
+}
+
+/**
+ * One real engine turn through the shared chat-turn runtime, with game-owned transcript.
+ * `autoApprove:false` + `mutationPolicy:'approve'` parks mutations on the host approval card.
+ * Per-turn data (roster, history, channel) rides the module holder, read when runLoop runs.
+ */
+export function prepareGameChatTurn(
+  db: TaskPlannerDatabase,
+  context: GameTurnContext,
+  clientTurnId: string,
+  options: { onToolEvent?: (event: ChatTurnToolEvent) => void } = {}
+): {
+  /** Runs inside the registry slot: publishes this turn's context, then returns the request. */
+  prepare(): Promise<ChatTurnRequest>;
+  /** The single deps source for this turn; registry materializes the entry with it. */
+  deps: ChatTurnRuntimeDeps;
+  parseOutcome(outcome: ChatTurnOutcome): string;
+} {
+  const deps: ChatTurnRuntimeDeps = {
+    ...createGameTurnDeps(db),
+    ...(options.onToolEvent ? { onToolEvent: options.onToolEvent } : {}),
+  };
+
   return {
-    start: async (prompt) => {
-      const outcome = await runtime.start({
+    deps,
+    async prepare() {
+      gameTurnHolder.set(context); // overwrite — never clear
+      const [apiKey, config, capability] = await Promise.all([
+        getNineRouterApiKey(db),
+        getNineRouterConfig(db),
+        gameCapabilities(db),
+      ]);
+      if (!apiKey?.trim()) throw new Error('Chưa cấu hình API Key AI trong Cài đặt.');
+      const names = context.recipients.map((agent) => `${agent.id} (${agent.name} · ${agent.role})`).join(', ');
+      const leader = context.roster.find((agent) => agent.isLead);
+      const systemMessages = [
+        gameCapabilityPrompt(capability),
+        context.channel === 'broadcast'
+          ? `Tin này gửi tới toàn bộ roster: ${names}. Gắn tên agent khi trả lời cho từng người.`
+          : `Tin này gửi tới ${names}. Trả lời với tư cách agent này.`,
+        leader
+          ? `Leader duy nhất: ${leader.name} (${leader.id}). Leader quản lý/chia việc; agent báo cáo/hỏi input qua send_message; brainstorm chỉ khi leader mời.`
+          : 'Không có leader trong roster; không tự tạo leader và không dispatch thay leader.',
+        `Hiện trạng roster: ${gameRosterSnapshot(context.roster)}. Dùng capability/skill và trạng thái bận/rảnh/xếp hàng để phối hợp; không random, không bịa kỹ năng, không đọc ledger team.`,
+      ].map((content) => ({ role: 'system' as const, content }));
+      const tools = context.roster.length > 0
+        ? [...gameToolsForTurn(capability), gameRosterToolDefinition()]
+        : gameToolsForTurn(capability);
+      return {
         threadId: GAME_CHAT_THREAD_ID,
         scopeKey: GAME_CHAT_THREAD_ID,
-        text: prompt,
+        clientTurnId,
+        text: context.lastUserText,
         autoApprove: false,
         mutationPolicy: 'approve',
         persistUserMessage: false,
@@ -182,15 +216,14 @@ export async function createGameChatTurn(
           content: turn.text,
         })),
         tools,
-      });
+      };
+    },
+    parseOutcome(outcome) {
       if (outcome.phase === 'complete') return outcome.content?.trim() || 'Không có phản hồi từ engine AI.';
       if (outcome.phase === 'error') throw new Error(outcome.error?.message ?? 'Lỗi engine AI.');
       if (outcome.phase === 'cancelled') return 'Thao tác đã bị từ chối; không có dữ liệu bị thay đổi.';
       if (outcome.phase === 'aborted') return 'Đã dừng lượt này.';
       return 'Đã dừng thu thập bằng chứng; câu trả lời có thể chưa đầy đủ.';
     },
-    resolveApproval: (approved) => runtime.resolveApproval(approved),
-    abort: () => runtime.abort(),
-    isRunning: () => runtime.isRunning(),
   };
 }

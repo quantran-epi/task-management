@@ -21,13 +21,41 @@ const saveMessage = vi.hoisted(() => vi.fn(async () => ({ id: 'no-op' } as any))
 vi.mock('../../../db/repositories/chatRepo', () => ({ saveMessage }));
 
 import {
-  createGameChatTurn,
+  GAME_CHAT_KEY,
   gameCapabilities,
   gameCapabilityPrompt,
+  gameTurnHolder,
   gameToolsForTurn,
+  prepareGameChatTurn,
 } from '../aiOfficeGameChat';
+import { createTabTurnRegistry } from '../runtime/tabRuntimes';
+import { resetSharedRegistry, awaitRetiredRegistries } from '../runtime/conversationRuntimeRegistry';
 
 const db = {} as Parameters<typeof gameCapabilities>[0];
+
+/** A turn through the registry, the same way the modal runs it. */
+async function runGameTurn(
+  registry: ReturnType<typeof createTabTurnRegistry>,
+  text: string,
+  ctx: Omit<Parameters<typeof prepareGameChatTurn>[1], 'lastUserText'>,
+  clientTurnId = 't1'
+): Promise<string> {
+  const prepared = prepareGameChatTurn(db, { ...ctx, lastUserText: text }, clientTurnId);
+  const outcome = await registry.submit(GAME_CHAT_KEY, prepared.prepare, {
+    createDeps: () => prepared.deps,
+    viewId: 'test-view',
+    clientTurnId,
+  });
+  return prepared.parseOutcome(outcome);
+}
+
+const baseCtx = {
+  history: [] as Array<{ role: 'user' | 'agent'; text: string }>,
+  recipients: [{ id: 'a1', name: 'An', role: 'dev' }],
+  channel: 'a1',
+  roster: [] as never[],
+  conversationId: 'ai-office-game',
+};
 
 describe('AI Office game chat capability', () => {
   it('prompt nói rõ Oracle/SSH thật, không phủ nhận capability', async () => {
@@ -53,13 +81,19 @@ describe('AI Office game chat capability', () => {
     expect(names.length).toBeGreaterThan(30);
   });
 
+  afterEach(async () => {
+    resetSharedRegistry('app-exit');
+    await awaitRetiredRegistries();
+  });
+
   it('turn đi qua engine loop thật với system prompt + tools, history role assistant', async () => {
-    const turn = await createGameChatTurn(db, {
-      history: [{ role: 'agent', text: 'chào' }],
-      recipients: [{ id: 'a1', name: 'An', role: 'dev' }],
-      channel: 'a1',
+    const registry = createTabTurnRegistry(() => {
+      throw new Error('game passes createDeps');
     });
-    await turn.start('có kết nối main1 không?');
+    await runGameTurn(registry, 'có kết nối main1 không?', {
+      ...baseCtx,
+      history: [{ role: 'agent', text: 'chào' }],
+    });
     const options = loop.mock.calls.at(-1)?.[0];
     const messages = options?.messages as Array<{ role: string; content: string }>;
     expect(messages[0]?.role).toBe('system');
@@ -72,23 +106,27 @@ describe('AI Office game chat capability', () => {
 
   it('mutation tool đi approval chung, không bị deny cứng; resolve xong thì tiếp tục', async () => {
     const approvals: string[] = [];
-    let markApproval: () => void = () => undefined;
-    const approvalSeen = new Promise<void>((resolve) => { markApproval = resolve; });
     const checks: any[] = [];
     loop.mockImplementationOnce(async (options: any) => {
       const check = await options.onMutationCheck('create_task', { title: 'x' });
       checks.push(check);
       return { fullResponse: 'đã tạo', cleanResponse: 'đã tạo', messages: [], tokenUsage: {}, generatedFiles: [], truncated: false, loopLimitReached: false };
     });
-    const turn = await createGameChatTurn(db, {
-      history: [], recipients: [{ id: 'a1', name: 'An', role: 'dev' }], channel: 'a1',
-    }, { onAwaitingApproval: (info) => { approvals.push(info.toolName); markApproval(); } });
-    const started = turn.start('tạo task');
-    await approvalSeen;
-    expect(approvals).toEqual(['create_task']);
+    const registry = createTabTurnRegistry(() => {
+      throw new Error('game passes createDeps');
+    });
+    const prepared = prepareGameChatTurn(db, { ...baseCtx, lastUserText: 'tạo task' }, 'approve-1');
+    const started = registry.submit(GAME_CHAT_KEY, prepared.prepare, {
+      createDeps: () => prepared.deps,
+      viewId: 'test-view',
+      clientTurnId: 'approve-1',
+    });
+    await vi.waitFor(() => expect(registry.getViewState(GAME_CHAT_KEY)?.pendingApproval?.toolName).toBe('create_task'));
+    approvals.push(registry.getViewState(GAME_CHAT_KEY)!.pendingApproval!.toolName);
     expect(checks).toEqual([]);
-    turn.resolveApproval(true);
-    expect(await started).toBe('đã tạo');
+    registry.peek(GAME_CHAT_KEY)?.resolveApproval(true);
+    const outcome = await started;
+    expect(prepared.parseOutcome(outcome)).toBe('đã tạo');
     expect(checks).toEqual([{ proceed: true }]);
     expect(saveMessage).not.toHaveBeenCalled();
   });
@@ -99,10 +137,63 @@ describe('AI Office game chat capability', () => {
     expect(source).toContain('<MarkdownContentRenderer content={message.text} />');
     expect(source).toContain('chatAuthor(message.agentId)');
     expect(source).not.toContain("{message.agentId ?? 'Văn phòng'}");
-    expect(source).toContain('createGameChatTurn(');
-    expect(source).toContain('chatApproval &&');
-    expect(source).toContain('resolveApproval(true)');
+    expect(source).not.toContain('createGameChatTurn(');
+    expect(source).not.toContain('chatApproval');
+    expect(source).not.toContain('gameChatRef');
+    expect(source).toContain('getViewState(GAME_CHAT_KEY)');
+    expect(source).toContain('registry.abort(GAME_CHAT_KEY');
     expect(source).not.toContain('streamChatCompletion({');
+  });
+
+  it('hai lượt liên tiếp dùng đúng roster của lượt mình (holder module-scoped)', async () => {
+    const seen: string[] = [];
+    loop.mockImplementation(async (options: any) => {
+      const result = await options.executeToolFn('office_roster', {}, db, new AbortController().signal, {}, 'call-1');
+      seen.push(String(result));
+      return { fullResponse: 'ok', cleanResponse: 'ok', messages: [], tokenUsage: {}, generatedFiles: [], truncated: false, loopLimitReached: false };
+    });
+    const registry = createTabTurnRegistry(() => {
+      throw new Error('game passes createDeps');
+    });
+    const rosterA = [{ id: 'a1', name: 'An', role: 'dev', state: 'idle' as const, queue: 0 }];
+    const rosterB = [{ id: 'a2', name: 'Bình', role: 'qa', state: 'working' as const, queue: 2 }];
+
+    await runGameTurn(registry, 'one', { ...baseCtx, roster: rosterA }, 'r1');
+    // No component remount in between: the second turn is a pure registry submit.
+    await runGameTurn(registry, 'two', { ...baseCtx, roster: rosterB }, 'r2');
+
+    expect(JSON.parse(seen[0]!).agents[0].id).toBe('a1');
+    expect(JSON.parse(seen[1]!).agents[0].id).toBe('a2');
+    expect(seen.some((entry) => entry.includes('GAME_TURN_CONTEXT_MISSING'))).toBe(false);
+  });
+
+  it('hai createGameTurnDeps qua prepare dùng chung một module holder', () => {
+    const first = prepareGameChatTurn(db, { ...baseCtx, lastUserText: 'x' }, 'h1');
+    const second = prepareGameChatTurn(db, { ...baseCtx, lastUserText: 'y' }, 'h2');
+    expect(first.deps).not.toBe(second.deps);
+    expect(typeof gameTurnHolder.set).toBe('function');
+    gameTurnHolder.set({ ...baseCtx, lastUserText: 'set-by-test' });
+    expect(gameTurnHolder.current?.lastUserText).toBe('set-by-test');
+  });
+
+  it('releaseView không abort; registry.abort mới dừng lượt', async () => {
+    loop.mockImplementation(() => new Promise(() => {}) as never);
+    const registry = createTabTurnRegistry(() => {
+      throw new Error('game passes createDeps');
+    });
+    const prepared = prepareGameChatTurn(db, { ...baseCtx, lastUserText: 'treo' }, 'v1');
+    // The loop never settles; abort is authoritative for the runtime regardless (37.1).
+    void registry.submit(GAME_CHAT_KEY, prepared.prepare, {
+      createDeps: () => prepared.deps,
+      viewId: 'game-modal',
+      clientTurnId: 'v1',
+    }).catch(() => {});
+    await vi.waitFor(() => expect(registry.peek(GAME_CHAT_KEY)?.isRunning()).toBe(true));
+    registry.releaseView(GAME_CHAT_KEY, 'game-modal');
+    expect(registry.peek(GAME_CHAT_KEY)?.isRunning()).toBe(true);
+    registry.abort(GAME_CHAT_KEY, 'user-stop');
+    expect(registry.peek(GAME_CHAT_KEY)?.getStatus()).toBe('aborted');
+    expect(registry.peek(GAME_CHAT_KEY)?.isRunning()).toBe(false);
   });
 
   it('markdown pipeline dùng chung renderSafeMarkdown, render được heading/bold', async () => {
