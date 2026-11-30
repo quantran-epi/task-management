@@ -3,7 +3,9 @@
 Branch `pre-v1.6-baseline`. Code HEAD `beba714c` (+ các commit docs sau đó), đã push tới `origin`.
 Sếp đọc phần "Cần sếp quyết" trước.
 
-Đã push đêm nay: Task 3 (8 commit `d8eef052..c8459f79`) + dọn nợ test (`2e5a558a`, `beba714c`).
+Đã push đêm nay: Task 3 (8 commit `d8eef052..c8459f79`) + dọn nợ test 41 case (`2e5a558a`, `beba714c`,
+`98df5a27`), lượt hai 9 case (`81ff7418`, `fe842bd6`), cùng các commit docs. HEAD sáng nay: xem
+`git log --oneline -1` trên `origin/pre-v1.6-baseline`.
 
 ## Cần sếp quyết
 
@@ -163,6 +165,9 @@ Chi tiết: `.workspace/coordinator/backlog.md`, `.workspace/automation-tester/c
 
 - **Production build** trên cây sạch `c8459f79`: `npx vite build` **PASS 1.97s**, exit 0. Chỉ warning có
   sẵn (chunk >500kB, `INEFFECTIVE_DYNAMIC_IMPORT`). Không lỗi.
+- **Production build trên HEAD `0f8be4dd`** (sau toàn bộ commit đêm nay): **PASS 2.07s**, exit 0,
+  **0 `UNRESOLVED_IMPORT`**. Lần đầu fail vì export `git archive` thiếu `knowledge-server` — không phải
+  app hỏng; symlink vào là xanh. Recipe đúng ghi ở `.workspace/coordinator/backlog.md`.
 - **19 fail nhóm `tests/services/ai/office`** đã truy tới `44702411` — commit **trước cả Task 2**.
   Đo giống hệt ở 4 rev ⇒ 100% pre-existing. Ba nguyên nhân ghi trong backlog.
 - **Ranh giới DLP mới phát hiện**: `generatedFiles[].images[].data` (base64) vào backup mà không mask
