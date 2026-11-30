@@ -3,7 +3,6 @@
  * Oracle connectors) but owns its own thread/history — no team assignment or chat data.
  */
 import type { TaskPlannerDatabase } from '../../db';
-import { getToolsForTurnWithRemote } from '../../services/ai/chatTurnTools';
 import { dispatchAiToolCall, runAiOrchestratorLoop } from '../../services/ai/aiOrchestratorLoop';
 import {
   createDefaultChatTurnDeps,
@@ -35,17 +34,6 @@ export {
   type GameCapability,
 } from './runtime/gameCapability';
 import { GAME_ROSTER_TOOL, gameRosterSnapshot, type GameRosterEntry } from './runtime/gameRoster';
-import type { GameCapability } from './runtime/gameCapability';
-
-/** Same full tool payload as the ordinary drawer, without any team flag or shared chat history. */
-export function gameToolsForTurn(capability: GameCapability) {
-  return getToolsForTurnWithRemote({
-    effectiveAnalysisMode: true,
-    globalSshConfigReady: capability.sshReady,
-    hasRemoteTarget: false,
-    oracleConfigReady: capability.oracleReady,
-  });
-}
 
 /**
  * Conversation key for one game thread. Task D replaces the old constant key with a per-thread

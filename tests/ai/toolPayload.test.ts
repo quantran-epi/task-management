@@ -195,6 +195,24 @@ describe('buildToolPayload', () => {
     );
   });
 
+  it('advertises the Oracle connector tools when the connector is ready (parity port)', () => {
+    // Ported from the removed `gameToolsForTurn(capability)` helper: that function was the second
+    // place building a game payload, which is exactly the parity hole `buildToolPayload` closes.
+    const ready = buildToolPayload({
+      ...BASE,
+      shell: 'game',
+      dynamicMcpTools: [],
+      globalSshConfigReady: true,
+      oracleConfigReady: true,
+    });
+    expect(names(ready)).toEqual(
+      expect.arrayContaining(['oracle_query', 'oracle_describe', 'oracle_list_connections'])
+    );
+    expect(names(ready)).toEqual(
+      expect.arrayContaining(['query_tasks', 'get_item_details', 'query_notes'])
+    );
+  });
+
   it('keeps the standalone capability set identical across shells', () => {
     const input = { ...BASE, standaloneCapability: true, dynamicMcpTools: [] };
     const drawer = buildToolPayload({ ...input, shell: 'drawer' });

@@ -28,7 +28,6 @@ import {
   gameCapabilities,
   gameCapabilityPrompt,
   gameChatKey,
-  gameToolsForTurn,
   parseGameOutcome,
   prepareGameChatTurn,
   readGameTurnContext,
@@ -101,18 +100,6 @@ describe('AI Office game chat capability', () => {
     expect(prompt).not.toContain('không có credentials');
     const none = gameCapabilityPrompt({ oracleReady: false, sshReady: false });
     expect(none).toContain('Chưa cấu hình kết nối Oracle');
-  });
-
-  it('tool payload dùng chung gate của drawer thường (full list + Oracle)', async () => {
-    const capability = await gameCapabilities(db);
-    const names = gameToolsForTurn(capability).map((tool) => tool.function.name);
-    expect(names).toContain('oracle_query');
-    expect(names).toContain('oracle_describe');
-    expect(names).toContain('oracle_list_connections');
-    expect(names).toContain('query_tasks');
-    expect(names).toContain('get_item_details');
-    expect(names).toContain('query_notes');
-    expect(names.length).toBeGreaterThan(30);
   });
 
   it('turn đi qua engine loop thật với system prompt + tools, history role assistant', async () => {
@@ -203,6 +190,66 @@ describe('AI Office game chat capability', () => {
     expect(JSON.parse(seen[0]!).agents[0].id).toBe('a1');
     expect(JSON.parse(seen[1]!).agents[0].id).toBe('a2');
     expect(seen.some((entry) => entry.includes('GAME_TURN_CONTEXT_MISSING'))).toBe(false);
+  });
+
+  it('hai lượt gửi liên tiếp xếp hàng: 1 chạy, 1 queued, row đúng thứ tự, Stop xoá queue', async () => {
+    let releaseFirst: () => void = () => {};
+    const firstHeld = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    const order: string[] = [];
+    loop.mockImplementation((async (options: any) => {
+      order.push(options.messages.at(-1)?.content ?? '?');
+      if (order.length === 1) await firstHeld;
+      return { fullResponse: 'ok', cleanResponse: 'ok', messages: [], tokenUsage: {}, generatedFiles: [], truncated: false, loopLimitReached: false };
+    }) as never);
+    const registry = createTabTurnRegistry(() => {
+      throw new Error('game passes createDeps');
+    });
+
+    const first = runGameTurn(registry, 'tin một', baseCtx, 'q1');
+    await vi.waitFor(() => expect(registry.getViewState(GAME_KEY)?.phase).toBe('running'));
+    const second = runGameTurn(registry, 'tin hai', baseCtx, 'q2');
+    // The registry serialises per key, so the second turn is queued, not started.
+    await vi.waitFor(() => expect(registry.getViewState(GAME_KEY)?.queuedCount).toBe(1));
+    expect(order).toEqual(['tin một']);
+
+    releaseFirst();
+    await Promise.all([first, second]);
+    // Both run, in send order, and the queue drains back to empty.
+    expect(order).toEqual(['tin một', 'tin hai']);
+    await vi.waitFor(() => expect(registry.getViewState(GAME_KEY)?.queuedCount).toBe(0));
+
+    const rows = await db.chatMessages.where('threadId').equals(GAME_THREAD_ID).toArray();
+    const userRows = rows
+      .filter((row) => row.role === 'user')
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map((row) => row.content);
+    expect(userRows).toEqual(['tin một', 'tin hai']);
+  });
+
+  it('Stop xoá lượt đang xếp hàng thay vì để nó chạy tiếp', async () => {
+    let releaseFirst: () => void = () => {};
+    const firstHeld = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    let runs = 0;
+    loop.mockImplementation((async () => {
+      runs += 1;
+      if (runs === 1) await firstHeld;
+      return { fullResponse: 'ok', cleanResponse: 'ok', messages: [], tokenUsage: {}, generatedFiles: [], truncated: false, loopLimitReached: false };
+    }) as never);
+    const registry = createTabTurnRegistry(() => {
+      throw new Error('game passes createDeps');
+    });
+
+    const first = runGameTurn(registry, 'tin một', baseCtx, 's1');
+    await vi.waitFor(() => expect(registry.getViewState(GAME_KEY)?.phase).toBe('running'));
+    void runGameTurn(registry, 'tin hai', baseCtx, 's2').catch(() => {});
+    await vi.waitFor(() => expect(registry.getViewState(GAME_KEY)?.queuedCount).toBe(1));
+
+    registry.abort(GAME_KEY, 'user-stop');
+    releaseFirst();
+    await first;
+    // The queued turn never reached the loop.
+    await vi.waitFor(() => expect(registry.getViewState(GAME_KEY)?.queuedCount).toBe(0));
+    expect(runs).toBe(1);
   });
 
   it('per-key context: two threads hold their own context (R3-HIGH-1)', async () => {
