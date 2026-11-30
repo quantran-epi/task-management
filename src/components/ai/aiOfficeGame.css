@@ -34,30 +34,9 @@
   pointer-events: none;
   overflow: hidden;
 }
-.ai-office-game__banner {
-  position: absolute;
-  top: 10px;
-  left: 12px;
-  z-index: 3;
-  max-width: min(70%, 420px);
-  padding: 8px 11px;
-  border: 1px solid var(--border, #dde3ec);
-  border-radius: 8px;
-  background: var(--bg-elev, rgba(255, 255, 255, 0.92));
-  box-shadow: 0 5px 16px rgba(31, 44, 66, 0.1);
-}
-.ai-office-game__phase {
-  display: block;
-  font-size: 10px;
-  letter-spacing: 0.09em;
-  color: var(--accent, #4668d8);
-  font-weight: 700;
-}
-.ai-office-game__mission { display: block; margin-top: 2px; font-weight: 600; }
-.ai-office-game__count { display: block; margin-top: 3px; font-size: 11px; color: var(--fg-muted, #6b7483); }
 .ai-office-game__camera {
   position: absolute;
-  /* Below banner + HUD; never overlap the CEO copy. */
+  /* Below camera row; keep the WebGL scene visible. */
   top: 152px;
   /* Sidebar is 300px; keep toolbar inside the stage so it never blocks phase tabs. */
   right: 312px;
@@ -162,6 +141,8 @@
   box-shadow: 0 3px 8px rgba(31, 44, 66, 0.1);
 }
 .ai-office-game__side {
+  position: relative;
+  z-index: 6;
   flex: 0 0 320px;
   width: 320px;
   min-width: 0;
@@ -251,14 +232,9 @@
 .ai-office-game__needinput-row input { height: 32px; min-width: 0; border: 1px solid var(--border, #dde3ec); border-radius: 8px; background: var(--bg-island, #fff); color: inherit; padding: 4px 8px; }
 .ai-office-game__needinput-row button { height: 32px; border: 1px solid var(--accent, #4668d8); border-radius: 8px; background: transparent; color: var(--accent, #4668d8); cursor: pointer; }
 .ai-office-game__needinput-row button:disabled { opacity: 0.6; cursor: not-allowed; }
-.ai-office-game__flow-hud { position: absolute; top: 112px; left: 10px; z-index: 6; display: flex; flex-wrap: wrap; gap: 8px; max-width: min(560px, 70%); border: 1px solid var(--border, #dde3ec); border-radius: 8px; background: var(--bg-island, #fff); color: var(--fg-muted, #6b7483); font-size: 10px; padding: 6px 9px; pointer-events: none; }
-.ai-office-game__flow-hud b { color: var(--fg, #223); }
-.ai-office-game__flow-count { color: var(--accent, #4668d8); }
-.ai-office-game__stage-actions { position: absolute; top: 112px; right: 332px; z-index: 7; display: flex; flex-wrap: wrap; gap: 4px; }
-.ai-office-game__flow-chip { display: inline-flex; align-items: center; height: 32px; padding: 0 8px; border: 1px solid var(--accent, #4668d8); border-radius: 8px; background: var(--bg-elev, #fff); color: var(--accent, #4668d8); font-size: 11px; cursor: pointer; }
-.ai-office-game__flow-chip.needinput { border-color: var(--warning, #d48806); color: var(--warning, #d48806); }
-.ai-office-game__flow-popover,
-.ai-office-game__help-popover { display: flex; flex-direction: column; gap: 8px; font-size: 11px; }
+.ai-office-game__chat-utils { border-top: 1px solid var(--border, #dde3ec); padding-top: 8px; }
+.ai-office-game__chat-utils summary { cursor: pointer; color: var(--fg-muted, #6b7483); font-size: 11px; }
+.ai-office-game__chat-utils .ai-office-game__asg { max-height: 220px; overflow-y: auto; }
 .ai-office-game__detail .ai-office-game__asg-list { max-height: 120px; }
 .ai-office-game__detail .ai-office-game__asg-targets { max-height: 156px; }
 .ai-office-game button:focus-visible,
@@ -453,47 +429,16 @@
     border-top: 1px solid var(--border, #dde3ec);
   }
   .ai-office-game__agent-list { overflow-y: auto; min-height: 0; }
-  .ai-office-game__stage-actions { top: 160px; right: 8px; left: 8px; }
-  .ai-office-game__flow-chip { display: inline-flex; }
   .ai-office-game__hint { display: none; }
 }
 @media (max-width: 480px) {
   .ai-office-game__stage { min-height: 200px; flex: 1 1 45%; }
   .ai-office-game__side { flex: 1 1 auto; width: 100%; max-height: none; min-width: 0; }
   .ai-office-game__camera { top: auto; bottom: 8px; right: 8px; }
-  .ai-office-game__stage-actions { top: 112px; right: 8px; left: auto; }
   .ai-office-game__side-head { padding: 0 8px; gap: 4px; }
   .ai-office-game__side-list,
   .ai-office-game__detail { padding: 8px; }
   .ai-office-game__agent-list { overflow-y: auto; min-height: 0; }
-}
-.ai-office-game__onboard {
-  position: absolute;
-  z-index: 5;
-  left: 12px;
-  bottom: 12px;
-  width: min(340px, calc(100% - 24px));
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px;
-  border: 1px solid var(--border, #dde3ec);
-  border-radius: 10px;
-  background: var(--bg-elev, rgba(255, 255, 255, 0.96));
-  box-shadow: 0 12px 36px rgba(31, 44, 66, 0.18);
-  font-size: 11px;
-}
-.ai-office-game__onboard b { font-size: 12px; }
-.ai-office-game__onboard button {
-  margin-top: 6px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--accent, #4668d8);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 7px;
-  cursor: pointer;
 }
 .ai-office-game__toasts {
   position: absolute;
@@ -617,9 +562,6 @@
 }
 
 /* Office flow v3 — CEO → Leader HUD, compact rail, NeedInput tray. */
-.ai-office-game__flow-hud { position: absolute; top: 112px; left: 10px; z-index: 6; display: flex; flex-wrap: wrap; gap: 8px; max-width: min(560px, 70%); border: 1px solid var(--border, #dde3ec); border-radius: 8px; background: var(--bg-island, #fff); color: var(--fg-muted, #6b7483); font-size: 10px; padding: 6px 9px; pointer-events: none; }
-.ai-office-game__flow-hud b { color: var(--fg, #223); }
-.ai-office-game__flow-count { color: var(--accent, #4668d8); }
 @media (max-width: 900px) {
   .ai-office-game__camera > button:first-child { margin-right: 8px; }
   .ai-office-game__camera > button:first-child + span { margin-right: 8px; }
@@ -628,13 +570,9 @@
   .ai-office-game__camera { gap: 3px; padding: 3px 5px; }
   .ai-office-game__camera button { padding: 3px 5px; font-size: 10px; }
   .ai-office-game__ceo-palette { top: 8px; left: 50%; max-height: calc(100% - 16px); }
-  .ai-office-game__banner { left: 8px; top: 8px; max-width: calc(100% - 16px); }
-  .ai-office-game__flow-hud { left: 8px; top: 118px; max-width: calc(100% - 16px); }
   .ai-office-game__camera { left: 8px; right: auto; max-width: calc(100% - 16px); flex-wrap: wrap; top: 184px; }
   .ai-office-game__camera .ai-office-game__hint { display: none; }
-  .ai-office-game__onboard { left: 50%; bottom: 12px; transform: translateX(-50%); width: min(340px, calc(100% - 16px)); }
   .ai-office-game__minimap { display: none; }
-  .ai-office-game__flow-hud { max-width: 55%; }
 }
 
 .ai-office-game__ceo-palette { position: absolute; left: 50%; top: 18%; z-index: 12; transform: translateX(-50%); display: flex; flex-direction: column; gap: 5px; width: min(420px, 80%); max-height: calc(100% - 24px); overflow-y: auto; border: 1px solid var(--accent, #4668d8); border-radius: 10px; background: var(--bg-elev, #fff); box-shadow: 0 12px 34px rgba(0,0,0,.22); padding: 9px; font-size: 11px; }

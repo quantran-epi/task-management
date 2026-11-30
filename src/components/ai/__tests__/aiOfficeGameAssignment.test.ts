@@ -72,8 +72,8 @@ describe('sketch 024 A — assignment board', () => {
     expect(src).toContain('resolveApproval(false, entry.agentId)');
     expect(src).toContain('resolveApproval(true, entry.agentId)');
     expect(src).not.toContain('className="ai-office-game__clear-transcript"');
-    expect(src).toContain('Xoá lịch sử hội thoại');
-    expect(src).toContain('Xác nhận xoá chat');
+    expect(src).toContain('Xác nhận xoá');
+    expect(src).not.toContain("key: 'palette', label: 'Mở ⌘K'");
     const approvalEvidence = JSON.parse(readFileSync('.planning/quick/261129-t6u-production-audit-fixes/board-actions-768-pending-evidence.json', 'utf8'));
     expect(approvalEvidence.metrics.rail.visible).toBe(true);
     expect(approvalEvidence.metrics.approval.visible).toBe(true);

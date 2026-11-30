@@ -12,7 +12,7 @@ import { MarkdownContentRenderer } from './ChatMessageBubble';
 import { createGameChatTurn, type GameChatTurn } from './aiOfficeGameChat';
 import type { ChatTurnApprovalInfo } from './runtime/chatTurnRuntime';
 import type { TeamRunSnapshot } from '../../services/ai/office/teamRunCoordinator';
-import { Button, Dropdown, Popover, Tooltip } from '../ui';
+import { Button, Tooltip } from '../ui';
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
   NOTIFICATION_SETTINGS_KEY,
@@ -304,15 +304,24 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
   const detailBlockRefs = useRef<Record<string, HTMLElement | null>>({});
+  const pendingRowFocusRef = useRef<string | null>(null);
   const closeDetail = useCallback(() => {
-    const id = detailAgentId;
+    pendingRowFocusRef.current = detailAgentId;
     setDetailAgentId(null);
-    if (id) window.setTimeout(() => rowRefs.current[id]?.focus(), 0);
-  }, [detailAgentId]);
-  useEffect(() => {
-    if (detailAgentId) detailHeadingRef.current?.focus();
   }, [detailAgentId]);
   const [view, setView] = useState<GameView>(EMPTY_VIEW);
+  const detailAgent = detailAgentId === null ? null : view.agents.find((agent) => agent.id === detailAgentId) ?? null;
+  const detailAgentPresent = detailAgent !== null;
+  useEffect(() => {
+    if (!detailAgentId) {
+      const id = pendingRowFocusRef.current;
+      pendingRowFocusRef.current = null;
+      if (id) rowRefs.current[id]?.focus();
+      return;
+    }
+    if (!detailAgentPresent) { setDetailAgentId(null); return; }
+    detailHeadingRef.current?.focus();
+  }, [detailAgentId, detailAgentPresent]);
   const [localRuns, setLocalRuns] = useState<LocalRun[]>([]);
   const [followUps, setFollowUps] = useState<Record<string, TaskOption[]>>({});
   const followUpsRef = useRef(followUps);
@@ -320,8 +329,6 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const [finished, setFinished] = useState<Set<string>>(() => new Set());
   const [results, setResults] = useState<Array<{ id: string; agent: string; tool: string; artifact: string }>>([]);
   const [status, setStatus] = useState<{ text: string; blocked: boolean }>({ text: '', blocked: false });
-  // V15: ẩn mặc định; nút '?' mở lại khi cần.
-  const [showOnboard, setShowOnboard] = useState(false);
   const [ceoPaletteOpen, setCeoPaletteOpen] = useState(false);
   const [kpiCameraActive, setKpiCameraActive] = useState(false);
   const [hoverAgentId, setHoverAgentId] = useState<string | null>(null);
@@ -364,7 +371,6 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const needInputSendingRef = useRef(false);
   const assignmentDraftsHydratedRef = useRef(false);
   const assignmentRationaleRef = useRef<HTMLTextAreaElement>(null);
-  const replyNeedInputRef = useRef<(agentId: string, assignmentId: string, text: string) => Promise<void>>(async () => undefined);
 
   // Async, read-only boundary. useLiveQuery never runs on the render path.
   const data = useLiveQuery<DataSnapshot>(
@@ -447,9 +453,14 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     if (!isGameTabActive) return;
     const onCapture = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        if (detailAgentId) closeDetail();
-        else if (chatOpen) closeChatModalRef.current();
-        else setCeoPaletteOpen(false);
+        if (ceoPaletteOpen) setCeoPaletteOpen(false);
+        else if (chatOpen) {
+          const active = document.activeElement;
+          if (active instanceof HTMLElement && active.id.startsWith('need-input-')) active.blur();
+          else closeChatModalRef.current();
+        }
+        else if (detailAgentId && !typingInForm(document.activeElement)) closeDetail();
+        else if (detailAgentId) (document.activeElement as HTMLElement | null)?.blur();
         return;
       }
       if (!(event.metaKey || event.ctrlKey) || (event.key !== 'k' && event.key !== 'K')) return;
@@ -460,7 +471,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     };
     document.addEventListener('keydown', onCapture, true);
     return () => document.removeEventListener('keydown', onCapture, true);
-  }, [isGameTabActive, chatOpen, detailAgentId, closeDetail]);
+  }, [isGameTabActive, chatOpen, ceoPaletteOpen, detailAgentId, closeDetail]);
 
   // Restore durable game session once (chat modal close/reopen must not lose progress).
   const hydratedRef = useRef(false);
@@ -724,40 +735,19 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     setCeoPaletteOpen(false);
     if (command === 'reply-agent') {
       const need = view.agents.find((agent) => Boolean(agent.active?.needInputMessageId));
-      if (need) setDetailAgentId(need.id);
-    } else {
-      setDetailAgentId((current) => current ?? view.agents.find((agent) => agent.isLead)?.id ?? view.agents[0]?.id ?? null);
-    }
-    window.setTimeout(() => detailBlockRefs.current[command === 'reply-agent' ? 'running' : 'all']?.scrollIntoView({ block: 'start' }), 0);
-    if (command === 'delegate') {
-      const claimedIds = new Set([
-        ...localRuns.map((run) => run.assignmentId),
-        ...Object.values(followUpsRef.current).flatMap((queue) => queue.map((row) => row.id)),
-      ]);
-      const task = data.assignments
-        .map((row) => ({ row, teamId: data.batches.find((batch) => batch.id === row.batchId)?.teamId }))
-        .find(({ row, teamId }) => row.runStatus === 'queued' && !claimedIds.has(row.id)
-          && (flowContext.teamId !== '' && teamId === flowContext.teamId));
-      void delegateToLeader(task
-        ? `Ủy quyền cho Leader: hãy xét việc ${task.row.id} (${task.row.task}). Nêu rationale và chờ duyệt trước khi delegate_batch.`
-        : 'Ủy quyền cho Leader: hãy rà soát công việc và đề xuất phân việc, chờ duyệt trước khi delegate.');
-      return;
-    }
-    if (command === 'reply-agent') {
-      const need = view.agents.find((agent) => Boolean(agent.active?.needInputMessageId));
       if (!need?.active?.needInputMessageId) {
         setStatus({ text: 'Không có NeedInput đang chờ; không gửi phản hồi chung.', blocked: true });
         pushToast('error', 'Không có NeedInput đang chờ');
         return;
       }
-      const text = needInputReply[`${need.id}:${need.active.assignmentId}`]?.trim();
-      if (!text) {
-        setStatus({ text: 'Nhập nội dung phản hồi trong chi tiết agent trước.', blocked: true });
-        pushToast('error', 'Nhập nội dung phản hồi NeedInput trước');
-        return;
-      }
-      void replyNeedInputRef.current(need.id, need.active.assignmentId, text);
+      setDetailAgentId(need.id);
+      setChatOpen(true);
+      window.setTimeout(() => document.getElementById(`need-input-${need.id}`)?.focus(), 0);
       return;
+    }
+    if (command !== 'brainstorm') {
+      setDetailAgentId((current) => current ?? view.agents.find((agent) => agent.isLead)?.id ?? view.agents[0]?.id ?? null);
+      window.setTimeout(() => detailBlockRefs.current['all']?.scrollIntoView({ block: 'start' }), 0);
     }
     const text = command === 'brainstorm'
       ? 'CEO → Leader: hãy mời các agent phù hợp brainstorm, ghi rõ người tham gia và mục tiêu; bạn điều phối.'
@@ -850,12 +840,13 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     setStatus({ text: 'Đã tạo assignment · draft UI, chưa ghi ledger.', blocked: false });
   };
 
-  const openAssignmentConfirm = (targetId: string) => {
-    if (!selectedDraft) {
+  const openAssignmentConfirm = (targetId: string, draftId?: string) => {
+    const draft = draftId ? assignmentDrafts.find((row) => row.draftId === draftId) ?? null : selectedDraft;
+    if (!draft) {
       setStatus({ text: 'Chọn assignment trước khi giao.', blocked: true });
       return;
     }
-    const sourceState = assignmentSourceState(selectedDraft, activeSourceIds, knownSourceIds);
+    const sourceState = assignmentSourceState(draft, activeSourceIds, knownSourceIds);
     if (sourceState === 'busy') {
       setStatus({ text: 'Chặn: nguồn đã có assignment / xếp hàng.', blocked: true });
       return;
@@ -873,6 +864,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       setStatus({ text: 'Chặn: agent đang bận / có việc xếp hàng.', blocked: true });
       return;
     }
+    setSelectedDraftId(draft.draftId);
     setAssignmentTargetId(targetId);
     setAssignmentRationale('');
     setAssignmentConfirmOpen(true);
@@ -935,7 +927,6 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     setStatus({ text: `Đã gửi phản hồi NeedInput · assignmentId ${assignmentId}${replyToId ? ` · replyToId ${replyToId}` : ''} · follow-up, không resume step.`, blocked: false });
     pushToast('success', `Phản hồi ${assignmentId} đã gửi`);
   }, [db, data.assignments, data.memberships, flowContext.teamId, pushToast, view.agents]);
-  replyNeedInputRef.current = replyNeedInput;
 
   const clearTranscript = useCallback(async () => {
     setChatHistory({});
@@ -2518,62 +2509,6 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       tabIndex={-1}
     >
       <div className="ai-office-game__stage" ref={stageRef} aria-label="Phòng AI Office 3D" />
-      <div className="ai-office-game__flow-hud" aria-label="Trạng thái vận hành văn phòng">
-        <b>{view.agents.length} staff</b>
-        <span>· nổi bật trạng thái đáng chú ý</span>
-        {!runtimeCoordinator && <span>chưa có phiên leader</span>}
-        <span className="ai-office-game__flow-count" data-testid="flow-running">{countLabel(displayRunning)} chạy</span>
-        <span className="ai-office-game__flow-count" data-testid="flow-queued">{countLabel(displayQueued)} xếp hàng</span>
-      </div>
-      <div className="ai-office-game__stage-actions" role="group" aria-label="Hành động cần xử lý">
-        {(coordinatorApprovals.length > 0 || coordinatorPlan) && (
-          <Popover
-            trigger="click"
-            placement="bottomLeft"
-            title="Cần phản hồi"
-            content={
-              <div className="ai-office-game__flow-popover">
-                {coordinatorApprovals.map((entry) => (
-                  <div key={entry.agentId} className="ai-office-game__chat-approval" role="status" aria-label={`Xác nhận thay đổi của ${entry.agentId}`}>
-                    <b>{entry.info.toolName}</b>
-                    <span>{entry.info.summary}</span>
-                    <div className="ai-office-game__chat-head-actions">
-                      <Button danger onClick={() => runtimeCoordinator?.resolveApproval(false, entry.agentId)}>Từ chối</Button>
-                      <Button variant="primary" onClick={() => runtimeCoordinator?.resolveApproval(true, entry.agentId)}>Chấp thuận</Button>
-                    </div>
-                  </div>
-                ))}
-                {coordinatorPlan && (
-                  <div className="ai-office-game__chat-approval" role="status" aria-label="Duyệt kế hoạch phân việc">
-                    <b>Kế hoạch {coordinatorPlan.batchIndex}</b>
-                    <span>{coordinatorPlan.assignments.map((row) => `${row.agentName}: ${row.task}`).join(' · ').slice(0, 400)}</span>
-                    <div className="ai-office-game__chat-head-actions">
-                      <Button danger onClick={() => runtimeCoordinator?.resolvePlan(false)}>Từ chối kế hoạch</Button>
-                      <Button variant="primary" onClick={() => runtimeCoordinator?.resolvePlan(true)}>Chấp thuận kế hoạch</Button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            }
-          >
-            <button type="button" className="ai-office-game__flow-chip approval" aria-label={`Cần phản hồi · ${coordinatorApprovals.length + (coordinatorPlan ? 1 : 0)}`}>Cần phản hồi · {coordinatorApprovals.length + (coordinatorPlan ? 1 : 0)}</button>
-          </Popover>
-        )}
-        {view.agents.some((agent) => Boolean(agent.active?.needInputMessageId)) && (
-          <button
-            type="button"
-            className="ai-office-game__flow-chip needinput"
-            onClick={() => {
-              const need = view.agents.find((agent) => Boolean(agent.active?.needInputMessageId));
-              if (!need) return;
-              setDetailAgentId(need.id);
-              window.setTimeout(() => detailBlockRefs.current['running']?.scrollIntoView({ block: 'start' }), 0);
-            }}
-          >
-            Cần phản hồi · {view.agents.filter((agent) => Boolean(agent.active?.needInputMessageId)).length}
-          </button>
-        )}
-      </div>
       <div className="ai-office-game__camera" role="group" aria-label="Điều khiển camera">
         <button type="button" onClick={cycleTime} title="Chuyển giờ: sáng → hoàng hôn → tối">🌗 Giờ</button>
         <span className={`ai-office-game__time-pill ${timePhase(envHour) === 'night' ? 'night' : ''}`} aria-label="Giờ và ánh sáng phòng">🕘 {clockLabel(envHour)} · {timeLabel(envHour)}</span>
@@ -2584,31 +2519,13 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('kpi')} title="Bảng KPI">KPI</button>
         <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('top')} title="Nhìn từ trên">Top</button>
         <button type="button" onClick={() => { const id = hoverAgentId; if (id) window.__aiOfficeGame?.focusAgent(id); }} title="Focus agent (F)">F</button>
-        <Popover
-          trigger="click"
-          placement="bottomRight"
-          title="Hướng dẫn nhanh"
-          content={<div className="ai-office-game__help-popover">Chọn task queued → agent → xác nhận; leader gửi rationale rồi chờ duyệt trước khi delegate_batch. 1/2/3/4 trong chi tiết nhảy tới từng block.</div>}
-        >
-          <button type="button" title="Hướng dẫn nhanh" aria-label="Hướng dẫn nhanh">?</button>
-        </Popover>
-        <button type="button" onClick={() => setCeoPaletteOpen((open) => !open)} title="⌘K · Lệnh CEO" aria-label="Mở lệnh CEO">⌘K</button>
-        <span className="ai-office-game__hint">A/D · ←/→ xoay · kéo giữa/Shift+←→↑↓ pan · F focus · 1/2/3/4 trong chi tiết · kéo task → agent</span>
+        <span className="ai-office-game__hint">A/D · ←/→ xoay · kéo giữa/Shift+←→↑↓ pan · F focus · ⌘K lệnh CEO</span>
         {kpiCameraActive && (
           <span className="ai-office-game__camera-note" data-testid="kpi-camera-note" role="status">
             BOARD VIEW · chỉ xem bảng KPI
           </span>
         )}
       </div>
-      {showOnboard && (
-        <div className="ai-office-game__onboard" role="dialog" aria-label="Hướng dẫn nhanh">
-          <b>Chào mừng đến Văn phòng AI</b>
-          <span>Kéo task vào agent — agent bận vẫn nhận, việc mới xếp hàng.</span>
-          <span>Badge trên đầu agent là chat giả lập, không gọi LLM.</span>
-          <span>A/D hoặc ←/→ xoay; kéo giữa chuột hoặc Shift+←/→/↑/↓ để pan; F focus; 1/2/3/4 trong chi tiết.</span>
-          <button type="button" onClick={() => setShowOnboard(false)}>Đã hiểu</button>
-        </div>
-      )}
       {ceoPaletteOpen && (
         <div className="ai-office-game__ceo-palette" role="dialog" aria-label="⌘K Lệnh CEO">
           <div className="ai-office-game__ceo-palette-head"><b>⌘K · Lệnh CEO</b><button type="button" onClick={() => setCeoPaletteOpen(false)} aria-label="Đóng lệnh CEO">✕</button></div>
@@ -2742,6 +2659,52 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
               </div>
             </div>
           )}
+          {coordinatorApprovals.map((entry) => (
+            <div key={entry.agentId} className="ai-office-game__chat-approval" role="status" aria-label={`Xác nhận thay đổi của ${entry.agentId}`}>
+              <b>{entry.info.toolName}</b>
+              <span>{entry.info.summary}</span>
+              <div className="ai-office-game__chat-head-actions">
+                <Button danger onClick={() => runtimeCoordinator?.resolveApproval(false, entry.agentId)}>Từ chối</Button>
+                <Button variant="primary" onClick={() => runtimeCoordinator?.resolveApproval(true, entry.agentId)}>Chấp thuận</Button>
+              </div>
+            </div>
+          ))}
+          {coordinatorPlan && (
+            <div className="ai-office-game__chat-approval" role="status" aria-label="Duyệt kế hoạch phân việc">
+              <b>Kế hoạch {coordinatorPlan.batchIndex}</b>
+              <span>{coordinatorPlan.assignments.map((row) => `${row.agentName}: ${row.task}`).join(' · ').slice(0, 400)}</span>
+              <div className="ai-office-game__chat-head-actions">
+                <Button danger onClick={() => runtimeCoordinator?.resolvePlan(false)}>Từ chối kế hoạch</Button>
+                <Button variant="primary" onClick={() => runtimeCoordinator?.resolvePlan(true)}>Chấp thuận kế hoạch</Button>
+              </div>
+            </div>
+          )}
+          {view.agents.filter((agent) => Boolean(agent.active?.needInputMessageId)).map((agent) => {
+            const assignmentId = agent.active?.assignmentId ?? '';
+            const key = `${agent.id}:${assignmentId}`;
+            return (
+              <div key={key} className="ai-office-game__needinput-row">
+                <label htmlFor={`need-input-${agent.id}`}>Phản hồi cần input · {agent.name}</label>
+                <input
+                  id={`need-input-${agent.id}`}
+                  value={needInputReply[key] ?? ''}
+                  onChange={(event) => setNeedInputReply((old) => ({ ...old, [key]: event.target.value }))}
+                  placeholder="Phản hồi cho leader/agent…"
+                  aria-describedby="need-input-guard"
+                />
+                <button type="button" disabled={needInputSending || needInputSendingRef.current}
+                  onClick={async () => {
+                    if (needInputSendingRef.current) return;
+                    needInputSendingRef.current = true;
+                    setNeedInputSending(true);
+                    try { await replyNeedInput(agent.id, assignmentId, needInputReply[key] ?? ''); }
+                    finally { needInputSendingRef.current = false; setNeedInputSending(false); }
+                  }}
+                >Phản hồi</button>
+                <span id="need-input-guard" className="ai-office-game__detail-muted">Gửi phản hồi có replyToId tới đúng assignment đang hỏi.</span>
+              </div>
+            );
+          })}
           <div className="ai-office-game__chat-compose">
             <textarea
               ref={chatComposerRef}
@@ -2755,6 +2718,84 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
               <button type="button" onClick={() => void sendGameChat()} disabled={chatBusy || !chatDraft.trim()}>{chatBusy ? 'Đang gửi…' : 'Gửi'}</button>
             </div>
           </div>
+          <details className="ai-office-game__chat-utils" aria-label="Hướng dẫn nhanh">
+            <summary>Hướng dẫn · Giao việc · ⌘K</summary>
+            <p className="ai-office-game__chat-hint">1/2/3/4 chỉ nhảy block khi đang mở chi tiết agent. ⌘K mở lệnh CEO.</p>
+            <div className="ai-office-game__asg ai-office-game__asg-detail">
+              <div className="ai-office-game__asg-bar">
+                <span className="ai-office-game__asg-gate">CEO/Leader: giao · Agent: chỉ send</span>
+                <span className="ai-office-game__asg-pill">{assignmentDrafts.length} draft · {assignmentDraftsHydratedRef.current ? 'persist' : 'chưa persist'}</span>
+              </div>
+              <button type="button" className="ai-office-game__asg-cta" onClick={() => {
+                setAssignmentFormOpen((open) => !open);
+                if (!assignmentFormOpen) window.setTimeout(() => {
+                  (document.querySelector('.ai-office-game__asg-title') as HTMLInputElement | null)?.focus();
+                }, 0);
+              }}>+ Tạo assignment</button>
+              {assignmentFormOpen && (
+                <div className="ai-office-game__asg-form">
+                  <select aria-label="Loại nguồn" value={assignmentSourceType} onChange={(event) => setAssignmentSourceType(event.target.value as AssignmentSourceType)}>
+                    {ASSIGNMENT_SOURCE_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+                  </select>
+                  <input aria-label="sourceId" className="ai-office-game__asg-source" placeholder="sourceId? (vd CR-1042)" value={assignmentSourceId} onChange={(event) => setAssignmentSourceId(event.target.value)} disabled={assignmentSourceType === 'free'} />
+                  <input aria-label="Tiêu đề assignment" className="ai-office-game__asg-title" placeholder="Tiêu đề assignment" value={assignmentTitle} onChange={(event) => setAssignmentTitle(event.target.value)} />
+                  <textarea aria-label="Mô tả assignment" placeholder="Mô tả ngắn" value={assignmentBody} onChange={(event) => setAssignmentBody(event.target.value)} />
+                  <div className="ai-office-game__asg-form-actions">
+                    <button type="button" className="ai-office-game__asg-cta secondary" onClick={() => setAssignmentFormOpen(false)}>Hủy</button>
+                    <button type="button" className="ai-office-game__asg-cta" onClick={addAssignmentDraft}>Tạo assignment</button>
+                  </div>
+                </div>
+              )}
+              <div className="ai-office-game__asg-list">
+                {assignmentDrafts.length === 0 && <p className="ai-office-game__empty">Không còn draft. “Tạo assignment” để thêm.</p>}
+                {assignmentDrafts.map((draft) => {
+                  const sourceState = assignmentSourceState(draft, activeSourceIds, knownSourceIds);
+                  return (
+                    <button
+                      type="button"
+                      key={draft.draftId}
+                      draggable={sourceState === 'idle'}
+                      onDragStart={(event) => {
+                        if (sourceState !== 'idle') { event.preventDefault(); return; }
+                        event.dataTransfer.setData('text/asg-draft', draft.draftId);
+                        event.dataTransfer.effectAllowed = 'move';
+                        setSelectedDraftId(draft.draftId);
+                      }}
+                      className={`ai-office-game__asg-draft${selectedDraftId === draft.draftId ? ' selected' : ''}${sourceState !== 'idle' ? ` ${sourceState}` : ''}`}
+                      onClick={() => setSelectedDraftId(draft.draftId)}
+                    >
+                      <b>{draft.title}</b>
+                      <small>{draft.sourceType}{draft.sourceId ? ` · ${draft.sourceId}` : ' · no sourceId'}</small>
+                      {sourceState === 'busy' && <span className="ai-office-game__asg-tag busy">đã có assignment</span>}
+                      {sourceState === 'stale' && <span className="ai-office-game__asg-tag stale">stale sourceId</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="ai-office-game__asg-targets">
+                {assignmentTargets.map((target) => (
+                  <button
+                    type="button"
+                    key={target.id}
+                    className={`ai-office-game__asg-target${target.kind === 'leader' ? ' leader' : ''}${target.offseat ? ' offseat' : ''}`}
+                    onClick={() => openAssignmentConfirm(target.id)}
+                    onDragOver={(event) => event.preventDefault()}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      const draftId = event.dataTransfer.getData('text/asg-draft');
+                      openAssignmentConfirm(target.id, draftId || undefined);
+                    }}
+                  >
+                    <span className="ai-office-game__avatar" style={{ background: view.agents.find((candidate) => candidate.id === target.id)?.color ?? '#4668d8' }}>{target.name.slice(0, 1)}</span>
+                    <span className="ai-office-game__meta"><b>{target.name}</b><small>{target.role}</small></span>
+                    {target.kind === 'leader' && <span className="ai-office-game__asg-tag">default</span>}
+                    {target.offseat && <span className="ai-office-game__asg-tag">ngoài 10 ghế</span>}
+                    {target.busy && <span className="ai-office-game__asg-tag busy">bận</span>}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </details>
         </div>
       )}
       {(() => {
@@ -2802,50 +2843,20 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         <header className="ai-office-game__side-head">
           <span className="ai-office-game__side-title">Việc</span>
           <span className="ai-office-game__side-chip">{countLabel(displayRunning)} chạy · {countLabel(displayQueued)} chờ</span>
-          <Dropdown
-            trigger={['click']}
-            placement="bottomRight"
-            menu={{
-              items: [
-                { key: 'clear', label: confirmClear ? 'Xác nhận xoá chat' : 'Xoá lịch sử hội thoại' },
-                { key: 'palette', label: 'Mở ⌘K' },
-              ],
-              onClick: ({ key }) => {
-                if (key === 'palette') {
-                  setConfirmClear(false);
-                  setCeoPaletteOpen(true);
-                  return;
-                }
-                if (!confirmClear) { setConfirmClear(true); return; }
-                setConfirmClear(false);
-                void clearTranscript();
-              },
-            }}
-          >
-            <button
-              type="button"
-              className="ai-office-game__more"
-              aria-label="Thêm tuỳ chọn việc"
-              title="Thêm tuỳ chọn việc"
-              onBlur={() => { if (!confirmClear) return; window.setTimeout(() => setConfirmClear(false), 150); }}
-            >⋯</button>
-          </Dropdown>
         </header>
-        {detailAgentId ? (() => {
-          const agent = view.agents.find((candidate) => candidate.id === detailAgentId);
-          if (!agent) { closeDetail(); return null; }
+        {detailAgent ? (() => {
+          const agent = detailAgent;
           const local = localRuns.find((run) => run.agentId === agent.id);
           const active = local
             ? { assignmentId: local.assignmentId, task: local.task, tools: local.tools, needInputMessageId: undefined as string | undefined }
             : effectiveActive(agent, finished);
-          const activeKey = `${agent.id}:${active?.assignmentId ?? ''}`;
           const progress = active ? progressOf(active.assignmentId) : 0;
           const tool = active?.tools[Math.floor(progress / 34) % active.tools.length] ?? 'file_read';
           const artifact = results.find((result) => result.id === active?.assignmentId)?.artifact
             ?? results.find((result) => result.agent === agent.id)?.artifact;
           const history = chatHistory[agent.id] ?? [];
           return (
-            <div className="ai-office-game__detail" aria-label={`Chi tiết ${agent.name}`}>
+            <div className="ai-office-game__detail" role="region" aria-label={`Chi tiết ${agent.name}`}>
               <button type="button" className="ai-office-game__back" onClick={closeDetail}>← Danh sách</button>
               <h2 className="ai-office-game__detail-heading" tabIndex={-1} ref={detailHeadingRef}>{agent.name}</h2>
               <section className="ai-office-game__detail-block" ref={(el) => { detailBlockRefs.current['running'] = el; }}>
@@ -2859,30 +2870,6 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
                 {active && followUps[agent.id]?.length ? (
                   <p className="ai-office-game__detail-muted">xếp hàng · {followUps[agent.id]!.map((row) => row.id).join(', ')}</p>
                 ) : null}
-                {active?.needInputMessageId && (
-                  <div className="ai-office-game__needinput-row">
-                    <label htmlFor={`need-input-${agent.id}`}>Phản hồi cần input</label>
-                    <input
-                      id={`need-input-${agent.id}`}
-                      value={needInputReply[activeKey] ?? ''}
-                      onChange={(event) => setNeedInputReply((old) => ({ ...old, [activeKey]: event.target.value }))}
-                      placeholder="Phản hồi cho leader/agent…"
-                    />
-                    <button
-                      type="button"
-                      disabled={needInputSending || needInputSendingRef.current}
-                      aria-describedby="need-input-guard"
-                      onClick={async () => {
-                        if (needInputSendingRef.current) return;
-                        needInputSendingRef.current = true;
-                        setNeedInputSending(true);
-                        try { await replyNeedInput(agent.id, active.assignmentId, needInputReply[activeKey] ?? ''); }
-                        finally { needInputSendingRef.current = false; setNeedInputSending(false); }
-                      }}
-                    >Phản hồi</button>
-                    <span id="need-input-guard" className="ai-office-game__detail-muted">chờ rationale + duyệt</span>
-                  </div>
-                )}
               </section>
               <section className="ai-office-game__detail-block" ref={(el) => { detailBlockRefs.current['results'] = el; }}>
                 <h3>Kết quả</h3>
@@ -2890,89 +2877,14 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
               </section>
               <section className="ai-office-game__detail-block" ref={(el) => { detailBlockRefs.current['all'] = el; }}>
                 <h3>Tất cả việc</h3>
-                <p className="ai-office-game__detail-muted">{view.agents.length} việc · {countLabel(displayRunning)} chạy · {countLabel(displayQueued)} chờ · {view.agents.length - (displayRunning ?? 0) - (displayQueued ?? 0)} idle</p>
+                <p className="ai-office-game__detail-muted">{view.agents.length} việc · {countLabel(displayRunning)} chạy · {countLabel(displayQueued)} chờ · {Math.max(0, view.agents.length - (displayRunning ?? 0) - (displayQueued ?? 0))} idle</p>
                 {queuedTasks.length === 0 && <p className="ai-office-game__detail-muted">Không có việc queued của team này.</p>}
                 {queuedTasks.slice(0, 6).map((task) => <p key={task.id} className="ai-office-game__detail-muted">{task.id} · {task.task.slice(0, 80)}</p>)}
-                <div className="ai-office-game__asg ai-office-game__asg-detail">
-                  <div className="ai-office-game__asg-bar">
-                    <span className="ai-office-game__asg-gate">CEO/Leader: giao · Agent: chỉ send</span>
-                    <span className="ai-office-game__asg-pill">{assignmentDrafts.length} draft · {assignmentDraftsHydratedRef.current ? 'persist' : 'chưa persist'}</span>
-                  </div>
-                  <button type="button" className="ai-office-game__asg-cta" onClick={() => {
-                    setAssignmentFormOpen((open) => !open);
-                    if (!assignmentFormOpen) window.setTimeout(() => {
-                      (document.querySelector('.ai-office-game__asg-title') as HTMLInputElement | null)?.focus();
-                    }, 0);
-                  }}>+ Tạo assignment</button>
-                  {assignmentFormOpen && (
-                    <div className="ai-office-game__asg-form">
-                      <select aria-label="Loại nguồn" value={assignmentSourceType} onChange={(event) => setAssignmentSourceType(event.target.value as AssignmentSourceType)}>
-                        {ASSIGNMENT_SOURCE_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
-                      </select>
-                      <input aria-label="sourceId" className="ai-office-game__asg-source" placeholder="sourceId? (vd CR-1042)" value={assignmentSourceId} onChange={(event) => setAssignmentSourceId(event.target.value)} disabled={assignmentSourceType === 'free'} />
-                      <input aria-label="Tiêu đề assignment" className="ai-office-game__asg-title" placeholder="Tiêu đề assignment" value={assignmentTitle} onChange={(event) => setAssignmentTitle(event.target.value)} />
-                      <textarea aria-label="Mô tả assignment" placeholder="Mô tả ngắn" value={assignmentBody} onChange={(event) => setAssignmentBody(event.target.value)} />
-                      <div className="ai-office-game__asg-form-actions">
-                        <button type="button" className="ai-office-game__asg-cta secondary" onClick={() => setAssignmentFormOpen(false)}>Hủy</button>
-                        <button type="button" className="ai-office-game__asg-cta" onClick={addAssignmentDraft}>Tạo assignment</button>
-                      </div>
-                    </div>
-                  )}
-                  <div className="ai-office-game__asg-list">
-                    {assignmentDrafts.length === 0 && <p className="ai-office-game__empty">Không còn draft. “Tạo assignment” để thêm.</p>}
-                    {assignmentDrafts.map((draft) => {
-                      const sourceState = assignmentSourceState(draft, activeSourceIds, knownSourceIds);
-                      return (
-                        <button
-                          type="button"
-                          key={draft.draftId}
-                          draggable={sourceState === 'idle'}
-                          onDragStart={(event) => {
-                            if (sourceState !== 'idle') { event.preventDefault(); return; }
-                            event.dataTransfer.setData('text/asg-draft', draft.draftId);
-                            event.dataTransfer.effectAllowed = 'move';
-                            setSelectedDraftId(draft.draftId);
-                          }}
-                          className={`ai-office-game__asg-draft${selectedDraftId === draft.draftId ? ' selected' : ''}${sourceState !== 'idle' ? ` ${sourceState}` : ''}`}
-                          onClick={() => setSelectedDraftId(draft.draftId)}
-                        >
-                          <b>{draft.title}</b>
-                          <small>{draft.sourceType}{draft.sourceId ? ` · ${draft.sourceId}` : ' · no sourceId'}</small>
-                          {sourceState === 'busy' && <span className="ai-office-game__asg-tag busy">đã có assignment</span>}
-                          {sourceState === 'stale' && <span className="ai-office-game__asg-tag stale">stale sourceId</span>}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="ai-office-game__asg-targets">
-                    {assignmentTargets.map((target) => (
-                      <button
-                        type="button"
-                        key={target.id}
-                        className={`ai-office-game__asg-target${target.kind === 'leader' ? ' leader' : ''}${target.offseat ? ' offseat' : ''}`}
-                        onClick={() => openAssignmentConfirm(target.id)}
-                        onDragOver={(event) => event.preventDefault()}
-                        onDrop={(event) => {
-                          event.preventDefault();
-                          const draftId = event.dataTransfer.getData('text/asg-draft');
-                          if (draftId) setSelectedDraftId(draftId);
-                          openAssignmentConfirm(target.id);
-                        }}
-                      >
-                        <span className="ai-office-game__avatar" style={{ background: view.agents.find((candidate) => candidate.id === target.id)?.color ?? '#4668d8' }}>{target.name.slice(0, 1)}</span>
-                        <span className="ai-office-game__meta"><b>{target.name}</b><small>{target.role}</small></span>
-                        {target.kind === 'leader' && <span className="ai-office-game__asg-tag">default</span>}
-                        {target.offseat && <span className="ai-office-game__asg-tag">ngoài 10 ghế</span>}
-                        {target.busy && <span className="ai-office-game__asg-tag busy">bận</span>}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                {decidedPlan && <p className="ai-office-game__status" role="status">Kế hoạch {decidedPlan.batchIndex}: {planDecision === 'approved' ? 'đã duyệt' : planDecision === 'rejected' ? 'đã từ chối' : 'tự động (bỏ qua plan card)'}</p>}
+                                {decidedPlan && <p className="ai-office-game__status" role="status">Kế hoạch {decidedPlan.batchIndex}: {planDecision === 'approved' ? 'đã duyệt' : planDecision === 'rejected' ? 'đã từ chối' : 'tự động (bỏ qua plan card)'}</p>}
                 {status.text && <p className={`ai-office-game__status${status.blocked ? ' blocked' : ''}`}>{status.text}</p>}
               </section>
               <section className="ai-office-game__detail-block" ref={(el) => { detailBlockRefs.current['history'] = el; }}>
-                <h3>Lịch sử CEO ↔ agent</h3>
+                <h3>Lịch sử hội thoại tạm thời</h3>
                 {history.slice(-3).map((message, index) => (
                   <p key={`${agent.id}-${index}`} className="ai-office-game__detail-muted">{message.role === 'user' ? 'CEO' : agent.name} · {message.text.slice(0, 80)}</p>
                 ))}
@@ -2992,10 +2904,11 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
           <div className="ai-office-game__side-list">
             <div className="ai-office-game__delegate-wrap">
               <Tooltip title="chờ rationale + duyệt">
-                <span className="ai-office-game__delegate-tip" aria-describedby="delegate-guard">
+                <span className="ai-office-game__delegate-tip">
                   <button
                     type="button"
                     className="ai-office-game__delegate"
+                    aria-describedby="delegate-guard"
                     disabled={delegating || !flowContext.leaderId || queuedTasks.length === 0}
                     onClick={() => {
                       const task = queuedTasks[0];
@@ -3015,7 +2928,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
                 const active = local
                   ? { assignmentId: local.assignmentId, task: local.task, needInputMessageId: undefined as string | undefined }
                   : effectiveActive(agent, finished);
-                const tag = active?.needInputMessageId ? 'need input' : active ? 'working' : 'idle';
+                const tag = active?.needInputMessageId ? 'Cần input' : active ? 'Đang chạy' : 'Rảnh';
                 return (
                   <li key={agent.id}>
                     <button
@@ -3029,7 +2942,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
                         <span className="ai-office-game__row-name">{agent.name}</span>
                         <span className="ai-office-game__row-meta">{active ? `${active.task} · ${active.assignmentId}` : 'Không có việc · chờ giao'}</span>
                       </span>
-                      <span className={`ai-office-game__agent-tag ${tag === 'need input' ? 'need' : tag === 'working' ? 'work' : 'idle'}`}>{tag}</span>
+                      <span className={`ai-office-game__agent-tag ${tag === 'Cần input' ? 'need' : tag === 'Đang chạy' ? 'work' : 'idle'}`}>{tag}</span>
                     </button>
                   </li>
                 );
