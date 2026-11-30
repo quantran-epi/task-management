@@ -64,7 +64,7 @@ Việc "team → registry" tách thành Task 4, **cố ý không làm đêm** �
 | 3.5 | `saveRuntimeTeamMessage` gate cả `generatedFiles[].content` + `grounding` (trước đó 2 field này raw) | `a5424a6d` → `c8459f79` |
 | 3.6 | Dọn 19 test đỏ pre-existing ở `tests/services/ai/office` — 4 nguyên nhân gốc, có 1 code smell thật (`byCreatedAt`) | `2e5a558a` |
 | 3.8 | Dọn 12 dòng pin version stale: bỏ literal "latest", giữ số lịch sử | `beba714c` |
-| 3.7 | Dọn 11 test đỏ `tests/components/settings` (thiếu `<AntApp>` + mock sai kiểu) | *đang chạy* |
+| 3.7 | Dọn 11 test đỏ `tests/components/settings` — thiếu `<AntApp>`, mock static antd thay vì `App.useApp()`, mock `timerPopout` sai kiểu | `98df5a27` |
 
 ### Bug thật bắt được trong đêm (đều có test + mutation proof)
 
@@ -118,10 +118,18 @@ Việc "team → registry" tách thành Task 4, **cố ý không làm đêm** �
 | `tests/services/ai/office` | 19 | 3 stale pin (danh sách tool 12 vs thực 14; `-n 20` vs `-n '20'`; nhãn `documentLinks` vs `links.url`), 1 code smell thật (`byCreatedAt` trả 0 khi trùng mili-giây ⇒ thứ tự ngẫu nhiên), 1 product-rule vs test (`MAX_LEADS=1`) | Tie-break `id` + tách helper `src/utils/sortByCreatedAt.ts` (có unit test); seed lead thứ 2 trực tiếp + **thêm** test khoá cap; 3 stale pin sửa thành assert chặt hơn |
 | `tests/components/settings` | 11 | `905adebd` (50-03) đổi card sang `App.useApp()` hooks, test thiếu `<AntApp>` ⇒ `message.success is not a function`; thêm 2 file mock `timerPopout` bằng object-literal factory ⇒ thay cả module, mất `TIMER_POPOUT_LABEL` | Wrap `<AntApp>`; mock đổi sang `importOriginal` spread |
 
-Kết quả: `tests/services/ai/office` + `sortByCreatedAt` = **696/696** (`2e5a558a`), `tests/db` +
-`tests/services/backup` + `tests/validation` = **504/505** (`beba714c`, fail duy nhất là test stale có
-chủ ý — `schemaV15Migration` khẳng định enum đóng trong khi `99b295a7` đã đổi sang regex mở cho loại
-hệ thống user tự định nghĩa; để riêng vì sửa nó là quyết định sản phẩm). Không xoá case nào.
+Kết quả: `tests/services/ai/office` + `sortByCreatedAt` = **696/696** (`2e5a558a`); `tests/db` +
+`tests/services/backup` + `tests/validation` = **504/505** (`beba714c`); `tests/components/settings` =
+**95/95** (`98df5a27`). Tổng **41 test đỏ pre-existing → 0**, không xoá case nào.
+
+Trong 11 case settings, **2 là lỗi test thật** chứ không phải harness — đã sửa assert **chặt hơn**:
+`NotificationSettingsCard` assert `sendNotification` trong khi code đã chuyển sang
+`send_clickable_notification`; `BackupExportCard` spy object `notification` **static** trong khi card
+gọi `App.useApp().notification` ⇒ thay bằng assert những gì user thực thấy (`findByText`).
+
+Fail còn lại duy nhất: `schemaV15Migration` — `SystemTypeSchema` đã đổi từ enum đóng sang regex mở ở
+`99b295a7` (loại hệ thống user tự định nghĩa), nên fixture `'INVALID_TYPE'` giờ hợp lệ. Test đúng ý đồ
+cũ, code đúng ý đồ mới ⇒ **cần sếp quyết** sửa fixture hay bỏ case, không phải dọn test.
 Chi tiết + mutation proof: `.workspace/coordinator/backlog.md`.
 
 ## Việc tiếp
