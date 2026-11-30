@@ -6,6 +6,7 @@ import {
   scanOutboundUserText,
   CATEGORY_PRECEDENCE,
 } from '../../src/services/dlp/dlpScanner';
+import { maskChatText } from '../../src/services/ai/dlp/chatDlp';
 import { buildDlpAuditRecord } from '../../src/services/dlp/dlpAudit';
 import { DLP_RULESET_VERSION } from '../../src/types/dlp';
 import type { OutboundUserText } from '../../src/types/dlp';
@@ -265,9 +266,14 @@ MIIEowIBAAKCAQEA0Y3k9v7...
       expect(startOffset).toBe(text.indexOf('4111'));
     });
 
-    it('does not over-mask: a long, Luhn-invalid digit run stays untouched', () => {
-      for (const bad of ['14111111111111111', '4111111111111112', '1411111111111']) {
+    it('does not over-mask: a long digit run with no Luhn-valid window stays untouched', () => {
+      // Fixture criterion (checked, not guessed): EVERY 13–19 digit window at EVERY offset must
+      // fail Luhn, otherwise the case would pass for the wrong reason — e.g.
+      // `14111111111111111` contains a Luhn-valid 16-digit window at offset 1, and
+      // `4111111111111112` one at offset 3, so both are useless as negatives here.
+      for (const bad of ['14111111111111113', '4111111111110000', '1411111111111']) {
         expect(scanField({ fieldType: 'chat_body', text: `mã ${bad} x` })).toHaveLength(0);
+        expect(maskChatText(`mã ${bad} x`, 'chat_body')).toBe(`mã ${bad} x`);
       }
     });
   });
