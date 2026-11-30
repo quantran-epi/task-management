@@ -388,10 +388,13 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
             justifyContent: 'flex-end',
             flexWrap: 'wrap',
             gap: 'var(--gap-4)',
-            // The tag row never shrinks below its content; the header wraps instead (R3-M1).
-            flexShrink: 0,
-            // R4-L4: once the header wraps, a wrapped tag row would otherwise sit at the LEFT
-            // edge (justifyContent only spaces items on their own line). Push it to the right.
+            // R4-L4: `marginLeft:auto` pins a wrapped row to the right edge, but it cannot when
+            // the row is WIDER than the header (768: 146.25 > 133, right gap -13.25). So the row
+            // may shrink; its own `flexWrap` then moves the chips to a second line inside it and
+            // `justifyContent:flex-end` keeps the visible chips flush right. minWidth:0 is what
+            // lets a flex item shrink below its content width.
+            flexShrink: 1,
+            minWidth: 0,
             marginLeft: 'auto',
           }}
         >
