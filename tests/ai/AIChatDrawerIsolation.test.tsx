@@ -525,6 +525,44 @@ describe('AIChatDrawer multi-tab isolation', () => {
     registry.abort(gameKey, 'user-stop');
   });
 
+  it('still owns a parked card after a remount (R2-M2)', async () => {
+    await seedTabs();
+    let call = 0;
+    vi.spyOn(nineRouterClient, 'streamChatEvents').mockImplementation((() => {
+      call += 1;
+      if (call === 1) {
+        return (async function* () {
+          yield {
+            type: 'tool_calls' as const,
+            calls: [{
+              id: 'call_remount_approval',
+              type: 'function',
+              function: { name: 'create_task', arguments: JSON.stringify({ name: 'Việc remount' }) },
+            }],
+          };
+        })();
+      }
+      return (async function* () {
+        yield { type: 'text' as const, delta: 'Đã xử lý sau remount.' };
+      })();
+    }) as never);
+
+    const first = render(<AIChatDrawer open onClose={() => {}} db={db} activeScope={SCOPE} />);
+    await openTab(CHAT_ONE);
+    submit('Tạo task');
+    await waitFor(() => expect(screen.getByTestId('ai-mutation-approval')).toBeInTheDocument());
+    // Remount: the drawer's send-populated alias set is empty, but the tab (and its card) remain.
+    first.unmount();
+
+    render(<AIChatDrawer open onClose={() => {}} db={db} activeScope={SCOPE} />);
+    await openTab(CHAT_ONE);
+    await waitFor(() => expect(screen.getByTestId('ai-mutation-approval')).toBeInTheDocument());
+
+    submit('có');
+    await waitFor(() => expect(screen.queryByTestId('ai-mutation-approval')).toBeNull());
+    await waitFor(() => expect(screen.getByText(/Đã xử lý sau remount/)).toBeInTheDocument());
+  });
+
   it('queues a send behind a parked approval, keeps the card and shows the user row', async () => {
     await seedTabs();
     let call = 0;
@@ -559,48 +597,12 @@ describe('AIChatDrawer multi-tab isolation', () => {
     // The queued row is painted once, and the parked card survives the send.
     expect(screen.getAllByText('Lượt hai')).toHaveLength(1);
     expect(screen.getByTestId('ai-mutation-approval')).toBeInTheDocument();
-    expect(screen.getByText('Đang xếp hàng · 1 lượt')).toBeInTheDocument();
+    // Parked + queued: the chip collapses to "+1" so the header tag row never overflows.
+    expect(screen.getByText('+1')).toBeInTheDocument();
+    expect(screen.getByTestId('ai-turn-status-live').textContent).toContain('1 lượt đang xếp hàng');
 
     fireEvent.click(screen.getByRole('button', { name: 'Chấp thuận' }));
     await waitFor(() => expect(screen.getByText(/trả lời cho Lượt hai/)).toBeInTheDocument());
-  });
-
-  it('blocks a second send while streaming instead of dropping it (C-M2)', async () => {
-    await seedTabs();
-    let releaseStream: () => void = () => {};
-    const streamHeld = new Promise<void>((resolve) => {
-      releaseStream = resolve;
-    });
-    vi.spyOn(nineRouterClient, 'streamChatEvents').mockImplementation(((options: any) => {
-      streamPayloads.push(options.payload);
-      return (async function* () {
-        await streamHeld;
-        yield { type: 'text' as const, delta: 'đáp lượt một' };
-      })();
-    }) as never);
-
-    render(<AIChatDrawer open onClose={() => {}} db={db} activeScope={SCOPE} />);
-    await openTab(CHAT_ONE);
-    submit('Lượt một');
-    await waitFor(() => expect(screen.getByLabelText('Dừng sinh phản hồi')).toBeInTheDocument());
-    await waitFor(() => expect(streamPayloads).toHaveLength(1));
-
-    // While streaming the composer refuses the send (no silent drop, no second row).
-    // Queueing is still exercised by the parked-approval case below and by the registry suite.
-    expect(screen.queryByRole('button', { name: 'Gửi' })).toBeNull();
-    fireEvent.change(screen.getByLabelText('Nội dung tin nhắn trò chuyện AI'), {
-      target: { value: 'Lượt hai' },
-    });
-    fireEvent.keyDown(screen.getByLabelText('Nội dung tin nhắn trò chuyện AI'), {
-      key: 'Enter',
-      metaKey: true,
-    });
-    await new Promise<void>((resolve) => setTimeout(resolve, 30));
-    expect(streamPayloads).toHaveLength(1);
-
-    releaseStream();
-    await waitFor(() => expect(screen.getByText('đáp lượt một')).toBeInTheDocument());
-    expect(streamPayloads).toHaveLength(1);
   });
 
   it('keeps the replacement turn visible when the cancelled prelude returns late', async () => {

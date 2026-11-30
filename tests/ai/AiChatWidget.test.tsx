@@ -342,10 +342,13 @@ describe('AiChatWidget lifecycle and host extension points (D-01..D-06, D-19, D-
       />
     );
 
-    expect(screen.getByText('Đang xếp hàng · 1 lượt')).toBeInTheDocument();
-    expect(
-      screen.getByText('Đang chờ phê duyệt — tin sẽ gửi sau khi bạn xử lý card.')
-    ).toBeInTheDocument();
+    expect(screen.getByText('+1')).toBeInTheDocument();
+    const live = screen.getByTestId('ai-turn-status-live');
+    expect(live.getAttribute('aria-live')).toBe('polite');
+    expect(live.textContent).toContain('Đang chờ phê duyệt');
+    expect(live.textContent).toContain('1 lượt đang xếp hàng');
+    // Exactly one live region carries the state (R2-L2).
+    expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(screen.getByTestId('ai-mutation-approval')).toBeInTheDocument();
   });
 

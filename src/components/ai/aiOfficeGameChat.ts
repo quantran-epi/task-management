@@ -138,7 +138,10 @@ export const gameTurnHolder: GameTurnHolder = (() => {
 const gameRunningToolIds = new Set<string>();
 
 /** R4-LOW-2: not exported. `prepareGameChatTurn` is the only place that builds game deps. */
-function createGameTurnDeps(db: TaskPlannerDatabase): ChatTurnRuntimeDeps {
+function createGameTurnDeps(
+  db: TaskPlannerDatabase,
+  forward?: (event: ChatTurnToolEvent) => void
+): ChatTurnRuntimeDeps {
   return {
     ...createDefaultChatTurnDeps(db),
     // The game keeps its transcript in React state; the runtime only reads `.id`.
@@ -146,8 +149,12 @@ function createGameTurnDeps(db: TaskPlannerDatabase): ChatTurnRuntimeDeps {
       id: '', threadId: GAME_CHAT_THREAD_ID, role: 'user', content: '', createdAt: '',
     }),
     onToolEvent: (event) => {
+      // R2-H1: the caller's hook composes with the tracker. Spreading it over this deps object
+      // used to replace the tracker entirely, so a production turn never indexed a call id and
+      // Stop's onAbort found nothing to cancel.
       if (event.phase === 'call') gameRunningToolIds.add(event.id);
       else gameRunningToolIds.delete(event.id);
+      forward?.(event);
     },
     // Stop is the ONLY path that ends tool tasks: cancel each by its real call id.
     onAbort: () => {
@@ -187,10 +194,7 @@ export function prepareGameChatTurn(
   deps: ChatTurnRuntimeDeps;
   parseOutcome(outcome: ChatTurnOutcome): string;
 } {
-  const deps: ChatTurnRuntimeDeps = {
-    ...createGameTurnDeps(db),
-    ...(options.onToolEvent ? { onToolEvent: options.onToolEvent } : {}),
-  };
+  const deps: ChatTurnRuntimeDeps = createGameTurnDeps(db, options.onToolEvent);
 
   return {
     deps,

@@ -1417,6 +1417,12 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     }
   };
 
+  /**
+   * The single submit path. Only three entrances put a turn in the registry queue (DESIGN §C):
+   * approval-park (a send while a card waits), retry, and game chat. The composer itself is
+   * DISABLED while a turn streams (`ChatInputBar`), so "type more mid-stream" is a queue path
+   * only through the handler — that guard is deliberate, not a bug; keep it.
+   */
   const handleSendTurn = async (
     text: string,
     overrideScope?: ActiveScope,
@@ -1433,15 +1439,18 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     // A yes/no answer belongs to a tab THIS drawer owns — never to another surface
     // (the game modal parks its own card on the same shared registry). Prefer the visible
     // tab, then any other drawer tab, and never resolve a key the drawer has no alias for.
-    const drawerKeys = new Set(
-      [...drawerViewIdsRef.current].map((tabId) => conversationKeyForTab(tabId))
-    );
+    // R2-M2: ownership comes from the durable tabs, not just from tabs that sent in this
+    // mount — after a remount the send-populated set is empty and a parked card would be
+    // unreachable even though its tab is right here.
+    const drawerKeys = new Set<string>([
+      ...durableTabsRef.current.map((tab) => conversationKeyForTab(tab.id)),
+      ...[...drawerViewIdsRef.current].map((tabId) => conversationKeyForTab(tabId)),
+    ]);
     const awaitingKey = (key: string) =>
       registry.peek(key)?.getStatus() === 'awaiting-approval';
     const visibleKey = conversationKeyForTab(activeTabIdRef.current || activeTabId);
-    const approvalOwnerKey = [visibleKey, ...drawerKeys].find(
-      (key, index, all) => all.indexOf(key) === index && drawerKeys.has(key) && awaitingKey(key)
-    );
+    const candidateKeys = drawerKeys.has(visibleKey) ? [visibleKey, ...drawerKeys] : drawerKeys;
+    const approvalOwnerKey = [...candidateKeys].find(awaitingKey);
     const approvalOwner: [string, ChatTurnRuntime] | undefined = approvalOwnerKey
       ? [approvalOwnerKey, registry.peek(approvalOwnerKey)!]
       : undefined;

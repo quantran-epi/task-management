@@ -16,9 +16,10 @@ import {
   type GameTurnContext,
 } from './aiOfficeGameChat';
 import {
-  EMPTY_VIEW_STATE,
+  EMPTY_UI_SIGNAL,
   acquireSharedRegistry,
   isTurnAbortedError,
+  type ConversationUiSignal,
 } from './runtime/conversationRuntimeRegistry';
 import { APPROVAL_CONFLICT_COPY, isApprovalAlreadyPending } from './runtime/approvalConflict';
 import type { TeamRunSnapshot } from '../../services/ai/office/teamRunCoordinator';
@@ -356,13 +357,15 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const [conflictNotice, setConflictNotice] = useState(false);
   // One shared registry per db; the game only attaches a view alias to its conversation.
   const registry = useMemo(() => acquireSharedRegistry(db), [db]);
-  const viewState = useSyncExternalStore(
+  // R2-M1: the modal is ~2800 lines plus a Three.js scene, so it subscribes to the layout
+  // signal (status/phase/queue/tool steps), never to per-token streaming text.
+  const viewState: ConversationUiSignal = useSyncExternalStore(
     useCallback(
-      (cb) => registry.subscribeView(GAME_CHAT_KEY, 'game-modal', cb),
+      (cb) => registry.subscribeUiSignal(GAME_CHAT_KEY, 'game-modal', cb),
       [registry]
     ),
-    () => registry.getViewState(GAME_CHAT_KEY) ?? EMPTY_VIEW_STATE,
-    () => EMPTY_VIEW_STATE
+    () => registry.getUiSignal(GAME_CHAT_KEY) ?? EMPTY_UI_SIGNAL,
+    () => EMPTY_UI_SIGNAL
   );
 
   // H2: the modal must show what the turn is doing (drawer parity). Status/tool come from the

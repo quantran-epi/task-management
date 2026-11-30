@@ -353,10 +353,18 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
         >
           {scope.label}
         </Typography.Text>
+        {/* R2-M1: the tag row must wrap — a parked approval plus a queue chip overflowed the
+            drawer header at 1024/768/375. Plain markup: one live region below announces state
+            (R2-L2) so a screen reader never reads the same change twice. */}
         <div
-          style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap-8)', flexShrink: 0 }}
-          role="status"
-          aria-live="polite"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+            flexWrap: 'wrap',
+            gap: 'var(--gap-4)',
+            minWidth: 0,
+          }}
         >
           {turn.status === 'tool-limit' && (
             <Tag color="default" icon={<StopOutlined />} style={{ margin: 0, fontSize: 'var(--font-size-small)' }}>
@@ -370,7 +378,9 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
           )}
           {(turn.queuedCount ?? 0) > 0 && (
             <Tag color="default" style={{ margin: 0, fontSize: 'var(--font-size-small)' }}>
-              {`Đang xếp hàng · ${turn.queuedCount} lượt`}
+              {turn.pendingApproval
+                ? `+${turn.queuedCount}`
+                : `Đang xếp hàng · ${turn.queuedCount} lượt`}
             </Tag>
           )}
           {isTurnActive && turn.streamingStatusLabel && !turn.pendingApproval && (
@@ -382,17 +392,26 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
       </div>
       )}
 
-      {turn.pendingApproval && (turn.queuedCount ?? 0) > 0 && (
+      {(turn.pendingApproval || (turn.queuedCount ?? 0) > 0) && (
         <div
           role="status"
           aria-live="polite"
+          data-testid="ai-turn-status-live"
           style={{
             margin: '0 0 var(--gap-8)',
             fontSize: 'var(--font-size-small)',
             color: token.colorTextSecondary,
           }}
         >
-          Đang chờ phê duyệt — tin sẽ gửi sau khi bạn xử lý card.
+          {[
+            turn.pendingApproval ? 'Đang chờ phê duyệt' : null,
+            turn.pendingApproval && (turn.queuedCount ?? 0) > 0
+              ? 'tin sẽ gửi sau khi bạn xử lý card'
+              : null,
+            (turn.queuedCount ?? 0) > 0 ? `${turn.queuedCount} lượt đang xếp hàng` : null,
+          ]
+            .filter(Boolean)
+            .join(' — ')}
         </div>
       )}
 

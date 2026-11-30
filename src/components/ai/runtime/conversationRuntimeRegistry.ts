@@ -70,6 +70,8 @@ export interface ConversationUiSignal {
   phase: ConversationPhase;
   running: boolean;
   queuedCount: number;
+  /** Tool-step list (identity changes once per tool event, never per token). */
+  toolEvents: ChatTurnToolEvent[];
   pendingApproval: ChatTurnApprovalInfo | null;
 }
 
@@ -78,6 +80,7 @@ export const EMPTY_UI_SIGNAL: ConversationUiSignal = {
   phase: 'idle',
   running: false,
   queuedCount: 0,
+  toolEvents: [],
   pendingApproval: null,
 };
 
@@ -208,6 +211,7 @@ const notify = (entry: Entry): void => {
     signal.status === entry.status &&
     signal.phase === phase &&
     signal.queuedCount === entry.queue.length &&
+    signal.toolEvents === entry.toolEvents &&
     signal.pendingApproval === entry.pendingApproval
   ) {
     return;
@@ -217,6 +221,7 @@ const notify = (entry: Entry): void => {
     phase,
     running: phase === 'running',
     queuedCount: entry.queue.length,
+    toolEvents: entry.toolEvents,
     pendingApproval: entry.pendingApproval,
   };
   entry.signalListeners.forEach((listener) => listener());

@@ -307,7 +307,10 @@ describe('conversation runtime registry — view state and queue (PHASE2-TASK1)'
     // Unmount must not leave an alias behind forever, and the signal is layout-only data.
     const signal = registry.getUiSignal(KEY_A);
     expect(signal).toBeDefined();
-    expect(Object.keys(signal!)).toEqual(['status', 'phase', 'running', 'queuedCount', 'pendingApproval']);
+    expect(Object.keys(signal!)).toEqual([
+      'status', 'phase', 'running', 'queuedCount', 'toolEvents', 'pendingApproval',
+    ]);
+    expect(signal!).not.toHaveProperty('streamingText');
   });
 
   it('view state keeps one reference until a field changes, then swaps it', () => {

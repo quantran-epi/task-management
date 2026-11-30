@@ -142,7 +142,10 @@ describe('AI Office game chat capability', () => {
     expect(source).not.toContain('createGameChatTurn(');
     expect(source).not.toContain('chatApproval');
     expect(source).not.toContain('gameChatRef');
-    expect(source).toContain('getViewState(GAME_CHAT_KEY)');
+    // R2-M1: layout signal only — the modal must not subscribe to per-token streaming text.
+    expect(source).toContain('getUiSignal(GAME_CHAT_KEY)');
+    expect(source).not.toContain('getViewState(GAME_CHAT_KEY)');
+    expect(source).not.toContain('EMPTY_VIEW_STATE');
     expect(source).toContain('registry.abort(GAME_CHAT_KEY');
     expect(source).not.toContain('streamChatCompletion({');
   });
@@ -178,7 +181,7 @@ describe('AI Office game chat capability', () => {
     expect(gameTurnHolder.current?.lastUserText).toBe('set-by-test');
   });
 
-  it('Stop huỷ tool đang chạy theo call id thật (D-M1)', async () => {
+  it('Stop huỷ tool đang chạy theo call id thật, kể cả khi host có hook (D-M1/R2-H1)', async () => {
     cancelToolCall.mockClear();
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
@@ -196,7 +199,12 @@ describe('AI Office game chat capability', () => {
     const registry = createTabTurnRegistry(() => {
       throw new Error('game passes createDeps');
     });
-    const prepared = prepareGameChatTurn(db, { ...baseCtx, lastUserText: 'query oracle' }, 'abort-1');
+    // Mirror production: AIOfficeGame always passes a hook (for the conflict banner). It must
+    // compose with the tracker, never replace it (R2-H1).
+    const forwarded = vi.fn();
+    const prepared = prepareGameChatTurn(db, { ...baseCtx, lastUserText: 'query oracle' }, 'abort-1', {
+      onToolEvent: forwarded,
+    });
     void registry
       .submit(GAME_CHAT_KEY, prepared.prepare, {
         createDeps: () => prepared.deps,
@@ -207,6 +215,7 @@ describe('AI Office game chat capability', () => {
 
     await vi.waitFor(() => expect(registry.getViewState(GAME_CHAT_KEY)?.toolEvents.length).toBe(1));
     expect(registry.peek(GAME_CHAT_KEY)?.getStatus()).toBe('tool');
+    expect(forwarded).toHaveBeenCalledWith(expect.objectContaining({ id: 'call-oracle-1', phase: 'call' }));
     expect(cancelToolCall).not.toHaveBeenCalled();
 
     registry.abort(GAME_CHAT_KEY, 'user-stop');
