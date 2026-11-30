@@ -18,6 +18,7 @@ import type { BM25Document } from '../../utils/bm25';
 import { generateId } from '../../utils/uuid';
 import { createOrGetThread } from './chatRepo';
 import { notifyAIChatSync } from '../../services/ai/aiSyncChannel';
+import { maskChatText } from '../../services/ai/dlp/chatDlp';
 
 /**
  * Re-exported so the coordinator has ONE import site for the transcript + its
@@ -145,11 +146,14 @@ export async function saveTeamMessage(
 ): Promise<ChatMessage> {
   const replyToId = normalizeReplyToId(input.replyToId);
   const now = new Date().toISOString();
+  // Masked once here, no clamping: `TeamMessage.content` has no schema max, so a clamp would
+  // silently truncate a team message (chatDlp's `masked(text, max)` is grounding-only).
+  const content = maskChatText(input.content, 'chat_body');
   const message: ChatMessage = {
     id: generateId(),
     threadId: input.threadId,
     role: input.role,
-    content: input.content,
+    content,
     createdAt: now,
     ...(input.agentId ? { agentId: input.agentId } : {}),
     ...(input.agentName ? { agentName: input.agentName } : {}),
@@ -165,7 +169,7 @@ export async function saveTeamMessage(
   };
 
   await db.transaction('rw', [db.chatMessages, db.chatThreads], async () => {
-    // ponytail: Task 3 — team về một cửa ghi (bypasses the DLP gate at chatRepo.saveMessage).
+    // gated via maskChatText (Task 3.1)
     await db.chatMessages.add(message);
     await db.chatThreads.update(input.threadId, { updatedAt: now });
   });
@@ -213,7 +217,8 @@ export async function saveRuntimeTeamMessage(
     id: generateId(),
     threadId: input.threadId,
     role: input.role,
-    content: input.content,
+    // gated via maskChatText (Task 3.1) — the projection below copies `row.content`.
+    content: maskChatText(input.content, 'chat_body'),
     createdAt: now,
     ...(input.isContextBoundary ? { isContextBoundary: true } : {}),
     ...(typeof input.durationMs === 'number' ? { durationMs: input.durationMs } : {}),
@@ -232,9 +237,10 @@ export async function saveRuntimeTeamMessage(
     ...(replyToId ? { replyToId } : {}),
   };
   await db.transaction('rw', [db.chatMessages, db.chatThreads, db.teamMessages], async () => {
-    // ponytail: Task 3 — team về một cửa ghi (bypasses the DLP gate at chatRepo.saveMessage).
+    // gated via maskChatText (Task 3.1)
     await db.chatMessages.add(row);
     await db.chatThreads.update(input.threadId, { updatedAt: now });
+    // The projection copies `row.content`, already masked above.
     await appendProjectionInTransaction(row, { ...input, replyToId }, db, db);
   });
   notifyAIChatSync({ type: 'message_saved', threadId: input.threadId });
@@ -267,11 +273,14 @@ export async function dualWriteTeamMessage(
   assertDbOwner('dualWriteTeamMessage', input.ownerDb ?? db, db);
   const replyToId = normalizeReplyToId(input.replyToId);
   const now = new Date().toISOString();
+  // ONE masked string feeds BOTH projections: the chat row and the routing log. Masking them
+  // separately (or only one) is what made the log leak in the first place.
+  const content = maskChatText(input.content, 'chat_body');
   const chat: ChatMessage = {
     id: generateId(),
     threadId: input.threadId,
     role: input.role,
-    content: input.content,
+    content,
     createdAt: now,
     ...(input.agentId ? { agentId: input.agentId } : {}),
     ...(input.agentName ? { agentName: input.agentName } : {}),
@@ -290,7 +299,7 @@ export async function dualWriteTeamMessage(
     'rw',
     [db.chatMessages, db.chatThreads, db.teamMessages],
     async () => {
-      // ponytail: Task 3 — team về một cửa ghi (bypasses the DLP gate at chatRepo.saveMessage).
+      // gated via maskChatText (Task 3.1)
       await db.chatMessages.add(chat);
       await db.chatThreads.update(input.threadId, { updatedAt: now });
       if (replyToId !== undefined && replyToId !== chat.id) {
@@ -303,7 +312,7 @@ export async function dualWriteTeamMessage(
           teamId: input.teamId,
           from: input.from,
           to: input.to,
-          content: input.content,
+          content,
           createdAt: chat.createdAt,
           ...(input.logKind !== undefined ? { kind: input.logKind } : {}),
           ...(input.attachments && input.attachments.length > 0
@@ -410,7 +419,8 @@ export async function insertReportMessage(
     id: input.id,
     threadId: input.threadId,
     role: 'assistant',
-    content: input.content,
+    // gated via maskChatText (Task 3.1)
+    content: maskChatText(input.content, 'chat_body'),
     createdAt: input.createdAt,
     agentId: input.agentId,
     agentName: input.agentName,
@@ -418,7 +428,6 @@ export async function insertReportMessage(
     messageKind: 'report',
     ...linkFields(input),
   };
-  // ponytail: Task 3 — team về một cửa ghi (bypasses the DLP gate at chatRepo.saveMessage).
   await db.chatMessages.add(message);
   return message;
 }
@@ -446,7 +455,8 @@ export async function supersedeTeamMessage(
     supersededByMessageId,
     supersededAt: new Date().toISOString(),
   };
-  // ponytail: Task 3 — team về một cửa ghi (bypasses the DLP gate at chatRepo.saveMessage).
+  // No re-sanitize here: the row was read back from the DB, so it was already gated at creation
+  // (Task 3.1). Masking again would double-mask.
   await db.chatMessages.put(updated);
   notifyAIChatSync({ type: 'message_saved', threadId: row.threadId });
   return updated;

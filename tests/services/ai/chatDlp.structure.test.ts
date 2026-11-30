@@ -51,29 +51,39 @@ interface Site {
   mutator: string;
 }
 
+/**
+ * Tables whose rows carry user-visible text and therefore have to pass a DLP gate on write.
+ * `chatMessages` = transcript; `teamMessages` = the routing log (`TeamMessage.content`, no max).
+ */
+const TEXT_TABLES = ['chatMessages', 'teamMessages'] as const;
+
 function collectSites(): Site[] {
   const sites: Site[] = [];
   for (const file of walk(SRC)) {
     if (file.includes('__tests__')) continue;
     const source = stripComments(readFileSync(file, 'utf8'));
-    // Plain `x.chatMessages…<mutator>(` (the restore path's `targetDb.chatMessages.clear()` too).
-    // `chatMessages` must be a PROPERTY ACCESS here (`.chatMessages`); a bare name in a table
-    // array (`[db.chatMessages, db.chatThreads]`) is not a write and would steal the next
-    // statement's mutator.
-    for (const match of source.matchAll(/chatMessages\s*\./g)) {
-      const from = match.index + match[0].length - 1;
-      const window = source.slice(from, from + WINDOW);
-      const head = window.split(';')[0] ?? '';
-      const hit = head.match(MUTATOR);
-      if (hit) sites.push({ file, mutator: hit[1]! });
-    }
-    // Dexie's `tx.table('chatMessages')…<mutator>(` form bypasses the `.chatMessages` property.
-    for (const match of source.matchAll(/table\(\s*['"]chatMessages['"]\s*\)/g)) {
-      const from = match.index + match[0].length;
-      const window = source.slice(from, from + WINDOW);
-      const head = window.split(';')[0] ?? '';
-      const hit = head.match(MUTATOR);
-      if (hit) sites.push({ file, mutator: hit[1]! });
+    for (const table of TEXT_TABLES) {
+      // Plain `x.<table>…<mutator>(` (the restore path's `targetDb.<table>.clear()` too).
+      // The table name must be a PROPERTY ACCESS here; a bare name in a table array
+      // (`[db.chatMessages, db.chatThreads]`) is not a write and would steal the next
+      // statement's mutator.
+      for (const match of source.matchAll(new RegExp(`${table}\\s*\\.`, 'g'))) {
+        const from = match.index + match[0].length - 1;
+        const window = source.slice(from, from + WINDOW);
+        const head = window.split(';')[0] ?? '';
+        const hit = head.match(MUTATOR);
+        if (hit) sites.push({ file, mutator: `${table}.${hit[1]!}` });
+      }
+      // Dexie's `tx.table('<table>')…<mutator>(` form bypasses the property access.
+      for (const match of source.matchAll(
+        new RegExp(`table\\(\\s*['"]${table}['"]\\s*\\)`, 'g')
+      )) {
+        const from = match.index + match[0].length;
+        const window = source.slice(from, from + WINDOW);
+        const head = window.split(';')[0] ?? '';
+        const hit = head.match(MUTATOR);
+        if (hit) sites.push({ file, mutator: `${table}.${hit[1]!}` });
+      }
     }
   }
   return sites;
@@ -81,21 +91,31 @@ function collectSites(): Site[] {
 
 /**
  * Every write site by file, in the reviewed set. Adding one MUST come with either the DLP gate or
- * a `// ponytail:` note explaining why the write is not free text (superscript metadata, delete,
- * or restore). 261201-t2a set the baseline; Task 3 ("team về một cửa ghi") will shrink the
- * teamTranscriptRepo/teamRunCoordinator rows into `saveMessage`.
+ * a note explaining why the write carries no free text (metadata patch, delete, restore).
+ * 261201-t2a set the chatMessages baseline; Task 3.1 gated the team writes and added teamMessages.
  */
 const EXPECTED: Record<string, string[]> = {
-  'src/db/repositories/chatRepo.ts': ['add', 'update', 'delete', 'delete', 'delete', 'clear'],
-  'src/db/repositories/teamTranscriptRepo.ts': ['add', 'add', 'add', 'add', 'put'],
-  'src/db/repositories/aiTeamRepo.ts': ['delete'],
-  'src/db/repositories/cascadeRepo.ts': ['delete', 'delete'],
-  'src/db/repositories/chatTabRepo.ts': ['delete'],
-  'src/db/repositories/noteRepo.ts': ['delete'],
-  'src/components/ai/aiOfficeGameFlow.ts': ['delete', 'delete'],
-  'src/db/index.ts': ['delete', 'delete', 'delete'],
-  'src/services/ai/office/teamRunCoordinator.ts': ['update', 'delete', 'update'],
-  'src/services/backup/restoreBackup.ts': ['clear'],
+  'src/db/repositories/chatRepo.ts': [
+    'chatMessages.add', 'chatMessages.update',
+    'chatMessages.delete', 'chatMessages.delete', 'chatMessages.delete', 'chatMessages.clear',
+  ],
+  'src/db/repositories/teamTranscriptRepo.ts': [
+    'chatMessages.add', 'chatMessages.add', 'chatMessages.add', 'chatMessages.add',
+    'chatMessages.put',
+  ],
+  'src/services/ai/office/teamEventLog.ts': ['teamMessages.add'],
+  'src/db/repositories/aiTeamRepo.ts': ['chatMessages.delete', 'teamMessages.delete'],
+  'src/db/repositories/cascadeRepo.ts': ['chatMessages.delete', 'chatMessages.delete'],
+  'src/db/repositories/chatTabRepo.ts': ['chatMessages.delete'],
+  'src/db/repositories/noteRepo.ts': ['chatMessages.delete'],
+  'src/components/ai/aiOfficeGameFlow.ts': [
+    'chatMessages.delete', 'chatMessages.delete', 'teamMessages.delete',
+  ],
+  'src/db/index.ts': ['chatMessages.delete', 'chatMessages.delete', 'chatMessages.delete'],
+  'src/services/ai/office/teamRunCoordinator.ts': [
+    'chatMessages.update', 'chatMessages.delete', 'chatMessages.update', 'teamMessages.delete',
+  ],
+  'src/services/backup/restoreBackup.ts': ['chatMessages.clear', 'teamMessages.clear'],
 };
 
 describe('chatMessages write-gate structure', () => {
@@ -113,24 +133,25 @@ describe('chatMessages write-gate structure', () => {
     expect(actual).toEqual(normalized);
   });
 
-  it('keeps free-text creation inside the two gated chatRepo functions', () => {
-    const creators = sites.filter((site) => site.mutator === 'add' || site.mutator === 'put');
-    const gated = creators.filter((site) => site.file === 'src/db/repositories/chatRepo.ts');
-    expect(gated.length).toBeGreaterThan(0);
-    // Any creator outside chatRepo is the team transcript path, still awaiting Task 3's
-    // consolidation and annotated as such.
-    const ungated = creators.filter((site) => site.file !== 'src/db/repositories/chatRepo.ts');
-    for (const site of ungated) {
-      const source = readFileSync(site.file, 'utf8');
-      expect(source).toContain('ponytail: Task 3 — team về một cửa ghi');
+  it('keeps every free-text creation behind a maskChatText call', () => {
+    const creators = sites.filter(
+      (site) => site.mutator.endsWith('.add') || site.mutator.endsWith('.put')
+    );
+    expect(creators.length).toBeGreaterThan(0);
+    // Every creating file must import the gate. Task 3.1 closed the last hold-outs
+    // (`teamTranscriptRepo`, `teamEventLog`), so the old ponytail allowlist is gone.
+    for (const file of new Set(creators.map((site) => site.file))) {
+      const source = readFileSync(file, 'utf8');
+      // The gate is either the raw masker or the row sanitizer built on it.
+      expect(source.includes('maskChatText') || source.includes('sanitizeChatRow')).toBe(true);
     }
   });
 
-  it('never mutates a chat row directly from a component', () => {
+  it('never mutates a text row directly from a component', () => {
     const fromComponents = sites.filter((site) => site.file.startsWith('src/components/'));
-    // The only component-layer touch is the game clear, which deletes a whole thread.
+    // The only component-layer touch is the game clear, which deletes whole threads.
     for (const site of fromComponents) {
-      expect(site.mutator).toBe('delete');
+      expect(site.mutator.endsWith('.delete')).toBe(true);
     }
   });
 });

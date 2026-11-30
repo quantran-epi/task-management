@@ -10,6 +10,7 @@ import {
   type TeamReadCursor,
 } from '../../../types/teamChat';
 import { generateId } from '../../../utils/uuid';
+import { maskChatText } from '../../ai/dlp/chatDlp';
 
 /**
  * The team message log (37.1 rework).
@@ -116,7 +117,10 @@ export function buildTeamMessageRow(input: TeamMessageRowInput): TeamMessage {
     seq: input.seq,
     from: input.from,
     to: [...input.to],
-    content: input.content,
+    // The single choke point for the routing log: `appendMessage` (log-only, no chat row) also
+    // goes through here, so masking anywhere else would still leave that path leaking.
+    // No clamp — a team message has no schema max.
+    content: maskChatText(input.content, 'chat_body'),
     kind: input.kind ?? 'chat',
     ...(input.attachments && input.attachments.length > 0
       ? { attachments: [...input.attachments] }
