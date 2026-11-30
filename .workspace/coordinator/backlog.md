@@ -591,3 +591,12 @@ Sau `ln -s $PWD/knowledge-server /tmp/xN/knowledge-server` ⇒ **built in 2.07s,
 Recipe export đầy đủ (đã dùng suốt đêm): `src tests public index.html package.json vite.config.ts
 tsconfig.json eslint.config.mjs src-tauri` + `cp -al node_modules` + `ln -s <repo>/knowledge-server`.
 Bài học: nếu verify fail kiểu import `knowledge-server`, đó là harness thiếu symlink, **không phải app hỏng**.
+
+## Lint: 1 lỗi pre-existing (`no-restricted-imports`)
+`npx eslint src` fail **1 lỗi** trên cây sạch HEAD:
+`src/components/palette/__tests__/CommandPaletteModal.test.tsx:4` import `ConfigProvider` từ `antd`.
+File + `eslint.config.mjs` **không đổi byte nào** từ `44702411` ⇒ pre-existing, không phải đêm nay.
+Gốc: test cần bọc theme nhưng dùng thẳng `antd`, trong khi barrel đã có `ThemeConfigProvider`
+(`src/components/ui/config-provider.tsx`, export ở `index.ts:104`). Fix: Task 3.17 (implement-worker).
+Ghi chú: `npx eslint tests` còn 2 lỗi nhưng ở `tests/fixtures/guard/bad-import.tsx` — **fixture cố ý vi
+phạm** để test rule, không phải nợ; `npm run lint` chỉ chạy `eslint src`.
