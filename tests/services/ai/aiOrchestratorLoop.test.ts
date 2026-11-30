@@ -158,9 +158,11 @@ describe('runAiOrchestratorLoop', () => {
     expect(mockStreamChatEvents).toHaveBeenCalledTimes(2);
   });
 
-  function setupProviderPath(path: 'main' | 'fallback' | 'synthesis', reason = 'stop') {
+  // 261128-09x (0f58b370) deleted the "retry the round without tools" path: a tools-payload
+  // stream failure now warns and rethrows, so there is no `fallback` route to exercise. The
+  // replacement contract is pinned by `rejects on a tools stream error …` below.
+  function setupProviderPath(path: 'main' | 'synthesis', reason = 'stop') {
     mockStreamChatEvents.mockImplementationOnce(async function* () {
-      if (path === 'fallback') throw new Error('Tools unsupported');
       if (path === 'synthesis') {
         yield { type: 'finish', finish_reason: 'tool_calls' };
         yield { type: 'tool_calls', calls: [{
@@ -193,10 +195,10 @@ describe('runAiOrchestratorLoop', () => {
     };
   }
 
-  it.each(['main', 'fallback', 'synthesis'] as const)(
+  it.each(['main', 'synthesis'] as const)(
     'forwards exact caller maxTokens on %s payloads', async (path) => {
       const result = await runAiOrchestratorLoop({ ...setupProviderPath(path), maxTokens: 2048 });
-      expect(mockStreamChatEvents).toHaveBeenCalledTimes(path === 'main' ? 1 : path === 'fallback' ? 2 : 3);
+      expect(mockStreamChatEvents).toHaveBeenCalledTimes(path === 'main' ? 1 : 3);
       for (const [request] of mockStreamChatEvents.mock.calls) {
         expect(request.payload.max_tokens).toBe(2048);
       }
@@ -210,26 +212,54 @@ describe('runAiOrchestratorLoop', () => {
     },
   );
 
-  it.each(['main', 'fallback', 'synthesis'] as const)(
+  it.each(['main', 'synthesis'] as const)(
     'omits own max_tokens when unset on %s payload', async (path) => {
       await runAiOrchestratorLoop(setupProviderPath(path));
-      expect(mockStreamChatEvents).toHaveBeenCalledTimes(path === 'main' ? 1 : path === 'fallback' ? 2 : 3);
+      expect(mockStreamChatEvents).toHaveBeenCalledTimes(path === 'main' ? 1 : 3);
       const request = mockStreamChatEvents.mock.calls.at(-1)![0];
       expect(Object.hasOwn(request.payload, 'max_tokens')).toBe(false);
     },
   );
 
-  it.each(['main', 'fallback', 'synthesis'] as const)(
+  it.each(['main', 'synthesis'] as const)(
     'marks length-truncated %s output and retains text', async (path) => {
       const options = setupProviderPath(path, 'length');
       const result = await runAiOrchestratorLoop(options);
       expect(result.truncated).toBe(true);
       expect(result.finishReason).toBe('length');
       expect(result.fullResponse).toBe(path === 'main' ? 'Main output' : `${path} output`);
-      expect(mockStreamChatEvents).toHaveBeenCalledTimes(path === 'main' ? 1 : path === 'fallback' ? 2 : 3);
+      expect(mockStreamChatEvents).toHaveBeenCalledTimes(path === 'main' ? 1 : 3);
       if (path === 'main') expect(options.executeToolFn).not.toHaveBeenCalled();
     },
   );
+
+  // 261128-09x (0f58b370): the retry-without-tools path is GONE, and nothing pinned the
+  // replacement. A tools-payload stream failure must surface as the error it is: retrying
+  // produced a plausible answer from a payload that no longer carried the advertised tools.
+  it('rejects on a tools stream error instead of retrying without tools', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockStreamChatEvents.mockImplementation(async function* () {
+      throw new Error('Tools unsupported');
+      // eslint-disable-next-line no-unreachable
+      yield { type: 'text', delta: '' };
+    });
+
+    await expect(
+      runAiOrchestratorLoop({
+        endpoint: 'https://api.example.com', apiKey: 'test-key', model: 'test-model',
+        messages: [{ role: 'user', content: 'test' }], db: testDb,
+        tools: [{ type: 'function', function: { name: 'custom_lookup', parameters: {} } }],
+      })
+    ).rejects.toThrow('Tools unsupported');
+    // Exactly ONE call: a retry would make this 2 and silently downgrade the payload.
+    expect(mockStreamChatEvents).toHaveBeenCalledTimes(1);
+    // The warning is part of the contract — a silent failure would be worse than a throw.
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('Tools stream error'),
+      expect.any(Error)
+    );
+    warnSpy.mockRestore();
+  });
 
   it.each([0, -1, NaN, Infinity, -Infinity])('omits invalid maxTokens %s on every payload', async (maxTokens) => {
     await runAiOrchestratorLoop({ ...setupProviderPath('synthesis'), maxTokens });
@@ -304,7 +334,7 @@ describe('runAiOrchestratorLoop', () => {
       onToolResult,
     });
 
-    expect(mockToolFn).toHaveBeenCalledWith('custom_lookup', { item: 'test' }, testDb, undefined);
+    expect(mockToolFn).toHaveBeenCalledWith('custom_lookup', { item: 'test' }, testDb, undefined, undefined, 'call_1');
     expect(onToolCall).toHaveBeenCalledWith({
       id: 'call_1',
       name: 'custom_lookup',
@@ -395,7 +425,7 @@ describe('runAiOrchestratorLoop', () => {
     });
 
     expect(onMutationCheck).not.toHaveBeenCalled();
-    expect(executeToolFn).toHaveBeenCalledWith('propose_skill_version', {}, testDb, undefined);
+    expect(executeToolFn).toHaveBeenCalledWith('propose_skill_version', {}, testDb, undefined, undefined, 'call_propose');
     const toolMsg = result.messages.find((m) => m.role === 'tool');
     expect(toolMsg?.content).toContain('v-1');
   });
@@ -422,7 +452,7 @@ describe('runAiOrchestratorLoop', () => {
       messages: [{ role: 'user', content: 'lookup' }], db: testDb,
       signal: controller.signal, executeToolFn: mockToolFn,
     })).rejects.toMatchObject({ name: 'AbortError' });
-    expect(mockToolFn).toHaveBeenCalledWith('custom_lookup', {}, testDb, controller.signal);
+    expect(mockToolFn).toHaveBeenCalledWith('custom_lookup', {}, testDb, controller.signal, undefined, 'call_abort');
   });
 
   it('passes the same signal to in-loop compaction when prompt tokens exceed budget', async () => {
@@ -588,7 +618,7 @@ describe('runAiOrchestratorLoop', () => {
         messages: [], db: testDb, tools: advertised, executeToolFn,
       });
 
-      expect(executeToolFn).toHaveBeenCalledWith('query_tasks', {}, testDb, undefined);
+      expect(executeToolFn).toHaveBeenCalledWith('query_tasks', {}, testDb, undefined, undefined, 'call_x');
       const toolMsg = result.messages.find((m) => m.role === 'tool');
       expect(toolMsg?.content).toBe('{"tasks":[]}');
     });
@@ -602,7 +632,7 @@ describe('runAiOrchestratorLoop', () => {
         messages: [], db: testDb, executeToolFn,
       });
 
-      expect(executeToolFn).toHaveBeenCalledWith('custom_lookup', {}, testDb, undefined);
+      expect(executeToolFn).toHaveBeenCalledWith('custom_lookup', {}, testDb, undefined, undefined, 'call_x');
     });
   });
 
