@@ -111,6 +111,9 @@ describe('Dexie SCHEMA_V15 Migration & Data Transformation (ENT-SYS-01, ENT-CR-0
       SystemInputSchema,
       ChangeRequestInputSchema,
     } = await import('../../src/validation/schemas');
+    const { SYSTEM_TYPE_VALUE_MAX_LENGTH } = await import(
+      '../../src/services/system/systemTypeSettings'
+    );
 
     // SystemInputSchema valid
     const validSys = SystemInputSchema.parse({
@@ -122,12 +125,33 @@ describe('Dexie SCHEMA_V15 Migration & Data Transformation (ENT-SYS-01, ENT-CR-0
     expect(validSys.name).toBe('Credit Core');
     expect(validSys.type).toBe('SERVICE');
 
-    // SystemInputSchema invalid type
+    // 99b295a7 (quick-261116-e64) replaced the closed `SystemType` enum with a bounded regex
+    // `^[A-Z][A-Z0-9_]*$`, so users can define their own system types in Settings. 'INVALID_TYPE'
+    // matches that pattern and is now VALID — the old fixture asserted a constraint that was
+    // deliberately removed. The fixture below is genuinely malformed instead.
     expect(() =>
       SystemInputSchema.parse({
         name: 'Credit Core',
         code: 'CREDIT_CORE',
-        type: 'INVALID_TYPE',
+        type: 'invalid-type', // lowercase + hyphen: fails the regex, not just the union
+      })
+    ).toThrow();
+
+    // The open shape is the point of that change, so pin it — otherwise a revert to the enum
+    // would look green here.
+    const customType = SystemInputSchema.parse({
+      name: 'X',
+      code: 'Y',
+      type: 'CUSTOM_TYPE_2',
+    });
+    expect(customType.type).toBe('CUSTOM_TYPE_2');
+
+    // Open, but bounded: the cap is the shared constant, never a copied literal.
+    expect(() =>
+      SystemInputSchema.parse({
+        name: 'Credit Core',
+        code: 'CREDIT_CORE',
+        type: 'A'.repeat(SYSTEM_TYPE_VALUE_MAX_LENGTH + 1),
       })
     ).toThrow();
 
