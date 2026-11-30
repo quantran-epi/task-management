@@ -21,6 +21,12 @@ Implement 5 task A→E theo `DESIGN.md` Rev 8 (fix 8 finding Phase 2 Task 1).
 | review round 2 (R2-H1/R2-M1/R2-M2) | ✅ verify sạch | `a4b0e437` |
 | flaky AIChatDrawer: stub fetch | ✅ 30/30 ×5 | `19f21cfb` |
 
+## Task 2 (unified engine — adapter + tool parity + compaction + persistence)
+
+Trạng thái: **đang đọc DESIGN, chờ Task 1 accepted**. Chưa chạm file app.
+Kế hoạch chi tiết: [`task2-plan.md`](task2-plan.md) — 5 task A→E, mỗi task có files / test / điều kiện dừng / rủi ro.
+DESIGN: `.planning/quick/261201-t2a-…/DESIGN.md` Rev 5 (591 dòng) · Reviewer: `.workspace/solution-architect-reviewer/INDEX.md` §Vòng 5 (APPROVE, 3 LOW doc-only).
+
 ## Đợt dọn test pre-existing (đêm 2026-11-30)
 
 | Hạng mục | Kết quả | Commit |
