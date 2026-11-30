@@ -368,7 +368,9 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
             // R3-M1: without minWidth the flex item refuses to shrink below its text and the
             // tag row (which may not shrink either) lands on top of it.
             minWidth: 0,
-            flex: '1 1 auto',
+            // R4-L4: `1 1 auto` leaves the title at its content width when the tag row wraps;
+            // `1 1 0px` lets it claim the whole line so the wrapped tag row starts flush right.
+            flex: '1 1 0px',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
@@ -388,6 +390,9 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
             gap: 'var(--gap-4)',
             // The tag row never shrinks below its content; the header wraps instead (R3-M1).
             flexShrink: 0,
+            // R4-L4: once the header wraps, a wrapped tag row would otherwise sit at the LEFT
+            // edge (justifyContent only spaces items on their own line). Push it to the right.
+            marginLeft: 'auto',
           }}
         >
           {turn.status === 'tool-limit' && (
