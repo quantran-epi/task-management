@@ -415,3 +415,53 @@ Hệ quả thật: nếu AI sinh ảnh có chứa PAN (ảnh chụp màn hình b
 không có cách nào mask ở tầng text. Đây là **ranh giới kiến trúc**, không phải bug hôm nay.
 Nếu cần đóng: phải chặn ở tầng tool (không cho tool sinh ảnh từ vùng dữ liệu nhạy cảm) hoặc cảnh báo
 người dùng khi export có ảnh. Backlog, cần sếp quyết.
+
+## Task 3.6 — triage 19 fail (đang làm), 4 nguyên nhân gốc
+A. Stale pin, code ĐÚNG (3 test): (A1) `twelve tool` → thực tế 14, trong đó `team_work_snapshot` có dispatch
+   `teamTools.ts:2040`, `generate_code_file` gated `AGENT_DEVELOPER_ONLY_TEAM_TOOLS`. (A2) `gitRead` pin `-n 20`
+   nhưng code quote `-n '20'` từ `b0b24945` (WR-05). (A3) WR-01/WR-03: wrap KHÔNG hỏng — fixture dùng nhãn
+   `documentLinks` còn assert dùng `links.url`, do `04f33385` merge links. Fix: một map nhãn dùng chung.
+B. Code smell thật (1 test): `byCreatedAt` (`aiTeamRepo.ts:66-70`) trả 0 khi trùng `createdAt` ⇒ thứ tự phụ
+   thuộc Dexie. Fix code: tie-break theo `id`. Ảnh hưởng `listEmployees`/`listSkills`/`listTeamLinks`.
+C. Product rule vs test (15 + 1 test): `MAX_LEADS = 1` (`aiOfficeRepo.ts:60`, từ `fd45a43c`, TRƯỚC wave).
+   Đã chứng minh **thay lead hiện tại KHÔNG reachable**: `createLead` cap 1, `deleteLead` trả `IN_USE` khi
+   lead đang dẫn team, `restoreBackup:339` cap. Nhưng `assignLeader` vẫn reachable cho team mới.
+   Quyết định: seed lead thứ hai bằng `db.aiLeads.add()` trực tiếp (test contract, không test product),
+   GIỮ 15 test (lock, folder tree, usage carry-over), THÊM 1 test khoá product rule cap.
+
+## Bài học B1: sửa nondeterminism ở code rồi lại cấy nó vào test
+`byCreatedAt` thêm tie-break `id` (UUID ngẫu nhiên) ⇒ thứ tự tên ambiguous thành ngẫu nhiên. Test cũ
+assert `['Core','Payments']` sẽ flake. Fix: assert theo tập (sort 2 vế) vì thứ tự tên hỏi-user không
+mang nghĩa; giữ mutation proof riêng cho tie-break bằng case "gọi 5 lần cùng kết quả".
+Bài học chung: mỗi khi thêm tie-break bằng UUID, grep mọi test đang assert thứ tự của tập đó.
+
+## Task 3.6 — trạng thái giữa chừng (đã verify)
+- A+B VERIFY ĐỘC LẬP trên cây sạch: `teamTools.test.ts` + `teamToolsGitRead.test.ts` +
+  `sortByCreatedAt.test.ts` = **158/158 PASS**. Helper DRY ở `src/utils/sortByCreatedAt.ts` + unit test
+  (2 case, gồm tie-break input-order-independent).
+- B1 test đổi sang assert TẬP (`[...].sort()`) — đúng, vì thứ tự tên ambiguous là câu hỏi cho user,
+  không mang nghĩa sản phẩm.
+- CÒN: nhóm C 15 fail (`aiTeamRepo` 14, `aiOfficeRepo` 1) — seed lead thứ hai bằng `db.aiLeads.add()`;
+  thiếu test khoá `MAX_LEADS` (đã nhắc worker); `aiTeamRepo.test.ts:296` dồn 1 dòng do replace hàng loạt.
+
+## Task 3.7 (đang làm) — 11 test settings đỏ do thiếu `<AntApp>`
+Đo trên `44702411` (trước wave): `tests/components/settings` = **12 failed | 70 passed** (81 file test
+tại rev đó; rev hiện tại 89 case). Pre-existing, không do wave.
+Gốc duy nhất: `905adebd` (50-03) đổi card sang `App.useApp()` hooks ⇒ test thiếu `<AntApp>` ⇒
+`message.success is not a function` / `notification.error is not a function`.
+11 case/8 file: BackupExportCard 1, BudgetWarnThresholdCard 2, ConfigProfileExportButton 2,
+ConfigProfileImportCard 1, GitHubSyncCard 1, JiraConfigCard 1, NotificationSettingsCard 1,
+StoragePersistenceCard 2.
+Có ít nhất 1 lỗi KHÁC gốc: `No "TIMER_POPOUT_LABEL" export is defined on the src/utils/timerPopout mock`
+⇒ phải phân biệt "harness thiếu App" vs "lỗi thật khác", không đổi cho xanh.
+
+## Bẫy môi trường: repo KHÔNG có `.prettierrc`
+`npx prettier --write <file>` dùng default của prettier 3 = dấu nháy kép ⇒ đổi format TOÀN FILE, diff
+khổng lồ không liên quan thay đổi. Worker đã bỏ lần chạy đó và làm patch tay. **Cấm** chạy prettier
+toàn file trong repo này cho tới khi có `.prettierrc` chốt `singleQuote: true`.
+Nếu cần format: chỉ sửa tay đúng dòng, hoặc thêm `.prettierrc` ở task riêng (nhưng sẽ tạo diff lớn).
+
+## Export verify cần `server.fs.allow` cho `pdfjs-dist`
+`git archive` + `cp -al node_modules` ở `/tmp` ⇒ vite không resolve được `pdfjs-dist` (ngoài root).
+Worker đã workaround; cách của coordinator: `cp -al node_modules` (hardlink) đặt TRONG export, không
+symlink — hoặc symlink `knowledge-server` + để nguyên node_modules của repo. Ghi để lần sau khỏi mò.
