@@ -843,6 +843,7 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
               onRefinementSelect={(ref) => groundedCallbacks?.onRefinementSelect?.(ref)}
               onEvidenceOnlySynthesize={() => groundedCallbacks?.onEvidenceOnlySynthesize?.()}
               onInvalidRetry={() => groundedCallbacks?.onInvalidRetry?.()}
+              onFreshLookup={() => groundedCallbacks?.onFreshLookup?.()}
               onAuthRepair={() => groundedCallbacks?.onAuthRepair?.()}
               onConfigRepair={() => groundedCallbacks?.onConfigRepair?.()}
               pathsSlot={pathsSlot}
