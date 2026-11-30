@@ -12,6 +12,7 @@ import {
   BackupEnvelopeSchema,
   LEGACY_BACKUP_MESSAGE,
   assertNoLegacyTables,
+  tooOldBackupMessage,
 } from '../../../src/validation/backupSchemas';
 import { validateBackupPayload } from '../../../src/services/backup/validateBackup';
 import { APP_MARKER, CURRENT_SCHEMA_VERSION } from '../../../src/services/backup/exportBackup';
@@ -42,10 +43,22 @@ describe('backup envelope version compat', () => {
     expect(result.errors[0]).toMatchObject({ table: 'envelope', field: 'schemaVersion', code: 'SCHEMA_TOO_NEW' });
   });
 
-  it('refuses a pre-v13 file with SCHEMA_TOO_OLD and the legacy message', () => {
+  it('refuses a pre-v13 file with SCHEMA_TOO_OLD naming the file version, not the legacy tables', () => {
     const result = validateBackupPayload(basePayload(12));
     expect(result.errors[0]).toMatchObject({ field: 'schemaVersion', code: 'SCHEMA_TOO_OLD' });
-    expect(result.errors[0]?.message).toContain(LEGACY_BACKUP_MESSAGE);
+    const message = result.errors[0]?.message ?? '';
+    expect(message).toContain('v12');
+    expect(message).toContain('thấp hơn v13');
+    // A v12 file is CR-centric: saying it contains projects/milestones is a lie about the file.
+    expect(message).not.toContain('projects');
+    expect(message).not.toBe(LEGACY_BACKUP_MESSAGE);
+  });
+
+  it('never renders vundefined when the file version is not a number', () => {
+    const message = tooOldBackupMessage('sixteen');
+    expect(message).not.toContain('undefined');
+    expect(message).not.toContain('vNaN');
+    expect(message).toContain('phiên bản sơ đồ cũ');
   });
 
   it('still rejects a pre-31.2 payload carrying projects/milestones', () => {

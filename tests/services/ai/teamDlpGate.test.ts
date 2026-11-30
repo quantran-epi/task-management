@@ -18,6 +18,8 @@ import {
 } from '../../../src/db/repositories/teamTranscriptRepo';
 import { appendMessage } from '../../../src/services/ai/office/teamEventLog';
 import { maskChatText, type ChatDlpFieldType } from '../../../src/services/ai/dlp/chatDlp';
+import { ChatMessageGroundingSchema } from '../../../src/services/ai/groundedAnswerSchemas';
+import { validGrounding } from './__fixtures__/validGrounding';
 
 const TEAM_ID = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
 const THREAD_ID = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb';
@@ -113,6 +115,72 @@ describe('team transcript DLP gate', () => {
     // A double mask would turn `411111••••••1111` into something with extra bullets.
     const superseded = await supersedeTeamMessage('report-2', 'report-3', db);
     expect(superseded?.content).toBe(maskedOnce);
+  });
+});
+
+describe('saveRuntimeTeamMessage gates all three row fields (Task 3.5)', () => {
+  const FILE_WITH_PAN = {
+    id: 'file-1',
+    filename: 'a.txt',
+    format: 'txt',
+    sizeBytes: 10,
+    content: `thẻ ${PAN}`,
+  };
+
+  it('masks generatedFiles[].content, not just content', async () => {
+    const row = await saveRuntimeTeamMessage(
+      {
+        threadId: THREAD_ID,
+        role: 'assistant',
+        content: 'đính kèm đây',
+        teamId: TEAM_ID,
+        from: 'agent',
+        to: ['user'],
+        generatedFiles: [FILE_WITH_PAN],
+      },
+      db
+    );
+    expect(JSON.stringify(row)).not.toContain(PAN);
+    expect((await allText()).includes(PAN)).toBe(false);
+    // The file itself survives; only its text carrier changed.
+    expect(row.generatedFiles?.[0]?.filename).toBe('a.txt');
+  });
+
+  it('masks grounding AND keeps it parseable (the D-B2 lesson)', async () => {
+    const row = await saveRuntimeTeamMessage(
+      {
+        threadId: THREAD_ID,
+        role: 'assistant',
+        content: 'kết quả',
+        teamId: TEAM_ID,
+        from: 'agent',
+        to: ['user'],
+        grounding: validGrounding(),
+      },
+      db
+    );
+    expect(JSON.stringify(row)).not.toContain(PAN);
+    expect(ChatMessageGroundingSchema.safeParse(row.grounding).success).toBe(true);
+    expect((await allText()).includes(PAN)).toBe(false);
+  });
+
+  it('does not touch a clean row', async () => {
+    const row = await saveRuntimeTeamMessage(
+      {
+        threadId: THREAD_ID,
+        role: 'assistant',
+        content: 'không có gì nhạy cảm',
+        teamId: TEAM_ID,
+        from: 'agent',
+        to: ['user'],
+        generatedFiles: [
+          { id: 'f2', filename: 'b.md', format: 'md', sizeBytes: 3, content: 'nội dung sạch' },
+        ],
+      },
+      db
+    );
+    expect(row.content).toBe('không có gì nhạy cảm');
+    expect(row.generatedFiles?.[0]?.content).toBe('nội dung sạch');
   });
 });
 

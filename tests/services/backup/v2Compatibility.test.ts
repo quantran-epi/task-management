@@ -55,7 +55,7 @@ describe('Backup envelope at the current schema version and legacy rejection (D-
       expect(result.errors.some((e) => e.message.includes(LEGACY_MESSAGE))).toBe(true);
     });
 
-    it('rejects a v2 payload even when it carries only CR-axis tables', () => {
+    it('rejects a v2 payload as too old even when it carries only CR-axis tables', () => {
       const payload = legacyPayload(2, {
         changeRequests: [{ id: sampleCrId, name: 'V2 CR', code: 'CR-V2', targets: [] }],
         systems: [{ id: sampleSystemId, name: 'V2 System', code: 'V2_SYS', type: 'SERVICE' }],
@@ -64,8 +64,12 @@ describe('Backup envelope at the current schema version and legacy rejection (D-
 
       const result = validateBackupPayload(payload);
       expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.field === 'schemaVersion')).toBe(true);
-      expect(result.errors.some((e) => e.message.includes(LEGACY_MESSAGE))).toBe(true);
+      // No projects/milestones here, so `assertNoLegacyTables` lets it through and the version
+      // gate is what refuses it — with the file's own version, not the pre-31.2 claim.
+      const versionError = result.errors.find((e) => e.field === 'schemaVersion');
+      expect(versionError?.code).toBe('SCHEMA_TOO_OLD');
+      expect(versionError?.message).toContain('thấp hơn v13');
+      expect(versionError?.message).not.toContain('projects');
     });
 
     it('rejects a payload carrying a projects table before any table validation', () => {

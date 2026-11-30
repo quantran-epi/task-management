@@ -264,12 +264,16 @@ describe('validateBackupPayload', () => {
     expect(result.errors.some((e) => e.code === 'SCHEMA_TOO_NEW' || e.code === 'SCHEMA_TOO_OLD')).toBe(false);
   });
 
-  it('rejects a version-12 envelope with the existing legacy message and names schemaVersion', () => {
+  it('names the file version for a v12 envelope and never claims legacy tables', () => {
     const result = validateBackupPayload({ ...validPayload, schemaVersion: 12 });
     expect(result.valid).toBe(false);
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0]?.field).toBe('schemaVersion');
-    expect(result.errors[0]?.message).toContain(LEGACY_MESSAGE);
+    // A v12 file is CR-centric: it has no projects/milestones, so the pre-31.2 wording would
+    // describe a file the user does not have.
+    expect(result.errors[0]?.message).toContain('v12');
+    expect(result.errors[0]?.message).toContain('thấp hơn v13');
+    expect(result.errors[0]?.message).not.toContain('projects');
   });
 
   describe('IN-08 — no unreachable phase value', () => {
@@ -324,10 +328,13 @@ describe('validateBackupPayload', () => {
       expect(result.errors[0]?.message).toContain(LEGACY_MESSAGE);
     });
 
-    it('rejects a version-10 envelope with the legacy message', () => {
+    it('names the file version for a v10 envelope, without the legacy tables claim', () => {
       const result = validateBackupPayload({ ...validPayload, schemaVersion: 10 });
       expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.message.includes(LEGACY_MESSAGE))).toBe(true);
+      const message = result.errors.find((e) => e.field === 'schemaVersion')?.message ?? '';
+      expect(message).toContain('v10');
+      expect(message).toContain('thấp hơn v13');
+      expect(message).not.toContain('projects');
     });
   });
 

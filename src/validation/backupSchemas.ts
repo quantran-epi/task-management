@@ -943,6 +943,23 @@ export const BackupCrMilestoneRecordSchema = z.object({
  */
 export const BACKUP_SCHEMA_VERSION = 16 as const;
 
+/**
+ * The oldest backup schema this app still imports. Anything below it fails the envelope gate
+ * with `SCHEMA_TOO_OLD` — one declaration, used by both the validator and the import modal's
+ * explanation, so the number can never drift between them.
+ */
+export const MIN_SUPPORTED_BACKUP_SCHEMA_VERSION = 13 as const;
+
+/**
+ * The one wording for a too-old file: the validator's error message and the import modal's
+ * explanation both come from here, so they cannot drift. `version` is whatever the payload
+ * carried; a non-number prints "cũ" rather than `vundefined`.
+ */
+export function tooOldBackupMessage(version: unknown): string {
+  const shown = typeof version === 'number' ? `v${version}` : 'cũ';
+  return `Tệp này dùng phiên bản sơ đồ ${shown} (thấp hơn v${MIN_SUPPORTED_BACKUP_SCHEMA_VERSION} mà bản hiện tại hỗ trợ), quá cũ để nhập trực tiếp. Hãy mở tệp bằng bản TaskMate cũ hơn rồi xuất lại bằng bản hiện tại.`;
+}
+
 export const BackupEnvelopeSchema = z.object({
   app: z.literal('personal-task-planner'),
   schemaVersion: z.literal(BACKUP_SCHEMA_VERSION),

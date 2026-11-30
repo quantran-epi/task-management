@@ -184,6 +184,22 @@ describe('ImportPreviewModal', () => {
       expect(screen.getByText('Vị trí')).toBeInTheDocument();
     });
 
+    it('renders N/A, never "Invalid Date", for an unparseable export timestamp', async () => {
+      renderWith({ app: APP_MARKER, schemaVersion: 999, exportedAt: 'hello', tables: {}, counts: {} });
+      expect(await screen.findByText('999')).toBeInTheDocument();
+      expect(screen.queryByText(/Invalid Date/)).toBeNull();
+    });
+
+    it('the too-old copy names the FILE version and never claims projects/milestones', async () => {
+      renderWith({ ...validPayload, schemaVersion: 12 });
+      // Two independent things this copy got wrong before: it said "dưới v13" without ever naming
+      // what the file actually is, and the shared legacy message promised projects/milestones —
+      // tables a v11/v12 (CR-centric) file does not contain.
+      expect(await screen.findByText(/phiên bản sơ đồ v12 \(thấp hơn v13/)).toBeInTheDocument();
+      expect(screen.queryByText(/projects/)).toBeNull();
+      expect(screen.queryByText('Tệp sao lưu không hợp lệ')).toBeNull();
+    });
+
     it('shows the envelope fields from the raw payload when validation fails', async () => {
       // Before: envelope is only set on success, so a newer-app file printed "Ứng dụng: N/A"
       // directly under an alert saying it came from a newer app.

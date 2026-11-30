@@ -6,6 +6,10 @@ import type {
 } from '../../types/backup';
 import { APP_MARKER, CURRENT_SCHEMA_VERSION } from './exportBackup';
 import {
+  MIN_SUPPORTED_BACKUP_SCHEMA_VERSION,
+  tooOldBackupMessage,
+} from '../../validation/backupSchemas';
+import {
   AI_TEAMS_DOCS_ROOT_SETTING_KEY,
   AI_TEAMS_DOCS_ROOT_SLUG,
 } from '../../db/repositories/teamDocsRepo';
@@ -156,12 +160,19 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
         : {}),
       message: `Phiên bản sơ đồ (${String(candidate.schemaVersion)}) không tương thích (chỉ hỗ trợ phiên bản ${CURRENT_SCHEMA_VERSION})`,
     });
-  } else if (candidate.schemaVersion < CURRENT_SCHEMA_VERSION && candidate.schemaVersion < 13) {
+  } else if (
+    candidate.schemaVersion < CURRENT_SCHEMA_VERSION
+    && candidate.schemaVersion < MIN_SUPPORTED_BACKUP_SCHEMA_VERSION
+  ) {
     errors.push({
       table: 'envelope',
       field: 'schemaVersion',
       code: 'SCHEMA_TOO_OLD',
-      message: LEGACY_BACKUP_MESSAGE,
+      // NOT `LEGACY_BACKUP_MESSAGE`: that one says "chứa projects/milestones", which is only true
+      // for the pre-31.2 payloads `assertNoLegacyTables` catches. A v11/v12 file is already
+      // CR-centric and has no such tables — promising them would describe a file the user does
+      // not have.
+      message: tooOldBackupMessage(candidate.schemaVersion),
     });
   }
 

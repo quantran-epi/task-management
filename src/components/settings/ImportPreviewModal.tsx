@@ -3,7 +3,7 @@ import { Modal, Input, Typography, Alert, Table, Tag, Descriptions, Space, useNo
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db as defaultDb, type TaskPlannerDatabase } from '../../db';
 import { validateBackupPayload } from '../../services/backup/validateBackup';
-import { LEGACY_BACKUP_MESSAGE } from '../../validation/backupSchemas';
+import { tooOldBackupMessage } from '../../validation/backupSchemas';
 import { restoreBackupPayload } from '../../services/backup/restoreBackup';
 import { announceToScreenReader } from '../common/AriaLiveRegion';
 
@@ -228,9 +228,13 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
   const displaySchemaVersion =
     validationResult.envelope?.schemaVersion
     ?? (typeof rawEnvelope.schemaVersion === 'number' ? rawEnvelope.schemaVersion : 'N/A');
-  const displayExportedAt =
-    validationResult.envelope?.exportedAt
-    ?? (typeof rawEnvelope.exportedAt === 'string' ? rawEnvelope.exportedAt : null);
+  // A string is not enough: `new Date('hello')` renders "Invalid Date", which is worse than the
+  // `N/A` this fallback replaced. Only accept a value that actually parses.
+  const rawExportedAt =
+    typeof rawEnvelope.exportedAt === 'string' && !Number.isNaN(Date.parse(rawEnvelope.exportedAt))
+      ? rawEnvelope.exportedAt
+      : null;
+  const displayExportedAt = validationResult.envelope?.exportedAt ?? rawExportedAt;
   const displayApp =
     validationResult.envelope?.app
     ?? (typeof rawEnvelope.app === 'string' ? rawEnvelope.app : 'N/A');
@@ -309,7 +313,7 @@ export const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
                 type="warning"
                 showIcon
                 message="Bản sao lưu quá cũ"
-                description={`${LEGACY_BACKUP_MESSAGE} Cần bản TaskMate hỗ trợ phiên bản sơ đồ v13 trở lên để nhập tệp này.`}
+                description={tooOldBackupMessage(rawEnvelope.schemaVersion)}
                 style={{ marginBottom: olderAppVersionOnly ? 0 : 12 }}
               />
             )}
