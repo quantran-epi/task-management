@@ -177,3 +177,41 @@ Không cái nào chặn release: code hiện tại đúng cả 3. **Đính chín
 
 Coordinator đã chạy `npx tsc --noEmit` trên export sạch `c619939e` ⇒ rc=0; tôi không chạy lại.
 
+
+---
+
+# VÒNG 3 — nghiệm thu `9fc02608` (tabIndex cố định + 2 test teeth)
+
+Export sạch `git archive 9fc02608` + `src-tauri` + symlink + `cp -al node_modules`. 3 file theo chỉ định: **58/58**. Mutation chạy từng lần. Export đã xoá, `df -k /` 20.6GB trống.
+
+## 1. ARIA — `tabIndex={-1}` cố định: ĐẠT
+
+Đo Chrome thật (build production `dist` của `9fc02608`, 1280, seed 2 tab có checkpoint):
+
+```
+button[aria-label="Bỏ dấu gián đoạn của tab K1"]  tabIndex = -1   (tab ACTIVE)
+button[aria-label="Bỏ dấu gián đoạn của tab K2"]  tabIndex = -1   (tab inactive)
+focus tab chat K1 (tabIndex=0) → Tab  ⇒ document.activeElement = button "Mở tab chat AI mới", role=null,
+                                          closest('[role="tablist"]') = null  ⇒ rời tablist, KHÔNG dừng ở nút con
+focus nút dismiss (đường AX tree) → Enter ⇒ checkpoint K1 = null, K2 giữ nguyên ⇒ dismiss chạy, không chọn tab
+```
+
+Mutation: trả về `tabIndex={isActive ? 0 : -1}` ⇒ đỏ `the marker sits OUTSIDE the tab order on every tab (APG: one tab stop per tablist)`; bỏ guard `e.target !== e.currentTarget` ⇒ đỏ 2 case Enter/Space + Delete. Comment mới trong code nói đúng hệ quả (bàn phím không Tab tới, đường thoát là gửi lượt mới; pointer + AX tree dùng được). **ĐẠT.**
+
+## 2. M3 — test có răng: ĐẠT (xác nhận độc lập)
+
+Mutation `checkpointIsLive = false` (drawer) ⇒ **đỏ** `a LIVE turn keeps the badge off even when no runtime status is published (MEDIUM-2 wiring)`. Đây là ca mà `turnStatus` KHÔNG che được (checkpoint mới, chưa publish `preparing`) — đúng hướng tôi đề nghị. **ĐẠT.**
+
+## 3. M5/LOW-1 — code đổi sang `requestId` của lần render: ĐẠT
+
+`ChatTabItem.interruptedRequestId` → `onDismissInterrupted(tabId, requestId)` → `clearChatTabCheckpointIfOwned` với id **của lần render**, không đọc lại row lúc click.
+
+Mutation `clearChatTabCheckpointIfOwned → updateChatTab(… checkpoint: undefined)` ⇒ **đỏ** `dismiss clears only the marker the tab SHOWS — a newer turn's marker survives (LOW-1)`.
+
+Chrome thật: hai tab active/inactive, click dismiss tab K2 ⇒ chỉ `k2.checkpoint` về null, `k1` giữ nguyên ⇒ đúng ngữ nghĩa "xoá marker đang thấy". **ĐẠT.**
+
+## Verdict
+
+**Sạch — 0 finding chặn trên `9fc02608`.** BLOCKER-1, MEDIUM-1, MEDIUM-2, LOW-1, LOW-2 (rút), ARIA tab-stop: tất cả đóng, mỗi cái có mutation đỏ hoặc số đo Chrome. Không còn mục nào tôi biết mà chưa đóng trong phạm vi Phase 3 UIUX này.
+
+Điều kiện môi trường để đạt trên: nút dismiss phải giữ guard `e.target !== e.currentTarget` (mutation A2 đỏ) — nếu ai gỡ khi refactor tablist thì BLOCKER-1 trở lại và test sẽ bắt.
