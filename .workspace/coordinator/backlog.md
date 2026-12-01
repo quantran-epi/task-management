@@ -622,3 +622,17 @@ Fix đúng: whitelist `ChatScopeType` ở cả 2 chỗ đọc.
    `src/components/ai/ChatMessageBubble.tsx:1310` dùng `gap: 6` literal (rule D-10 bắt `\bgap:\s*\d+\b`).
    Token có sẵn (`src/styles/tokens.ts:190` `'--gap-6': '6px'`). Dòng này có từ `060bf272`; đo tại
    `44702411` cũng fail y hệt ⇒ pre-existing. Fix: Task 3.18 (1 dòng).
+
+## Task 4 — gate phải theo "send path", không theo "owner"; 4 test phase51 pre-existing
+Architect kiểm §4 và đúng: gate cũ liệt kê theo trục owner nên **bỏ sót 8 suite thật sự bấm Gửi** qua
+`handleSendTurn` (`tests/ai/AIChatDrawer*.tsx` ×5, `tests/components/ai/AIChatDrawerNotification.test.ts`,
+`tests/ai/__fixtures__/drawerPromptHarness.test.tsx`, `tests/phase51/AIPopoutView.standalone.test.tsx`).
+Đo trên archive sạch HEAD: **92/92 xanh** ⇒ gate bổ sung hợp lệ.
+
+`tests/phase51/groundingSuppression.test.tsx` + `standaloneAffordances.test.tsx` có **4 test đỏ
+pre-existing** — đo giống hệt tại `44702411` (trước Task 2) và tại HEAD ⇒ **không** do `AIChatDrawer.tsx`
+đổi 655 dòng trong wave. **Loại khỏi gate Task 4**; ai chạm 2 file này thì mở một task riêng, không gộp.
+
+**Harness:** `cp -R .github` bắt buộc (guardConfig ENOENT nếu thiếu); `cp -al node_modules` (hardlink)
+chứ không symlink — symlink làm mất `pdf.worker` khi Vitest resolve. `form.tsx` WIP của session khác
+**không** nằm trong `git archive` ⇒ archive sạch không dính; không cần chốt nó trước khi làm Task 4.
