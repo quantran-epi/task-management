@@ -2,7 +2,19 @@
 
 Cập nhật: 2026-12-01 · Branch `pre-v1.6-baseline` · Coordinator: `task-management-67`
 
-## ▶ HANDOFF (đọc mục này trước khi resume)
+## ▶ PHASE 3 REVIEW (2026-12-02) — `111222d8..329fe9fe`
+
+**1 BLOCKER / 1 HIGH / 4 MEDIUM / 6 LOW** → [phase3-review.md](phase3-review.md)
+
+- **BLOCKER-1**: checkpoint bị chính đường app-exit xoá (`AIChatDrawer.tsx:1907,1914` xoá trên mọi nhánh terminal, kể cả `aborted`/`TurnAbortedError('app-exit')`). Đo: marker sống tới `awaitRetiredRegistries`, chết ở +300ms; remount **không** có badge. Test ship xanh chỉ vì assert rơi đúng cửa sổ (chèn 300ms ⇒ đỏ).
+- **HIGH-1**: `checkpoint` là slot/tab, không kiểm `requestId` ⇒ lượt A xong xoá marker của lượt B đang chạy (đo P1→P3).
+- **MEDIUM**: cursor `advanceGameChatCursor` read-modify-write không transaction ⇒ lùi được (40/40 lượt đua); alias `game-modal` không được thêm lại sau close (close→reopen ⇒ `viewsOf` rỗng); refusal để lại user row mồ côi + gửi lại sinh row trùng; retry không ghi checkpoint.
+- **Trả lời 5 điểm worker nêu**: #1 (logRef null) **không tái hiện** — ref có ngay commit mở modal, đo 0 scroll event vẫn ghi đúng; #2 chi phí thật 18.47ms/2000 row và **chỉ khi có query**, đáng sửa là tính trùng 2 lần (LOW-2); #3 `isAfter` đúng, bug nằm ở concurrency; #4 cascade **đúng, cả hai trong transaction**; #5 admission **không nhánh nào giữ draft vĩnh viễn**.
+- Số đo: 49/49 (8 suite Phase 3 ×2), 50/50 game, 27/27 list/widget, 20/20 structure; `tsc` rc=0, eslint rc=0 trên export HEAD.
+
+---
+
+## ▶ HANDOFF cũ (đọc mục này trước khi resume)
 
 **Vai trò**: code-reviewer worker cho wave `261201-t2a`. Chỉ đọc + báo findings, **không sửa code repo**. Review doc ghi vào `.workspace/code-reviewer/`.
 
