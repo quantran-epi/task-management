@@ -1,0 +1,491 @@
+{
+  "cam1280": {
+    "stage": {
+      "left": 311,
+      "right": 892,
+      "w": 581
+    },
+    "camera": {
+      "left": 412,
+      "right": 885,
+      "top": 252,
+      "h": 36,
+      "w": 473,
+      "lines": 3,
+      "overflowX": 0
+    },
+    "outsideStage": [],
+    "unclickable": [],
+    "overlaps": [],
+    "items": [
+      {
+        "label": "🌗 Giờ",
+        "left": 419,
+        "right": 470,
+        "top": 257,
+        "bottom": 283,
+        "w": 51,
+        "hitTarget": "🌗 Giờ",
+        "hitSelf": true
+      },
+      {
+        "label": "💬 Chat1",
+        "left": 598,
+        "right": 654,
+        "top": 257,
+        "bottom": 283,
+        "w": 56,
+        "hitTarget": "💬 Chat1",
+        "hitSelf": true
+      },
+      {
+        "label": "OV",
+        "left": 658,
+        "right": 690,
+        "top": 260,
+        "bottom": 280,
+        "w": 32,
+        "hitTarget": "OV",
+        "hitSelf": true
+      },
+      {
+        "label": "↶",
+        "left": 694,
+        "right": 720,
+        "top": 260,
+        "bottom": 281,
+        "w": 26,
+        "hitTarget": "↶",
+        "hitSelf": true
+      },
+      {
+        "label": "↷",
+        "left": 724,
+        "right": 749,
+        "top": 260,
+        "bottom": 281,
+        "w": 26,
+        "hitTarget": "↷",
+        "hitSelf": true
+      },
+      {
+        "label": "+",
+        "left": 753,
+        "right": 776,
+        "top": 260,
+        "bottom": 280,
+        "w": 22,
+        "hitTarget": "+",
+        "hitSelf": true
+      },
+      {
+        "label": "KPI",
+        "left": 780,
+        "right": 814,
+        "top": 260,
+        "bottom": 280,
+        "w": 34,
+        "hitTarget": "KPI",
+        "hitSelf": true
+      },
+      {
+        "label": "Top",
+        "left": 818,
+        "right": 851,
+        "top": 260,
+        "bottom": 280,
+        "w": 34,
+        "hitTarget": "Top",
+        "hitSelf": true
+      },
+      {
+        "label": "F",
+        "left": 855,
+        "right": 878,
+        "top": 260,
+        "bottom": 280,
+        "w": 23,
+        "hitTarget": "F",
+        "hitSelf": true
+      }
+    ],
+    "minimap": {
+      "right": 885,
+      "bottom": 839,
+      "outR": 0
+    },
+    "errors": []
+  },
+  "cam1440": {
+    "stage": {
+      "left": 343,
+      "right": 1052,
+      "w": 709
+    },
+    "camera": {
+      "left": 343,
+      "right": 1045,
+      "top": 252,
+      "h": 56,
+      "w": 702,
+      "lines": 3,
+      "overflowX": 0
+    },
+    "outsideStage": [],
+    "unclickable": [],
+    "overlaps": [],
+    "items": [
+      {
+        "label": "🌗 Giờ",
+        "left": 350,
+        "right": 401,
+        "top": 257,
+        "bottom": 283,
+        "w": 51,
+        "hitTarget": "🌗 Giờ",
+        "hitSelf": true
+      },
+      {
+        "label": "💬 Chat1",
+        "left": 529,
+        "right": 585,
+        "top": 257,
+        "bottom": 283,
+        "w": 56,
+        "hitTarget": "💬 Chat1",
+        "hitSelf": true
+      },
+      {
+        "label": "OV",
+        "left": 589,
+        "right": 621,
+        "top": 260,
+        "bottom": 280,
+        "w": 32,
+        "hitTarget": "OV",
+        "hitSelf": true
+      },
+      {
+        "label": "↶",
+        "left": 625,
+        "right": 651,
+        "top": 260,
+        "bottom": 281,
+        "w": 26,
+        "hitTarget": "↶",
+        "hitSelf": true
+      },
+      {
+        "label": "↷",
+        "left": 655,
+        "right": 680,
+        "top": 260,
+        "bottom": 281,
+        "w": 26,
+        "hitTarget": "↷",
+        "hitSelf": true
+      },
+      {
+        "label": "+",
+        "left": 684,
+        "right": 707,
+        "top": 260,
+        "bottom": 280,
+        "w": 22,
+        "hitTarget": "+",
+        "hitSelf": true
+      },
+      {
+        "label": "KPI",
+        "left": 711,
+        "right": 744,
+        "top": 260,
+        "bottom": 280,
+        "w": 34,
+        "hitTarget": "KPI",
+        "hitSelf": true
+      },
+      {
+        "label": "Top",
+        "left": 748,
+        "right": 782,
+        "top": 260,
+        "bottom": 280,
+        "w": 34,
+        "hitTarget": "Top",
+        "hitSelf": true
+      },
+      {
+        "label": "F",
+        "left": 786,
+        "right": 809,
+        "top": 260,
+        "bottom": 280,
+        "w": 23,
+        "hitTarget": "F",
+        "hitSelf": true
+      }
+    ],
+    "minimap": {
+      "right": 1045,
+      "bottom": 839,
+      "outR": 0
+    },
+    "errors": []
+  },
+  "cam1680": {
+    "stage": {
+      "left": 391,
+      "right": 1292,
+      "w": 901
+    },
+    "camera": {
+      "left": 481,
+      "right": 1285,
+      "top": 252,
+      "h": 36,
+      "w": 804,
+      "lines": 3,
+      "overflowX": 0
+    },
+    "outsideStage": [],
+    "unclickable": [],
+    "overlaps": [],
+    "items": [
+      {
+        "label": "🌗 Giờ",
+        "left": 488,
+        "right": 539,
+        "top": 257,
+        "bottom": 283,
+        "w": 51,
+        "hitTarget": "🌗 Giờ",
+        "hitSelf": true
+      },
+      {
+        "label": "💬 Chat1",
+        "left": 667,
+        "right": 723,
+        "top": 257,
+        "bottom": 283,
+        "w": 56,
+        "hitTarget": "💬 Chat1",
+        "hitSelf": true
+      },
+      {
+        "label": "OV",
+        "left": 727,
+        "right": 759,
+        "top": 260,
+        "bottom": 280,
+        "w": 32,
+        "hitTarget": "OV",
+        "hitSelf": true
+      },
+      {
+        "label": "↶",
+        "left": 763,
+        "right": 789,
+        "top": 260,
+        "bottom": 281,
+        "w": 26,
+        "hitTarget": "↶",
+        "hitSelf": true
+      },
+      {
+        "label": "↷",
+        "left": 793,
+        "right": 818,
+        "top": 260,
+        "bottom": 281,
+        "w": 26,
+        "hitTarget": "↷",
+        "hitSelf": true
+      },
+      {
+        "label": "+",
+        "left": 822,
+        "right": 845,
+        "top": 260,
+        "bottom": 280,
+        "w": 22,
+        "hitTarget": "+",
+        "hitSelf": true
+      },
+      {
+        "label": "KPI",
+        "left": 849,
+        "right": 882,
+        "top": 260,
+        "bottom": 280,
+        "w": 34,
+        "hitTarget": "KPI",
+        "hitSelf": true
+      },
+      {
+        "label": "Top",
+        "left": 886,
+        "right": 920,
+        "top": 260,
+        "bottom": 280,
+        "w": 34,
+        "hitTarget": "Top",
+        "hitSelf": true
+      },
+      {
+        "label": "F",
+        "left": 924,
+        "right": 947,
+        "top": 260,
+        "bottom": 280,
+        "w": 23,
+        "hitTarget": "F",
+        "hitSelf": true
+      }
+    ],
+    "minimap": {
+      "right": 1285,
+      "bottom": 839,
+      "outR": 0
+    },
+    "errors": []
+  },
+  "tab_light": {
+    "geom": {
+      "tabCount": 2,
+      "tabRect": {
+        "l": 946,
+        "r": 1070,
+        "t": 87,
+        "b": 119,
+        "w": 124,
+        "h": 32,
+        "cx": 1008,
+        "cy": 103
+      },
+      "dismiss": {
+        "l": 964,
+        "r": 973,
+        "t": 99,
+        "b": 108,
+        "w": 9,
+        "h": 9,
+        "cx": 969,
+        "cy": 104
+      },
+      "dismissAria": "Bỏ dấu gián đoạn của tab Hội thoại chung",
+      "dismissTitle": "Bỏ dấu gián đoạn",
+      "dismissTabIndex": 0,
+      "close": {
+        "l": 1045,
+        "r": 1061,
+        "t": 96,
+        "b": 112,
+        "w": 16,
+        "h": 16,
+        "cx": 1053,
+        "cy": 104
+      },
+      "closeAria": "Đóng Hội thoại chung",
+      "gap": 72,
+      "dismissInteractiveEls": 3
+    },
+    "errors": [],
+    "tabKeyPath": [
+      {
+        "aria": "Bỏ dấu gián đoạn của tab Hội thoại chung",
+        "tag": "BUTTON",
+        "cls": "",
+        "outline": "auto/1px/rgb(0, 95, 204)",
+        "focusVisible": true,
+        "boxShadow": "none"
+      }
+    ],
+    "dismissReachableByTab": true,
+    "focusStyle": {
+      "focusVisible": true,
+      "outlineStyle": "auto",
+      "outlineWidth": "1px",
+      "outlineColor": "rgb(0, 95, 204)",
+      "boxShadow": "none",
+      "activeEl": true
+    },
+    "space": {
+      "before": true,
+      "cleared": false
+    },
+    "arrows": {
+      "start": "",
+      "after": ""
+    }
+  },
+  "tab_dark": {
+    "geom": {
+      "tabCount": 2,
+      "tabRect": {
+        "l": 946,
+        "r": 1070,
+        "t": 87,
+        "b": 119,
+        "w": 124,
+        "h": 32,
+        "cx": 1008,
+        "cy": 103
+      },
+      "dismiss": {
+        "l": 964,
+        "r": 973,
+        "t": 99,
+        "b": 108,
+        "w": 9,
+        "h": 9,
+        "cx": 969,
+        "cy": 104
+      },
+      "dismissAria": "Bỏ dấu gián đoạn của tab Hội thoại chung",
+      "dismissTitle": "Bỏ dấu gián đoạn",
+      "dismissTabIndex": 0,
+      "close": {
+        "l": 1045,
+        "r": 1061,
+        "t": 96,
+        "b": 112,
+        "w": 16,
+        "h": 16,
+        "cx": 1053,
+        "cy": 104
+      },
+      "closeAria": "Đóng Hội thoại chung",
+      "gap": 72,
+      "dismissInteractiveEls": 3
+    },
+    "errors": [],
+    "tabKeyPath": [
+      {
+        "aria": "Bỏ dấu gián đoạn của tab Hội thoại chung",
+        "tag": "BUTTON",
+        "cls": "",
+        "outline": "auto/1px/rgb(153, 200, 255)",
+        "focusVisible": true,
+        "boxShadow": "none"
+      }
+    ],
+    "dismissReachableByTab": true,
+    "focusStyle": {
+      "focusVisible": true,
+      "outlineStyle": "auto",
+      "outlineWidth": "1px",
+      "outlineColor": "rgb(153, 200, 255)",
+      "boxShadow": "none",
+      "activeEl": true
+    },
+    "space": {
+      "before": true,
+      "cleared": false
+    },
+    "arrows": {
+      "start": "",
+      "after": ""
+    }
+  }
+}

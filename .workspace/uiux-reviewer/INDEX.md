@@ -331,3 +331,19 @@ Không còn finding nào cho wave `261130-q5y`.
 
 Cây làm việc có foreign WIP (`ui/form.tsx`) — **không** chạy `git stash`/`stash pop`.
 Mọi verify chạy trên bản export của commit trong `/tmp`; server, browser, temp đã xoá, không để orphan.
+
+## Đợt sau vòng chốt Phase 3 — `e8b248bc..210853a8` (2026-12-02)
+
+Chi tiết: `phase3-post-gate.md` · ảnh: `phase3-uat/post-gate/`.
+
+| mục | mức | trạng thái |
+|---|---|---|
+| `ad0bc379` camera + minimap @1280/1440/1680 | — | **ĐẠT** (1440 bar 56px do hint xuống hàng; không chạm/cắt; lỗi 2px cũ đã hết) |
+| `878707d9` dismiss — chuột | — | **ĐẠT** (bỏ dấu, không nhảy tab) |
+| `878707d9` dismiss — target 9×9px | MEDIUM | **MỞ** (WCAG 2.5.8 cần 24×24) |
+| `878707d9` dismiss — Enter/Space không bỏ dấu; Delete/Backspace đóng tab | HIGH | **MỞ** (gốc `ChatTabBar.tsx:519-551`, thiếu `e.target !== e.currentTarget`; WIP chưa commit đã sửa — chờ verify) |
+| `878707d9` hai dấu ✕ cùng tab | LOW | **MỞ** |
+| roving tabindex: dismiss tabIndex 0 ở cả tab inactive | MEDIUM | **MỞ** (cùng WIP `tabIndex={isActive ? 0 : -1}`) |
+
+Trùng với code-reviewer `ed7c25be` (BLOCKER-1 + MEDIUM-1) — đo độc lập bằng Chrome thật xác nhận.
+**Chưa sạch finding.** Probe: `p3x-probe.mjs`, `p3x3-probe.mjs`, `p3x4-probe.mjs`, `p3x5-probe.mjs`.

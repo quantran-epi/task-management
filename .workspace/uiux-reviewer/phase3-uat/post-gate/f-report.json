@@ -1,0 +1,111 @@
+{
+  "mouse": {
+    "before": {
+      "hasDismiss": true,
+      "selectedTab": "chat-tab-tab-A",
+      "activeAria": "Nội dung tin nhắn trò chuyện AI",
+      "activeTag": "TEXTAREA",
+      "activeIsDismiss": false,
+      "dismissRect": {
+        "w": 9,
+        "h": 9,
+        "x": 964,
+        "y": 99
+      }
+    },
+    "after": {
+      "hasDismiss": false,
+      "selectedTab": "chat-tab-tab-A",
+      "activeAria": "Nội dung tin nhắn trò chuyện AI",
+      "activeTag": "TEXTAREA",
+      "activeIsDismiss": false,
+      "dismissRect": null
+    }
+  },
+  "focus": {
+    "focusVisible": true,
+    "outline": "auto/1px/rgb(0, 95, 204)",
+    "boxShadow": "none",
+    "tabIndex": 0,
+    "active": true
+  },
+  "enter": {
+    "before": {
+      "hasDismiss": true,
+      "selectedTab": "chat-tab-tab-A",
+      "activeAria": "Bỏ dấu gián đoạn của tab Hội thoại chung",
+      "activeTag": "BUTTON",
+      "activeIsDismiss": true,
+      "dismissRect": {
+        "w": 9,
+        "h": 9,
+        "x": 964,
+        "y": 99
+      }
+    },
+    "after": {
+      "hasDismiss": true,
+      "selectedTab": "chat-tab-tab-A",
+      "activeAria": "Bỏ dấu gián đoạn của tab Hội thoại chung",
+      "activeTag": "BUTTON",
+      "activeIsDismiss": true,
+      "dismissRect": {
+        "w": 9,
+        "h": 9,
+        "x": 964,
+        "y": 99
+      }
+    }
+  },
+  "space": {
+    "before": {
+      "hasDismiss": true,
+      "selectedTab": "chat-tab-tab-A",
+      "activeAria": "Bỏ dấu gián đoạn của tab Hội thoại chung",
+      "activeTag": "BUTTON",
+      "activeIsDismiss": true,
+      "dismissRect": {
+        "w": 9,
+        "h": 9,
+        "x": 964,
+        "y": 99
+      }
+    },
+    "after": {
+      "hasDismiss": true,
+      "selectedTab": "chat-tab-tab-A",
+      "activeAria": "Bỏ dấu gián đoạn của tab Hội thoại chung",
+      "activeTag": "BUTTON",
+      "activeIsDismiss": true,
+      "dismissRect": {
+        "w": 9,
+        "h": 9,
+        "x": 964,
+        "y": 99
+      }
+    }
+  },
+  "tabPath": [
+    {
+      "aria": "Bỏ dấu gián đoạn của tab Hội thoại chung",
+      "tag": "BUTTON",
+      "outline": "auto/1px",
+      "fv": true
+    }
+  ],
+  "arrows": {
+    "start": {
+      "active": "chat-tab-tab-A",
+      "sel": ""
+    },
+    "afterRight": {
+      "active": "chat-tab-tab-B",
+      "sel": ""
+    },
+    "afterEnter": {
+      "active": "chat-tab-tab-B",
+      "sel": ""
+    }
+  },
+  "errors": []
+}
