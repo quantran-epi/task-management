@@ -218,14 +218,27 @@ describe('TaskDrawer', () => {
     render(<TaskDrawer taskId={'task-1'} open={true} onClose={vi.fn()} db={testDb} />);
     await screen.findByDisplayValue('Preset task');
 
-    fireEvent.click(screen.getByRole('button', { name: '2h' }));
+    // TaskDrawerPlanning carries its own presets with the same visible labels but a `Plan …`
+    // aria-label, so the estimate presets are identified by having no aria-label at all.
+    // `getByRole('button', { name })` is not an option here: computing accessible names for the
+    // whole drawer costs ~270s in jsdom (vs 5ms for a text query), which is what timed this
+    // case out before.
+    const preset = (label: string) => {
+      const found = Array.from(document.querySelectorAll('button')).filter(
+        (b) => b.textContent?.trim() === label && !b.getAttribute('aria-label')
+      );
+      expect(found).toHaveLength(1);
+      return found[0] as HTMLElement;
+    };
+
+    fireEvent.click(preset('2h'));
     expect(screen.getByLabelText('Giờ')).toHaveValue('2');
     expect(screen.getByLabelText('Phút')).toHaveValue('0');
 
-    fireEvent.click(screen.getByRole('button', { name: '+30m' }));
+    fireEvent.click(preset('+30m'));
     expect(screen.getByLabelText('Giờ')).toHaveValue('2');
     expect(screen.getByLabelText('Phút')).toHaveValue('30');
-  }, 90000);
+  }, 20000);
 
   it('validates named link URL with http/https regex per D-25, T-02-05', async () => {
     await seedTask({ name: 'Link task' });
