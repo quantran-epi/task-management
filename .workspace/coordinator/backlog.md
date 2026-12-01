@@ -769,3 +769,15 @@ loạt, KHÔNG cấp task riêng. 41 landmine còn lại (nặng nhất: `nineRo
 **Luật:** khi test một nhánh xử lý lỗi, assert **trạng thái trung gian** trước khi kích hoạt để test tự chứng minh nó đang ở đúng đoạn code. Ví dụ: `expect(registry.peek(key)?.isRunning()).toBe(true)` trước khi abort — chứng minh turn đã qua `start()`, không phải đang prepare. Không có assert đó thì mutation đỏ là bằng chứng yếu.
 
 Liên quan: [[probe-before-escalating]].
+
+## Phase 3 UI/UX backlog (từ uiux-reviewer `d99b1cef`, đo Chrome thật)
+Đã giao sửa trong đợt: P3-H1 (badge contrast 1.81:1), P3-H2 (ô tìm co 14px), P3-M1 (Esc đóng modal),
+P3-M3 (gián đoạn không có chữ cho người nhìn), P3-M4 (nút "Tiếp tục" hứa quá).
+
+Còn backlog:
+- **P3-M2**: row **user** khớp tìm kiếm mất nền nhận diện (light `#e4ecff → #f7f8fa`, dark `#1e3156 → #171d27`) — tin của "Bạn" hết trông là của mình. Sửa: highlight phải cộng thêm, không thay nền row.
+- **P3-L1**: `offset={[-6,4]}` làm badge đè chữ "Chat" 4.5×2.5px.
+- **P3-L2**: ≤480px hàng camera (gồm nút 💬 Chat) vẽ ngoài vùng stage bị clip — lỗi hàng có sẵn từ trước, phase 3 thêm control vào đúng vùng hỏng.
+- **P3-L3**: hai nút cùng chữ "Xoá" cùng lúc ở game modal.
+- **P3-L4**: nửa nền của highlight gần vô hình (1.06:1); chỉ vạch trái 3px làm việc. Nếu giữ vạch thì ghi rõ trong code là chủ ý.
+- **P3-L5**: `type="search"` bật nút xoá native của Chrome cạnh nút "Xoá" → hai affordance.
