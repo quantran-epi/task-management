@@ -8,6 +8,7 @@ import type {
   AiTeamMember,
 } from '../../types/aiOffice';
 import type { ChatScopeType } from '../../types/models';
+import { findMatchingIds } from '../../utils/bm25';
 
 /** Statuses that still occupy an agent slot. Terminal rows must never block a new task. */
 export const BUSY_RUN_STATUSES: readonly AiTeamAssignmentRunStatus[] = [
@@ -503,6 +504,31 @@ export function compactChatHistory<T extends { role: 'user' | 'agent'; text: str
   return [marker, ...messages.slice(messages.length - keep)];
 }
 
+/** Stable row accessors, module-level so a memoised search bar sees a constant identity. */
+export const gameChatRowText = (row: GameChatMessage): string => row.text;
+export const gameChatRowId = (row: GameChatMessage): string | undefined => row.id;
+
+/**
+ * Which rows of the CURRENT channel match `query`, or `null` when there is no search.
+ *
+ * Only the channel on screen is searched (DESIGN-PHASE3 §3.2 option b): a match on another
+ * channel could only be shown by switching channels under the user, which makes what they see
+ * disagree with what they searched. The `null` vs empty-set distinction keeps "no search" from
+ * tinting anything while still allowing "searched, found nothing".
+ */
+export function channelChatMatches(
+  history: Record<string, GameChatMessage[]>,
+  channel: string,
+  query: string
+): Set<string> | null {
+  if (!query.trim()) return null;
+  const ids = findMatchingIds(history[channel] ?? [], query, {
+    getText: gameChatRowText,
+    getId: gameChatRowId,
+  });
+  return new Set(ids);
+}
+
 /** Switch chat channel without dropping the unsent draft or any history. */
 export function switchChatChannel<T>(
   state: { draft: string; history: T; channel: string },
@@ -511,8 +537,7 @@ export function switchChatChannel<T>(
   return { ...state, channel };
 }
 
-/** Clear only the active channel's chat history — tasks/results live in a separate owner. */
-export function clearChatHistoryOnly<T, S>(
+/** Clear only the active channel's chat history — tasks/results live in a separate owner. */export function clearChatHistoryOnly<T, S>(
   state: { history: Record<string, T[]>; session: S },
   channel: string
 ): { history: Record<string, T[]>; session: S } {

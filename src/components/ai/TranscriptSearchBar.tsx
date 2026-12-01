@@ -1,44 +1,49 @@
 import React, { useMemo, useState } from 'react';
 import { Button, useAntdToken } from '../ui';
-import type { ChatMessage } from '../../types/models';
-import { normalizeVietnamese } from '../../utils/bm25';
+import { findMatchingIds } from '../../utils/bm25';
 
-export interface TranscriptSearchBarProps {
+export interface TranscriptSearchBarProps<T> {
   /** The rows already on screen. Never re-read from the DB: the host already loaded them. */
-  messages: readonly ChatMessage[];
-  /** `''` when cleared. The list only highlights — it never filters `messages`. */
+  rows: readonly T[];
+  getText: (row: T) => string | undefined;
+  getId: (row: T) => string | undefined;
+  /** `''` when cleared. The list only highlights — it never filters the rows. */
   onQueryChange: (query: string) => void;
   /** The row to scroll to, or null when nothing is selected. */
   onActiveMatchChange: (messageId: string | null) => void;
+  /** Game passes "Tìm trong kênh này…": a cross-channel result would move the wrong view. */
+  placeholder?: string | undefined;
+  /** Accessible name; the drawer/team default says "hội thoại", the game says "kênh". */
+  ariaLabel?: string | undefined;
 }
 
 /**
- * Find-in-transcript for the drawer and the team workspace (DESIGN-PHASE3 §3.2 Q1a).
+ * Find-in-transcript for the drawer, the team workspace and the game chat (DESIGN-PHASE3 §3.2).
  *
- * Deliberately a highlight, not a filter: `messages` stays whole, so virtualization, scroll
- * position and the read cursor all keep working. Matching reuses `normalizeVietnamese`, so
- * "hoa don" finds "hoá đơn".
+ * Deliberately a highlight, not a filter: the row list stays whole, so scroll pinning and the
+ * read cursor keep working. Generic over the row shape because the three surfaces have three
+ * different row types (`ChatMessage` vs the game's projected `GameChatMessage`).
  *
  * Sits above the list, never inside it: the list root is both the scroll container and the
  * IntersectionObserver root, and growing it would change what counts as visible.
  */
-export const TranscriptSearchBar: React.FC<TranscriptSearchBarProps> = ({
-  messages,
+export function TranscriptSearchBar<T>({
+  rows,
+  getText,
+  getId,
   onQueryChange,
   onActiveMatchChange,
-}) => {
+  placeholder = 'Tìm trong hội thoại…',
+  ariaLabel = 'Tìm trong hội thoại',
+}: TranscriptSearchBarProps<T>): React.ReactElement {
   const { token } = useAntdToken();
   const [query, setQuery] = useState('');
   // Index into `matches`; -1 = nothing selected yet.
   const [active, setActive] = useState(-1);
 
-  const needle = normalizeVietnamese(query);
   const matches = useMemo(
-    () =>
-      needle
-        ? messages.filter((msg) => msg.content && normalizeVietnamese(msg.content).includes(needle)).map((msg) => msg.id)
-        : [],
-    [messages, needle]
+    () => findMatchingIds(rows, query, { getText, getId }),
+    [rows, query, getText, getId]
   );
 
   const change = (next: string) => {
@@ -59,7 +64,7 @@ export const TranscriptSearchBar: React.FC<TranscriptSearchBarProps> = ({
     onActiveMatchChange(matches[next] ?? null);
   };
 
-  const countLabel = needle === ''
+  const countLabel = query.trim() === ''
     ? ''
     : matches.length === 0
       ? 'Không tìm thấy'
@@ -80,8 +85,8 @@ export const TranscriptSearchBar: React.FC<TranscriptSearchBarProps> = ({
     >
       <input
         type="search"
-        aria-label="Tìm trong hội thoại"
-        placeholder="Tìm trong hội thoại…"
+        aria-label={ariaLabel}
+        placeholder={placeholder}
         value={query}
         onChange={(event) => change(event.target.value)}
         onKeyDown={(event) => {
@@ -115,6 +120,6 @@ export const TranscriptSearchBar: React.FC<TranscriptSearchBarProps> = ({
       <Button size="small" disabled={query === ''} onClick={() => change('')} aria-label="Xoá tìm kiếm">Xoá</Button>
     </div>
   );
-};
+}
 
 export default TranscriptSearchBar;

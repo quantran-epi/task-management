@@ -29,6 +29,8 @@ import { GAME_MODAL_VIEW_ID, useGameModalViewAlias } from './runtime/gameModalVi
 import type { TeamRunSnapshot } from '../../services/ai/office/teamRunCoordinator';
 import { Alert, Badge, Button, Tooltip } from '../ui';
 import { useGameChatUnread } from './useGameChatUnread';
+import { TranscriptSearchBar } from './TranscriptSearchBar';
+import { channelChatMatches, gameChatRowId, gameChatRowText } from './aiOfficeGameModel';
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
   NOTIFICATION_SETTINGS_KEY,
@@ -357,6 +359,15 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const [chatChannel, setChatChannel] = useState<string>('broadcast');
   const [chatHistory, setChatHistory] = useState<Record<string, GameChatMessage[]>>({});
   const chatLogRef = useRef<HTMLDivElement>(null);
+  // Q1b: search inside the channel being shown. Never crosses channels — a result that moved the
+  // viewport to another channel would desynchronise what the user sees from what they searched.
+  const [chatSearchQuery, setChatSearchQuery] = useState('');
+  const [chatSearchMatchId, setChatSearchMatchId] = useState<string | null>(null);
+  // Only the current channel is searched; `null` means "no search", so no row is tinted.
+  const chatSearchMatches = useMemo(
+    () => channelChatMatches(chatHistory, chatChannel, chatSearchQuery),
+    [chatHistory, chatChannel, chatSearchQuery]
+  );
   const [chatDraft, setChatDraft] = useState('');
   const [chatError, setChatError] = useState('');
   const [conflictNotice, setConflictNotice] = useState(false);
@@ -374,6 +385,22 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
     logRef: chatLogRef,
     rows: chatHistory.broadcast ?? [],
   });
+
+  // A match belongs to the channel that produced it; switching channels must not leave a stale
+  // target behind (its row may not even exist there).
+  useEffect(() => {
+    setChatSearchMatchId(null);
+  }, [chatChannel]);
+
+  // A search jump is a one-shot viewport action: it does not touch `followingRef`-style state,
+  // because the game log has none — it simply moves the log to the active match.
+  useEffect(() => {
+    if (!chatSearchMatchId) return;
+    const row = chatLogRef.current?.querySelector<HTMLElement>(
+      `[data-chat-message-id="${CSS.escape(chatSearchMatchId)}"]`
+    );
+    row?.scrollIntoView({ block: 'center', behavior: 'auto' });
+  }, [chatSearchMatchId, chatChannel]);
   // Per-submit host controller (L3): the adapter's P3 compaction receives this signal, so Stop
   // can abort a compaction LLM call instead of waiting out its 10s bound.
   const gameAbortRef = useRef<AbortController | null>(null);
@@ -2802,12 +2829,39 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
             </select>
           </details>
           <p className="ai-office-game__chat-context">Context ban đầu: global · 1 thread duy nhất</p>
+          {(chatHistory[chatChannel] ?? []).length > 0 && (
+            <TranscriptSearchBar
+              rows={chatHistory[chatChannel] ?? []}
+              getText={gameChatRowText}
+              getId={gameChatRowId}
+              onQueryChange={(next) => { setChatSearchQuery(next); setChatSearchMatchId(null); }}
+              onActiveMatchChange={setChatSearchMatchId}
+              placeholder="Tìm trong kênh này…"
+              ariaLabel="Tìm trong kênh đang chọn"
+            />
+          )}
           <div className="ai-office-game__chat-log" role="log" aria-live="polite" ref={chatLogRef} onScroll={onChatLogScroll}>
             {(chatHistory[chatChannel] ?? []).length === 0 && <span className="ai-office-game__empty">Chưa có tin nhắn trong kênh này.</span>}
             {(chatHistory[chatChannel] ?? []).map((message, index) => {
               const author = chatAuthor(message.agentId);
+              const isMatch = chatSearchMatches?.has(message.id ?? '') === true;
+              const isActiveMatch = Boolean(message.id) && message.id === chatSearchMatchId;
               return (
-                <div key={`${chatChannel}-${index}`} className={`ai-office-game__chat-msg ${message.role}`}>
+                <div
+                  key={`${chatChannel}-${index}`}
+                  className={`ai-office-game__chat-msg ${message.role}`}
+                  {...(message.id ? { 'data-chat-message-id': message.id } : {})}
+                  {...(isActiveMatch ? { 'data-search-active': 'true' } : {})}
+                  // Matches are tinted; the one the ↑/↓ buttons are on also gets a full ring, so
+                  // "which one am I on" is answerable when several rows match.
+                  style={
+                    isActiveMatch
+                      ? { boxShadow: 'inset 0 0 0 2px var(--accent, #4668d8)', background: 'var(--bg-elev, #f2f5ff)' }
+                      : isMatch
+                        ? { boxShadow: 'inset 3px 0 0 var(--accent, #4668d8)', background: 'var(--bg-elev, #f2f5ff)' }
+                        : undefined
+                  }
+                >
                   <span className="ai-office-game__chat-avatar" style={{ background: message.role === 'user' ? '#4668d8' : author.color }} aria-hidden="true">
                     {message.role === 'user' ? 'Bạn' : author.initials}
                   </span>

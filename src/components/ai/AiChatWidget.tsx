@@ -167,6 +167,9 @@ function mergeToolEvents(events: ChatTurnToolEvent[]): ChatTurnToolEvent[] {
 }
 
 const ARTIFACT_DETAIL_CAP = 2000;
+// Module-level so their identity is stable: `TranscriptSearchBar` memoises on these.
+const transcriptRowText = (msg: ChatMessage): string => msg.content;
+const transcriptRowId = (msg: ChatMessage): string => msg.id;
 const isArtifactToolName = (name: string) => name === 'get_artifact' || name === 'patch_artifact_section';
 
 /** Collapsed-by-default tool badge. Raw arguments/output never auto-expand (D-04). */
@@ -494,7 +497,9 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
 
       {messages.length > 0 && (
         <TranscriptSearchBar
-          messages={messages}
+          rows={messages}
+          getText={transcriptRowText}
+          getId={transcriptRowId}
           onQueryChange={(next) => { setSearchQuery(next); setSearchMatchId(null); }}
           onActiveMatchChange={setSearchMatchId}
         />

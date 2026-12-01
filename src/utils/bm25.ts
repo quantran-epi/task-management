@@ -211,3 +211,27 @@ export function extractRelevantSnippet(
   const result = (headingContext && !snippetLines[0]?.startsWith('#') ? headingContext : '') + snippetLines.join('\n');
   return result.trim();
 }
+
+/**
+ * Ordered ids of the rows whose text contains `query`, diacritics and case ignored.
+ *
+ * One implementation shared by the transcript search bar and the game chat, so the two can never
+ * disagree about what counts as a match. A row with no id (or no text) is skipped: it cannot be
+ * scrolled to, and counting it would only inflate the total.
+ */
+export function findMatchingIds<T>(
+  rows: readonly T[],
+  query: string,
+  access: { getText: (row: T) => string | undefined; getId: (row: T) => string | undefined }
+): string[] {
+  const needle = normalizeVietnamese(query);
+  if (!needle) return [];
+  const ids: string[] = [];
+  for (const row of rows) {
+    const id = access.getId(row);
+    const text = access.getText(row);
+    if (!id || !text) continue;
+    if (normalizeVietnamese(text).includes(needle)) ids.push(id);
+  }
+  return ids;
+}
