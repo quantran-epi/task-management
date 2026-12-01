@@ -1,0 +1,288 @@
+{
+  "light": {
+    "logBg": "rgb(255, 255, 255)",
+    "base": [
+      {
+        "id": "g1",
+        "role": "user",
+        "bg": "rgb(228, 236, 255)",
+        "shadow": "none",
+        "active": false,
+        "text": "BạnBạnChuẩn bị báo cáo tuần ",
+        "contrastVsLog": 1.18
+      },
+      {
+        "id": "g2",
+        "role": "agent",
+        "bg": "rgb(247, 248, 250)",
+        "shadow": "none",
+        "active": false,
+        "text": "LALanBáo cáo tuần đã xong, c",
+        "contrastVsLog": 1.06
+      },
+      {
+        "id": "g3",
+        "role": "agent",
+        "bg": "rgb(247, 248, 250)",
+        "shadow": "none",
+        "active": false,
+        "text": "LALanHoá đơn tháng 12 cần du",
+        "contrastVsLog": 1.06
+      },
+      {
+        "id": "g4",
+        "role": "user",
+        "bg": "rgb(228, 236, 255)",
+        "shadow": "none",
+        "active": false,
+        "text": "BạnBạnCảm ơn, kiểm tra hoá đ",
+        "contrastVsLog": 1.18
+      }
+    ],
+    "searched": [
+      {
+        "id": "g1",
+        "role": "user",
+        "bg": "rgb(228, 236, 255)",
+        "shadow": "none",
+        "active": false,
+        "text": "BạnBạnChuẩn bị báo cáo tuần ",
+        "contrastVsLog": 1.18
+      },
+      {
+        "id": "g2",
+        "role": "agent",
+        "bg": "color(srgb 0.686275 0.760784 0.932392)",
+        "shadow": "rgb(47, 98, 216) 0px 0px 0px 2px inset",
+        "active": true,
+        "text": "LALanBáo cáo tuần đã xong, c",
+        "contrastVsLog": 1.78
+      },
+      {
+        "id": "g3",
+        "role": "agent",
+        "bg": "color(srgb 0.74902 0.807843 0.943059)",
+        "shadow": "rgb(47, 98, 216) 3px 0px 0px 0px inset",
+        "active": false,
+        "text": "LALanHoá đơn tháng 12 cần du",
+        "contrastVsLog": 1.58
+      },
+      {
+        "id": "g4",
+        "role": "user",
+        "bg": "rgb(228, 236, 255)",
+        "shadow": "rgb(47, 98, 216) 3px 0px 0px 0px inset",
+        "active": false,
+        "text": "BạnBạnCảm ơn, kiểm tra hoá đ",
+        "contrastVsLog": 1.18
+      }
+    ],
+    "pressesToUserActive": 6
+  },
+  "dark": {
+    "logBg": "rgb(28, 35, 48)",
+    "base": [
+      {
+        "id": "g1",
+        "role": "user",
+        "bg": "rgb(30, 49, 86)",
+        "shadow": "none",
+        "active": false,
+        "text": "BạnBạnChuẩn bị báo cáo tuần ",
+        "contrastVsLog": 1.22
+      },
+      {
+        "id": "g2",
+        "role": "agent",
+        "bg": "rgb(23, 29, 39)",
+        "shadow": "none",
+        "active": false,
+        "text": "LALanBáo cáo tuần đã xong, c",
+        "contrastVsLog": 1.07
+      },
+      {
+        "id": "g3",
+        "role": "agent",
+        "bg": "rgb(23, 29, 39)",
+        "shadow": "none",
+        "active": false,
+        "text": "LALanHoá đơn tháng 12 cần du",
+        "contrastVsLog": 1.07
+      },
+      {
+        "id": "g4",
+        "role": "user",
+        "bg": "rgb(30, 49, 86)",
+        "shadow": "none",
+        "active": false,
+        "text": "BạnBạnCảm ơn, kiểm tra hoá đ",
+        "contrastVsLog": 1.22
+      }
+    ],
+    "searched": [
+      {
+        "id": "g1",
+        "role": "user",
+        "bg": "rgb(30, 49, 86)",
+        "shadow": "none",
+        "active": false,
+        "text": "BạnBạnChuẩn bị báo cáo tuần ",
+        "contrastVsLog": 1.22
+      },
+      {
+        "id": "g2",
+        "role": "agent",
+        "bg": "color(srgb 0.207373 0.291608 0.457882)",
+        "shadow": "rgb(106, 155, 255) 0px 0px 0px 2px inset",
+        "active": true,
+        "text": "LALanBáo cáo tuần đã xong, c",
+        "contrastVsLog": 1.79
+      },
+      {
+        "id": "g3",
+        "role": "agent",
+        "bg": "color(srgb 0.181333 0.252078 0.390118)",
+        "shadow": "rgb(106, 155, 255) 3px 0px 0px 0px inset",
+        "active": false,
+        "text": "LALanHoá đơn tháng 12 cần du",
+        "contrastVsLog": 1.52
+      },
+      {
+        "id": "g4",
+        "role": "user",
+        "bg": "rgb(30, 49, 86)",
+        "shadow": "rgb(106, 155, 255) 3px 0px 0px 0px inset",
+        "active": false,
+        "text": "BạnBạnCảm ơn, kiểm tra hoá đ",
+        "contrastVsLog": 1.22
+      }
+    ],
+    "pressesToUserActive": 6
+  },
+  "camera375": {
+    "stage": {
+      "top": 100,
+      "bottom": 480,
+      "right": 307
+    },
+    "bar": {
+      "top": 284,
+      "bottom": 367,
+      "right": 307,
+      "h": 83
+    },
+    "total": 9,
+    "insideCount": 9,
+    "clickableCount": 9,
+    "buttons": [
+      {
+        "label": "🌗 Giờ",
+        "inside": true,
+        "clickable": true
+      },
+      {
+        "label": "💬 Chat",
+        "inside": true,
+        "clickable": true
+      },
+      {
+        "label": "OV",
+        "inside": true,
+        "clickable": true
+      },
+      {
+        "label": "↶",
+        "inside": true,
+        "clickable": true
+      },
+      {
+        "label": "↷",
+        "inside": true,
+        "clickable": true
+      },
+      {
+        "label": "+",
+        "inside": true,
+        "clickable": true
+      },
+      {
+        "label": "KPI",
+        "inside": true,
+        "clickable": true
+      },
+      {
+        "label": "Top",
+        "inside": true,
+        "clickable": true
+      },
+      {
+        "label": "F",
+        "inside": true,
+        "clickable": true
+      }
+    ]
+  },
+  "camera480": {
+    "stage": {
+      "top": 100,
+      "bottom": 480,
+      "right": 413
+    },
+    "bar": {
+      "top": 284,
+      "bottom": 340,
+      "right": 413,
+      "h": 56
+    },
+    "total": 9,
+    "insideCount": 9,
+    "clickableCount": 9,
+    "buttons": [
+      {
+        "label": "🌗 Giờ",
+        "inside": true,
+        "clickable": true
+      },
+      {
+        "label": "💬 Chat",
+        "inside": true,
+        "clickable": true
+      },
+      {
+        "label": "OV",
+        "inside": true,
+        "clickable": true
+      },
+      {
+        "label": "↶",
+        "inside": true,
+        "clickable": true
+      },
+      {
+        "label": "↷",
+        "inside": true,
+        "clickable": true
+      },
+      {
+        "label": "+",
+        "inside": true,
+        "clickable": true
+      },
+      {
+        "label": "KPI",
+        "inside": true,
+        "clickable": true
+      },
+      {
+        "label": "Top",
+        "inside": true,
+        "clickable": true
+      },
+      {
+        "label": "F",
+        "inside": true,
+        "clickable": true
+      }
+    ]
+  }
+}

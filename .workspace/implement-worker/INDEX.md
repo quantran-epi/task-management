@@ -273,3 +273,56 @@ test sửa xong phải **chặt hơn**, không lỏng hơn.
 Còn **~107 factory object-literal** trong `tests/` cùng lớp 3 (survey bằng
 `grep -rn "vi.mock(.*, () => ({" tests/`); chỉ đỏ khi có ai thêm import vào module bị mock.
 Đã backlog cho coordinator, KHÔNG sửa ngoài phạm vi 3.7.
+
+## 2026-12-02 — UIUX batch 5 finding + 2 LOW từ coordinator
+
+Commit: `736d28fa` (M2/L4/L3/L5/LOW-3), `b6ad25c8` (L2), `1ae829b8` (LOW-5).
+
+### Số đo Chrome thật (export sạch HEAD + overlay, dist build riêng)
+
+Trước (HEAD `e1f4a06f`):
+
+| | light | dark |
+|---|---|---|
+| agent plain tint vs log | 1.06:1 (`rgb(247,248,250)` — chính slab cũ) | 1.07:1 |
+| agent active (ring 2px) | 1.06:1 | 1.07:1 |
+| user row khi khớp | **1.06:1** (bị đè `--bg-elev`, mất `accent-soft`) | 1.07:1 |
+| camera bar @375 | cao 439px, 2/10 nút bấm được | — |
+| camera bar @480 | cao 439px, 4/10 nút bấm được | — |
+
+Sau:
+
+| | light | dark |
+|---|---|---|
+| user row khi khớp | 1.18:1 = **giữ nguyên #e4ecff** | 1.22:1 = giữ #1e3156 |
+| agent plain (28%) | 1.58:1 | 1.52:1 |
+| agent active (36% + ring) | 1.78:1 | 1.79:1 |
+| camera bar @375 | 83px, **10/10** nút bấm được | — |
+| camera bar @480 | 56px, 10/10 | — |
+| camera bar @420/520/600/700 | 10/10 | — |
+
+P3-L2 root cause: block `@media (max-width: 480px)` đặt `top:auto; bottom:8px`, nhưng
+`@media (max-width: 900px)` nằm sau trong file với cùng specificity nên ép `top:184px`
+⇒ cả hai mép bị neo ⇒ bar cao bằng stage; panel side `z-index:6` phủ lên. Fix 1 dòng:
+`bottom: auto`. Probe chứng minh: chỉ riêng `bottom:auto` đã 10/10 ở cả 6 breakpoint.
+
+### Mutation đã chạy (mỗi cái đỏ đúng 1 ca)
+- trả `background: var(--bg-elev)` cho row user ⇒ đỏ
+- agent tint thành slab phẳng ⇒ đỏ
+- tint về 10/14% ⇒ đỏ (case mới khoá `28%`/`36%`)
+- `type="search"` trở lại ⇒ đỏ
+- nút hiện "Xoá" trần ⇒ đỏ
+- bỏ `stopPropagation` của Esc ⇒ đỏ
+- bỏ `gameThreadId` khỏi deps effect reset ⇒ đỏ
+- khôi phục `top:auto; bottom:8px` ở ≤480 ⇒ đỏ
+- bỏ `clearOwnCheckpoint()` trong catch của `submit` ⇒ đỏ
+
+### Ghi chú kỹ thuật
+- `chatRowMatchStyle` tách vào `aiOfficeGameModel` (thuần) để test được: `AIOfficeGame`
+  không mount nổi trong jsdom (three/WebGL).
+- Chrome trả `color-mix` dưới dạng `color(srgb 0..1 ...)` — parse như rgb 0-255 cho ra
+  20.9:1 sai; đã normalize trong script đo.
+- LOW-5: test chứng minh spy `submit` thật sự bị gọi (trước đó waitFor race cho green giả).
+- Test scoped đã chạy trên export sạch: 41/41 (4 file), tsc 0, eslint 0.
+- Không chạm M-3. `src/components/ui/form.tsx` (WIP ngoài phạm vi) vẫn sha1
+  `88b24935188ff465722f87457ced8c79d51769f0`, không stage.
