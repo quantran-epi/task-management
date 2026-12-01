@@ -222,8 +222,12 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   const effectiveValueRef = useRef(effectiveValue);
   effectiveValueRef.current = effectiveValue;
 
-  /** Every send path funnels here: `/clear` wipes as an answer, a refused send keeps the draft. */
-  const submitText = (text: string, targetEl?: HTMLTextAreaElement | null) => {
+  /**
+   * Every send path funnels here: `/clear` wipes as an answer, a refused send keeps the draft.
+   * `holdEcho` is the Cmd+Enter-only IME guard: macOS can deliver the last preedit keystroke
+   * right after the send, so that path keeps swallowing input for one macrotask.
+   */
+  const submitText = (text: string, targetEl?: HTMLTextAreaElement | null, holdEcho = false) => {
     if (text === '/clear') {
       clearInput(targetEl);
       onClear?.();
@@ -237,8 +241,9 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
     const before = effectiveValue;
     const accepted = () => {
       if (effectiveValueRef.current !== before) return; // the user is already typing again
-      isSubmittingRef.current = true;
       clearInput(targetEl);
+      if (!holdEcho) return;
+      isSubmittingRef.current = true;
       if (submitTimerRef.current) clearTimeout(submitTimerRef.current);
       // Hold the echo lock across microtasks and the browser's input macrotask — but never
       // clobber a draft a host restored (TeamWorkspace re-drafts on a blocked send).
@@ -302,7 +307,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
       const el = e.currentTarget;
       const rawText = effectiveValue.trim() || el?.value?.trim() || '';
       if (!rawText) return;
-      submitText(rawText, el);
+      submitText(rawText, el, true);
     }
   };
 

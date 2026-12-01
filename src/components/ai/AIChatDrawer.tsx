@@ -1865,9 +1865,13 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       .catch((err) => {
         finishDebugTurn(turnTabId, 'aborted');
         // A refusal discovered inside the preparer (no API key) hands the text back to the
-        // composer: the send was admitted but never became a turn.
+        // composer: the send was admitted but never became a turn. Only restore into an EMPTY
+        // draft — `patch` overwrites unconditionally, and the user may already be typing the
+        // next message by the time this resolves (same family as the draft-reseed race).
         if (err instanceof RefusedSendError) {
-          tabRuntimesRef.current.patch(turnTabId, { draft: trimmed });
+          if (!tabRuntimesRef.current.get(turnTabId)?.draft) {
+            tabRuntimesRef.current.patch(turnTabId, { draft: trimmed });
+          }
           return;
         }
         // Stop-queued turns must not paint a failure card.

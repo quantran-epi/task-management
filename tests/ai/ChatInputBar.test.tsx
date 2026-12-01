@@ -133,6 +133,21 @@ describe('ChatInputBar - Mentions & Command Palette', () => {
     expect(composer.value).toBe('');
   });
 
+  it('does not wipe text typed while an async submit is being admitted', async () => {
+    let admit: (ok: boolean) => void = () => {};
+    const slow = vi.fn(() => new Promise<boolean>((resolve) => { admit = resolve; }));
+    render(<ChatInputBar onSubmit={slow} db={db} />);
+    const composer = screen.getByLabelText('Nội dung tin nhắn trò chuyện AI') as HTMLTextAreaElement;
+
+    fireEvent.change(composer, { target: { value: 'Tin nhắn cũ' } });
+    fireEvent.click(screen.getByLabelText('Gửi tin nhắn'));
+    // The user is already typing the next message before the host answers.
+    fireEvent.change(composer, { target: { value: 'Tin nhắn mới' } });
+    await act(async () => { admit(true); });
+
+    expect(composer.value).toBe('Tin nhắn mới');
+  });
+
   it('submits regular messages on Cmd+Enter', () => {
     const handleSubmit = vi.fn();
 
