@@ -421,6 +421,52 @@ export function idleRoamTarget(
   return pointBlocked(from) ? [0, 3.1] : from;
 }
 
+/**
+ * One rendered row of the game chat. `id` is the durable `chatMessages.id` — OPTIONAL on purpose:
+ * three producers share this shape and only the DB projection (`refreshGameHistory`) has a row id
+ * (`attributeBroadcastReply` fabricates turns from one reply; `compactChatHistory` is generic).
+ * Required would force a meaningless id at the synthesis site. Consumers that need identity
+ * (read cursor) must skip rows without one.
+ */
+export interface GameChatMessage {
+  role: 'user' | 'agent';
+  text: string;
+  agentId?: string | undefined;
+  id?: string | undefined;
+}
+
+/**
+ * Group a thread's rows into per-channel chat rows.
+ *
+ * Per-channel because the modal shows ONE channel at a time: `broadcast` holds every row, a
+ * directed channel holds user rows plus that agent's own replies. `id` is carried through so a
+ * read cursor (which speaks in message ids) can compare positions without re-reading the DB.
+ */
+export function projectGameChatHistory(
+  rows: readonly { id: string; role: string; content: string; agentId?: string | undefined }[],
+  agentIds: readonly string[]
+): Record<string, GameChatMessage[]> {
+  const next: Record<string, GameChatMessage[]> = { broadcast: [] };
+  for (const row of rows) {
+    if (row.role !== 'user' && row.role !== 'assistant') continue;
+    const text = row.content;
+    if (!text.trim()) continue;
+    // `id` on BOTH branches: a cursor that only saw agent rows would jump backwards when the
+    // user sends, because their own row would carry no position.
+    const turn: GameChatMessage =
+      row.role === 'user'
+        ? { role: 'user', text, id: row.id }
+        : { role: 'agent', text, id: row.id, ...(row.agentId ? { agentId: row.agentId } : {}) };
+    next.broadcast!.push(turn);
+    if (row.role === 'user') {
+      for (const agentId of agentIds) (next[agentId] ??= []).push(turn);
+    } else if (row.agentId) {
+      (next[row.agentId] ??= []).push(turn);
+    }
+  }
+  return next;
+}
+
 /** Background auto-compact: keep a summary plus the last 3 turns when history grows. */
 export function compactChatHistory<T extends { role: 'user' | 'agent'; text: string; agentId?: string | undefined }>(
   messages: readonly T[],

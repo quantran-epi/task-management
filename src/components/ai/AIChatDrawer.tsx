@@ -1724,6 +1724,9 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     // of: prelude succeeded (true) / RefusedSendError (false). Waiting for the whole turn would
     // hold the draft hostage for its full duration; resolving early keeps today's feel and adds
     // no second read of the API key.
+    // Ceiling: if every settle point were removed, the composer would keep the draft forever
+    // (a stale draft, not a frozen UI). Acceptable degradation, and the four settle points make
+    // it unreachable; do not add a timeout to compensate.
     let resolveAdmission: (admitted: boolean) => void = () => {};
     const admission = new Promise<boolean>((resolve) => {
       resolveAdmission = resolve;

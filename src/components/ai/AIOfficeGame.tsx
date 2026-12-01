@@ -80,6 +80,7 @@ import {
   walkStep,
   switchChatChannel,
   clockLabel,
+  projectGameChatHistory,
   timeLabel,
   timePhase,
   TIME_STOPS,
@@ -90,6 +91,7 @@ import {
   type ToastItem,
   type GameAgentActive,
   type GameAgentView,
+  type GameChatMessage,
   type GameView,
   type Position,
   type Seat,
@@ -352,7 +354,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const chatOpenerRef = useRef<HTMLElement | null>(null);
   const closeChatModalRef = useRef<() => void>(() => undefined);
   const [chatChannel, setChatChannel] = useState<string>('broadcast');
-  const [chatHistory, setChatHistory] = useState<Record<string, Array<{ role: 'user' | 'agent'; text: string; agentId?: string | undefined }>>>({});
+  const [chatHistory, setChatHistory] = useState<Record<string, GameChatMessage[]>>({});
   const [chatDraft, setChatDraft] = useState('');
   const [chatError, setChatError] = useState('');
   const [conflictNotice, setConflictNotice] = useState(false);
@@ -1020,32 +1022,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
 
   const refreshGameHistory = useCallback(async (threadId: string) => {
     const rows = await getMessagesByThreadId(threadId, db);
-    const next: Record<string, Array<{ role: 'user' | 'agent'; text: string; agentId?: string | undefined }>> = {
-      broadcast: [],
-    };
-    for (const row of rows) {
-      if (row.role !== 'user' && row.role !== 'assistant') continue;
-      const text = row.content;
-      if (!text.trim()) continue;
-      const turn =
-        row.role === 'user'
-          ? { role: 'user' as const, text }
-          : {
-              role: 'agent' as const,
-              text,
-              ...(row.agentId ? { agentId: row.agentId } : {}),
-            };
-      next.broadcast!.push(turn);
-      // User rows belong to every directed tab; assistant rows only to their own agent's tab.
-      if (row.role === 'user') {
-        for (const agentId of gameAgentIds) {
-          (next[agentId] ??= []).push(turn);
-        }
-      } else if (row.agentId) {
-        (next[row.agentId] ??= []).push(turn);
-      }
-    }
-    setChatHistory(next);
+    setChatHistory(projectGameChatHistory(rows, gameAgentIds));
   }, [db, gameAgentIds]);
 
   // Restore the transcript from the DB whenever the team or thread changes (mount, team switch,
