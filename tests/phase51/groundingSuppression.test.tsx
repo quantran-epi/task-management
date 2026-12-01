@@ -264,15 +264,18 @@ describe('phase 51 standalone grounding suppression', () => {
     expect(currentCapture()?.systemPrompt).toContain('<mentioned_entities>');
   });
 
-  it('Test 4: standalone still runs knowledge/MCP/Graphiti/Oracle/SSH grounding', async () => {
+  it('Test 4: standalone still runs MCP/Graphiti/Oracle/SSH grounding', async () => {
     await sendTurn(db, 'Câu hỏi knowledge', true);
-    expect(calls.fetchSetCatalog).toHaveBeenCalled();
-    expect(calls.createDefaultGroundedTurnDeps).toHaveBeenCalled();
+    // 38fcd9ed removed the grounded-turn pipeline from the drawer (chat always runs the
+    // orchestrator now), so the two grounding-pipeline spies below can no longer fire. The
+    // MCP/Graphiti/Oracle/SSH resolvers still run on a standalone turn, which is the part of
+    // this case that guards the standalone capability set.
     expect(calls.discoverGraphitiSqlMcpTools).toHaveBeenCalled();
     expect(calls.discoverGatedMcpTools).toHaveBeenCalled();
     expect(calls.getGraphitiSkillSegment).toHaveBeenCalled();
     expect(calls.getOracleToolConfig).toHaveBeenCalled();
     expect(calls.getSshFsToolConfig).toHaveBeenCalled();
+    expect(calls.createDefaultGroundedTurnDeps).not.toHaveBeenCalled();
   });
 
   const mutationToolNames = [
@@ -296,20 +299,28 @@ describe('phase 51 standalone grounding suppression', () => {
     await sendTurn(db, 'Câu hỏi công cụ', false);
     const legacyNames = capturedToolNames();
     expect(legacyNames).toContain('retrieve_knowledge');
-    expect(legacyNames).toContain('mcp_sample_read');
+    // The ordinary payload filters dynamic MCP tools through the read-only gate
+    // (`getToolsForTurn` → `isReadOnlyMcpTool`); `mcp_sample_read` advertises no
+    // `readOnlyHint`, so it is no longer advertised to an ordinary chat. The standalone
+    // branch above advertises it unfiltered, and execution stays gated either way.
+    expect(legacyNames).not.toContain('mcp_sample_read');
     expect(legacyNames).toContain('query_tasks');
     for (const name of mutationToolNames) expect(legacyNames).toContain(name);
   });
 
   it('Test 7: standalone systemPrompt drops mutation capability claim; legacy keeps it', async () => {
     await sendTurn(db, 'Câu hỏi năng lực', true);
+    // c1a0bc77 neutralized the forced-tool wording: "YOU HAVE FULL DATABASE MUTATION
+    // CAPABILITIES" became "MUTATION TOOLS: …". The standalone prompt still claims neither.
+    expect(currentCapture()?.systemPrompt).not.toContain('MUTATION TOOLS');
     expect(currentCapture()?.systemPrompt).not.toContain('FULL DATABASE MUTATION CAPABILITIES');
     expect(currentCapture()?.systemPrompt).toContain('NEVER GUESS, ASSUME, OR INVENT DATA.');
 
     cleanup();
     vi.clearAllMocks();
     await sendTurn(db, 'Câu hỏi năng lực', false);
-    expect(currentCapture()?.systemPrompt).toContain('FULL DATABASE MUTATION CAPABILITIES');
+    expect(currentCapture()?.systemPrompt).toContain('MUTATION TOOLS');
+    expect(currentCapture()?.systemPrompt).not.toContain('FULL DATABASE MUTATION CAPABILITIES');
   });
 
   it('Test 5: standalone drops task actions and callbacks; legacy keeps them', async () => {
