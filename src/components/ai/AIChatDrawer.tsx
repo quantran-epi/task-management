@@ -1397,6 +1397,9 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       title: t.title,
       threadId: t.threadId,
       createdAt: t.createdAt,
+      // The marker the user is looking at. Dismissing clears THIS one, not whatever took the
+      // slot since the render (LOW-1).
+      interruptedRequestId: t.checkpoint?.requestId,
     }));
   }, [durableTabs]);
 
@@ -1406,18 +1409,14 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
    * `updateChatTab` already has a transaction, so no new repo function.
    *
    * LOW-1: clear only the marker this tab actually shows. A tab slot changes hand between turns,
-   * so a blind `{ checkpoint: undefined }` could erase a newer turn's marker that landed between
-   * the render and the click.
+   * so a blind `{ checkpoint: undefined }` — or re-reading the row at click time — could erase a
+   * newer turn's marker that landed between the render and the click. The id must be the one the
+   * button was RENDERED with, which is why it travels through `ChatTabItem`.
    */
   const handleDismissInterrupted = useCallback(
-    (tabId: string) => {
-      void db.chatTabs
-        .get(tabId)
-        .then((tab) =>
-          tab?.checkpoint
-            ? clearChatTabCheckpointIfOwned(tabId, tab.checkpoint.requestId, db)
-            : false
-        )
+    (tabId: string, requestId: string | undefined) => {
+      if (!requestId) return;
+      void clearChatTabCheckpointIfOwned(tabId, requestId, db)
         .then(() => setTurnRevision((prev) => prev + 1))
         .catch((error) => logAiChatError('Dismiss interrupted marker failed', error));
     },

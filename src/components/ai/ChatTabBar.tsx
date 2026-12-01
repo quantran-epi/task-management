@@ -25,6 +25,12 @@ export interface ChatTabItem {
   title: string;
   threadId: string;
   createdAt: string;
+  /**
+   * The checkpoint this tab was RENDERED with. Passed back on dismiss so the host clears the
+   * marker the user saw, not whatever took the slot since — a tab slot is shared between turns
+   * (LOW-1).
+   */
+  interruptedRequestId?: string | undefined;
 }
 
 export interface ChatTabBarProps {
@@ -37,7 +43,7 @@ export interface ChatTabBarProps {
   onReorderTabs?: (fromIndex: number, toIndex: number) => void;
   tabStatuses?: Record<string, TabRuntimeStatus>;
   /** Clear the "bị gián đoạn" marker for one tab (P3-M3: the marker needs a way out). */
-  onDismissInterrupted?: (tabId: string) => void;
+  onDismissInterrupted?: (tabId: string, requestId: string | undefined) => void;
 }
 
 const STATUS_TEXT: Record<Exclude<TabRuntimeStatus, 'idle'>, string> = {
@@ -81,7 +87,7 @@ interface SortableChatTabItemProps {
   onSelectTab: (id: string) => void;
   onCloseTab: (id: string) => void;
   onRenameTab?: ((id: string, title: string) => void) | undefined;
-  onDismissInterrupted?: ((id: string) => void) | undefined;
+  onDismissInterrupted?: ((id: string, requestId: string | undefined) => void) | undefined;
   tabRef: (el: HTMLDivElement | null) => void;
   onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => void;
   token: AntdToken;
@@ -151,10 +157,12 @@ function SortableChatTabItem({
       return onDismissInterrupted ? (
         <button
           type="button"
-          // Roving tabindex keeps exactly one tab in the tab order; the marker follows the same
-          // rule, so only the ACTIVE tab's marker is Tab-reachable. `-1` for every tab would
-          // leave it with no keyboard route out at all (P3-M3 again).
-          tabIndex={isActive ? 0 : -1}
+          // -1 is deliberate, not an oversight: APG's Tabs Pattern keeps the tablist at ONE tab
+          // stop, so a control inside a tab never joins the page tab order (the existing "Đóng
+          // tab" button works the same way). Consequence: a keyboard-only user cannot Tab to this
+          // marker; the route left open is the one that existed before P3-M3 — send another turn
+          // on the tab. Pointer and screen-reader (AX tree) users can activate it.
+          tabIndex={-1}
           aria-label={`Bỏ dấu gián đoạn của tab ${tab.title}`}
           title="Lượt trước bị cắt khi ứng dụng đóng — không tự chạy lại. Bấm để bỏ dấu."
           onPointerDown={(e) => {
@@ -163,7 +171,7 @@ function SortableChatTabItem({
           }}
           onClick={(e) => {
             e.stopPropagation();
-            onDismissInterrupted(tab.id);
+            onDismissInterrupted(tab.id, tab.interruptedRequestId);
           }}
           style={{
             ...clusterStyle,

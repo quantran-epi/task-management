@@ -301,6 +301,38 @@ describe('chat tab checkpoint (app exit mid-turn)', () => {
     }
   });
 
+  it('a LIVE turn keeps the badge off even when no runtime status is published (MEDIUM-2 wiring)', async () => {
+    // The earlier case can pass on the runtime's own `processing` status alone, never touching
+    // the live-id set. This one removes BOTH status sources for the tab, leaving `liveTurnIdsRef`
+    // as the only thing that can distinguish "turn in flight" from "app-exit leftover".
+    const loop = hangForever();
+    try {
+      await getOrCreateActiveChatTab({ scopeKey: SCOPE_KEY, scopeType: 'global' }, db);
+      render(<AIChatDrawer open onClose={vi.fn()} db={db} activeScope={{ type: 'global' }} />);
+      await screen.findByTestId('ai-chat-widget');
+      await send('Lượt đang chạy');
+      await waitFor(async () => expect((await onlyTab()).checkpoint?.status).toBe('interrupted'));
+
+      // Nothing published: the runtime reports idle, the per-view cache holds no status.
+      const registry = acquireSharedRegistry(db);
+      const realPeek = registry.peek.bind(registry);
+      const peekSpy = vi.spyOn(registry, 'peek').mockImplementation((key) => {
+        const entry = realPeek(key);
+        return entry ? ({ ...entry, getStatus: () => 'idle' } as typeof entry) : entry;
+      });
+      try {
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 150)); });
+        const tab = await screen.findByRole('tab');
+        expect(tab.getAttribute('aria-label'), 'turn sống + không status ⇒ không phải gián đoạn').not.toContain('Bị gián đoạn');
+        expect(screen.queryByLabelText(/Bỏ dấu gián đoạn/)).toBeNull();
+      } finally {
+        peekSpy.mockRestore();
+      }
+    } finally {
+      loop.mockRestore();
+    }
+  });
+
   it('leaves no checkpoint when registry.submit throws before any turn runs (LOW-5)', async () => {
     // `materialize` can throw synchronously (deps unresolvable). Nothing starts, so no terminal
     // callback fires — the marker written before `submit` would outlive the attempt and the tab
@@ -416,6 +448,61 @@ describe('interrupted marker has a way out (P3-M3)', () => {
       await waitFor(() => expect(tab.getAttribute('aria-label')).not.toContain('Bị gián đoạn'));
       // Dismissing must not start anything or fake a row into the transcript.
       expect((await db.chatMessages.toArray()).filter((row) => row.role === 'assistant')).toHaveLength(0);
+    } finally {
+      loop.mockRestore();
+      await db.delete();
+    }
+  });
+
+  it('dismiss clears only the marker the tab SHOWS — a newer turn’s marker survives (LOW-1)', async () => {
+    // A blind `{ checkpoint: undefined }` passes the test above too. It also erases a marker that
+    // a newer turn wrote between the render and the click, losing that turn's only trace.
+    const db = new TaskPlannerDatabase('test-dismiss-owned-' + Math.random().toString(36).slice(2));
+    await db.open();
+    const loop = hangForever();
+    try {
+      await getOrCreateActiveChatTab({ scopeKey: SCOPE_KEY, scopeType: 'global' }, db);
+      render(<AIChatDrawer open onClose={vi.fn()} db={db} activeScope={{ type: 'global' }} />);
+      await screen.findByTestId('ai-chat-widget');
+      await sendIn('Việc sẽ bị cắt');
+      await waitFor(async () => expect((await db.chatTabs.toArray())[0]!.checkpoint?.status).toBe('interrupted'));
+
+      abortAllChatTurns('app-exit');
+      await awaitRetiredRegistries();
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
+      cleanup();
+      resetSharedRegistry('app-exit');
+      await awaitRetiredRegistries();
+
+      const tabId = (await db.chatTabs.toArray())[0]!.id;
+      const RENDERED_REQUEST_ID = (await db.chatTabs.get(tabId))!.checkpoint!.requestId;
+      render(<AIChatDrawer open onClose={vi.fn()} db={db} activeScope={{ type: 'global' }} />);
+      await waitFor(() =>
+        expect(screen.getByRole('tab').getAttribute('aria-label')).toContain('Bị gián đoạn')
+      );
+
+      // Another turn takes the slot AFTER the drawer rendered its dismiss button. Do not await:
+      // the live query must not get a chance to re-render the button with the NEW id — that is
+      // exactly the race this test is about.
+      const dismiss = await screen.findByRole('button', { name: /Bỏ dấu gián đoạn/ });
+      void db.chatTabs.update(tabId, {
+        checkpoint: { requestId: 'turn-B', step: 'streaming', startedAt: '2026-12-02T01:00:00Z', status: 'interrupted' },
+      });
+
+      // The marker the button was rendered with is the one it must clear. Spying on the real
+      // helper proves the requestId travelled through the render (a repo-level test alone would
+      // pass even if the drawer re-read the row at click time and cleared the NEW marker).
+      const repo = await import('../../src/db/repositories/chatTabRepo');
+      const spy = vi.spyOn(repo, 'clearChatTabCheckpointIfOwned');
+      fireEvent.click(dismiss);
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 250)); });
+
+      expect(spy, 'phải clear đúng requestId đã render').toHaveBeenCalledWith(tabId, RENDERED_REQUEST_ID, db);
+      expect(
+        (await db.chatTabs.get(tabId))?.checkpoint?.requestId,
+        'marker của lượt khác phải còn'
+      ).toBe('turn-B');
+      spy.mockRestore();
     } finally {
       loop.mockRestore();
       await db.delete();

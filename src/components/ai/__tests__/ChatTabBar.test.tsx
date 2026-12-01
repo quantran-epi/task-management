@@ -280,7 +280,7 @@ describe('ChatTabBar', () => {
       expect(onSelectTab, 'phím trên nút không được chọn tab').not.toHaveBeenCalled();
 
       fireEvent.click(btn);
-      expect(onDismissInterrupted, 'click trên nút phải bỏ dấu').toHaveBeenCalledWith('chat-1');
+      expect(onDismissInterrupted, 'click trên nút phải bỏ dấu').toHaveBeenCalledWith('chat-1', undefined);
       expect(onSelectTab).not.toHaveBeenCalled();
     });
 
@@ -305,16 +305,17 @@ describe('ChatTabBar', () => {
       expect(onDismissInterrupted).not.toHaveBeenCalled();
     });
 
-    it('the dismiss button follows the roving tabindex: reachable only on the active tab', () => {
-      // Keyboard users must be able to Tab TO the marker; `-1` on every tab would strand it.
-      // Roving tabindex keeps exactly one stop per tablist, like the tab itself.
+    it('the marker sits OUTSIDE the tab order on every tab (APG: one tab stop per tablist)', () => {
+      // It used to be `isActive ? 0 : -1`, which put a second tab stop inside the tablist and
+      // violated the APG Tabs Pattern. The known consequence is that a keyboard-only user cannot
+      // Tab to the marker; its route is the one that predates P3-M3 (send another turn).
       renderInterrupted({
         tabs: [{ ...dummyTabs[0]!, id: 'chat-1' }, { ...dummyTabs[1]!, id: 'chat-2' }],
         tabStatuses: { 'chat-1': 'interrupted', 'chat-2': 'interrupted' },
       });
       const buttons = screen.getAllByLabelText(/Bỏ dấu gián đoạn/);
-      expect(buttons[0], 'tab active: Tab tới được').toHaveAttribute('tabIndex', '0');
-      expect(buttons[1], 'tab không active: theo roving tabindex').toHaveAttribute('tabIndex', '-1');
+      expect(buttons[0]).toHaveAttribute('tabIndex', '-1');
+      expect(buttons[1]).toHaveAttribute('tabIndex', '-1');
     });
 
     it('Arrow keys still navigate when focus is ON the tab itself', () => {
