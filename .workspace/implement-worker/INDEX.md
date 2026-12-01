@@ -22,11 +22,12 @@ Chi tiết + bài học: [`session-2026-12-01.md`](session-2026-12-01.md).
 
 ## Việc còn mở (ưu tiên từ trên xuống)
 
-1. ~107 factory object-literal `vi.mock` (lớp 3, `test-cleanup-round.md`) — chưa sửa.
+1. **Quy ước `vi.mock` (coordinator chốt, đã đo):** file nào chạm thì vá file đó, **không sed hàng
+   loạt**. Probe: vá mechanical 77 factory ⇒ 661/664 → 660/664 (spread kéo `pdfjs-dist` vào graph,
+   làm đỏ thêm 1 ca vốn xanh). Không cấp task riêng.
 2. Case bị xoá trong `test-cleanup-round.md` chờ coordinator chốt.
-3. RefusedSendError race trong `AIChatDrawer` chưa có test trực tiếp (đã chặn code, chi tiết §6
-   session file). Muốn pin phải mock `buildTurn` song song với user gõ mới.
-4. Chờ coordinator giao `DESIGN-PHASE3.md`.
+3. Phase 3: bước 4a (`id?: string` optional trong projection game) → 4b (cursor settings KV) →
+   5 badge → 6 search drawer+team → 7 search game.
 
 
 ## Trạng thái
