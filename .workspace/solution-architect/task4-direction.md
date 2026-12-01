@@ -1,7 +1,12 @@
 # Task 4 — scheduler: THAY hay BỌC?
 
-Ngày: 2026-12-01. Trạng thái: chốt hướng, không viết design đầy đủ.
+Ngày: 2026-12-01. Trạng thái: **ĐÃ CHỐT** — hướng BỌC. Design thi công:
+[task4-design.md](task4-design.md) (Rev 3, khoá tại `f49eb2f0`).
 Quyết định: **(a) BỌC** — scheduler giữ nguyên owner; registry không được nhận quyền admit.
+
+> **Kết luận ở §(a) dưới đã được nới bởi Rev 3 của design:** "facade định tuyến theo scope" **không
+> được viết** vì hôm nay không có UI nào mở team scope (design §0/§6.2). Thay vào đó là guard ở send
+> path + structure test. §(b)–(d) vẫn đúng nguyên vẹn — chúng trả lời câu THAY/BỌC, không nói về facade.
 
 ---
 

@@ -216,14 +216,17 @@ Phụ thuộc: Task 1 **ACCEPTED + PUSHED** (`4e0d5558`); Task 3 (team→registr
 | [grounded-case-verdict.md](grounded-case-verdict.md) | Verdict 6 case grounded/clarify bị xoá: bỏ có chủ ý bởi `38fcd9ed` (2026-11-26, trước wave) + dead surface cần chốt | 2026-11-30 |
 | [task2-design-decisions.md](task2-design-decisions.md) | Task 2 Rev 5 (khoá): quyết định vòng 1–4, trình tự A→E, phụ thuộc + rủi ro + pre-existing | 2026-11-30 |
 | [task4-direction.md](task4-direction.md) | Task 4: scheduler **BỌC** (không THAY) — lý do theo code, đổi gì ở facade, rủi ro, dữ liệu cần đo | 2026-12-01 |
+| [task4-design.md](task4-design.md) | **Task 4 Rev 3 (KHOÁ, `f49eb2f0`)**: file/điểm chạm, bảng định tuyến, chữ ký `turnOwner.ts`, gate §4.4, điều kiện dừng | 2026-12-01 |
 
 ## Bước tiếp theo
 
-**Task 4 chốt hướng (2026-12-01): BỌC** → [task4-direction.md](task4-direction.md). Scheduler giữ owner
+**Task 4: design khoá, chờ giao thi công.** Thi công theo §7 của [task4-design.md](task4-design.md)
+(structure test trước, rồi mới sửa `src`), chạy gate trên **archive sạch** không phải working tree.
+
+Scheduler **BỌC** (chốt 2026-12-01) → [task4-direction.md](task4-direction.md). Scheduler giữ owner
 admission (`scheduler.ts:52`, `setLimit` `teamRunCoordinator.ts:4440`, clamp 1..12/def 3); registry chỉ
-giữ per-key serialization nên không biểu diễn được limit team. **Không** đăng ký team key vào registry;
-"unify" Task 4 = scope router ở tầng shell + một writer cho control UI. Concurrency max không phải ẩn số
-(code clamp); chỉ `getQueuedCount()` thực tế là đáng đo, không đổi hướng.
+giữ per-key serialization nên không biểu diễn được limit team. **Không** đăng ký team key vào registry.
+Concurrency max không phải ẩn số (code clamp); chỉ `getQueuedCount()` thực tế là đáng đo.
 
 Task 1: **ACCEPTED + PUSHED** (`4e0d5558` trên origin). **Task A landed** (`6db3a8e4`, chưa push): 75/75 ×6, tsc sạch (trừ `src/components/ui/form.tsx` foreign có từ trước phiên).
 **Task B landed** (`32bc557e`) ⇒ sinh **Rev 9** (R9-HIGH-1 hijack extra tool, chốt throw `EXTRA_TOOL_COLLIDES_WITH_BASE`; worker đang sửa 3 dòng + 2 test, commit riêng sau Task C).
