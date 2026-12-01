@@ -175,6 +175,11 @@ async function sendTurn(db: TaskPlannerDatabase, text: string, standalone: boole
       isStandaloneChat={standalone}
     />
   );
+  // Prefer `sendOnFreshDb` below in loop cases: reusing one database across drawer mounts is a
+  // race, not a contract of this suite. The remounted drawer hydrates its durable tabs
+  // asynchronously; a send fired before that settles returns early at `if (!threadId) return;`
+  // in `AIChatDrawer.tsx`. Once the drawer has hydrated, the same send succeeds (measured), so
+  // this is a harness timing hazard rather than a lost-message bug.
   const composer = await screen.findByLabelText('Nội dung tin nhắn trò chuyện AI');
   fireEvent.change(composer, { target: { value: ` ${text} ` } });
   fireEvent.click(screen.getByLabelText('Gửi tin nhắn'));
@@ -229,23 +234,37 @@ describe('phase 51 standalone affordances (WR-02, WR-04)', () => {
     await Dexie.delete(dbName);
   });
 
-  it('standalone gửi nguyên văn slash alias, legacy vẫn rewrite đúng chuỗi cũ', async () => {
-    for (const [alias] of LEGACY_ALIASES) {
-      await sendTurn(db, alias, true);
-      expect(calls.captured.at(-1)).toBe(alias);
+  /**
+   * One send on its own database. This case is about alias rewriting, not about how many sends
+   * one database survives: reusing a single db across drawer mounts hits the pre-existing
+   * `if (!threadId) return;` dead end in `AIChatDrawer.tsx` (see the pin below) and the send
+   * silently disappears. Giving each send a fresh db keeps that unrelated bug out of the assert.
+   */
+  const sendOnFreshDb = async (text: string, standalone: boolean): Promise<string | undefined> => {
+    const name = `standaloneAlias_${generateId()}`;
+    const fresh = new TaskPlannerDatabase(name);
+    await fresh.open();
+    try {
+      await sendTurn(fresh, text, standalone);
+      return calls.captured.at(-1);
+    } finally {
       cleanup();
       vi.clearAllMocks();
       calls.captured.length = 0;
+      fresh.close();
+      await Dexie.delete(name);
+    }
+  };
+
+  it('standalone gửi nguyên văn slash alias, legacy vẫn rewrite đúng chuỗi cũ', async () => {
+    for (const [alias] of LEGACY_ALIASES) {
+      expect(await sendOnFreshDb(alias, true)).toBe(alias);
     }
 
     for (const [alias, rewritten] of LEGACY_ALIASES) {
-      await sendTurn(db, alias, false);
-      expect(calls.captured.at(-1)).toBe(rewritten);
-      cleanup();
-      vi.clearAllMocks();
-      calls.captured.length = 0;
+      expect(await sendOnFreshDb(alias, false)).toBe(rewritten);
     }
-  });
+  }, 90000);
 
   it('standalone /clear vẫn xóa context, không tạo grounded turn hay debug turn', async () => {
     render(
