@@ -44,9 +44,13 @@ export function useGameChatUnread(input: {
 
   useEffect(() => {
     let cancelled = false;
-    void (threadId ? readGameChatCursor(db, threadId) : Promise.resolve(null)).then((value) => {
-      if (!cancelled) setCursor(value);
-    });
+    void (threadId ? readGameChatCursor(db, threadId) : Promise.resolve(null))
+      .then((value) => {
+        if (!cancelled) setCursor(value);
+      })
+      // The cursor is a convenience: a closed/upgrading DB must not surface as an unhandled
+      // rejection. Unread then stays 0 for this mount, which under-reports rather than lies.
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -57,11 +61,13 @@ export function useGameChatUnread(input: {
       if (!threadId) return;
       const newest = newestGameChatRow(rows);
       if (!newest) return;
-      void markGameChatRead(db, { threadId, chatOpen, atBottom, newest }).then(() => {
-        // `advanceGameChatCursor` is monotonic, so the target is the new position whenever the
-        // guard let the write through. Re-reading would only add a round-trip.
-        if (chatOpen && atBottom) setCursor({ messageId: newest.messageId, at: newest.createdAt ?? '' });
-      });
+      void markGameChatRead(db, { threadId, chatOpen, atBottom, newest })
+        .then(() => {
+          // `advanceGameChatCursor` is monotonic, so the target is the new position whenever the
+          // guard let the write through. Re-reading would only add a round-trip.
+          if (chatOpen && atBottom) setCursor({ messageId: newest.messageId, at: newest.createdAt ?? '' });
+        })
+        .catch(() => undefined);
     },
     [db, threadId, chatOpen, rows]
   );

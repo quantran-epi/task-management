@@ -108,8 +108,25 @@ describe('game chat unread badge', () => {
     expect(await readGameChatCursor(db, THREAD)).toBeNull();
   });
 
-  it('writes on scroll only at the bottom, never mid-transcript', async () => {
-    render(<Harness db={db} chatOpen={true} rows={ROWS} />);
+  it('survives a closed DB instead of leaking an unhandled rejection', async () => {
+    // Unmount closes the database mid-flight; the cursor read/write then rejects. The badge is a
+    // convenience, so the hook must swallow that — a rejection here surfaces as an
+    // `unhandledrejection`, which in Tauri can take the window down.
+    const rejections: unknown[] = [];
+    const onRejection = (reason: unknown) => rejections.push(reason);
+    process.on('unhandledRejection', onRejection);
+    try {
+      const { unmount } = render(<Harness db={db} chatOpen={true} rows={ROWS} />);
+      unmount();
+      await db.delete();
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+      expect(rejections).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onRejection);
+    }
+  });
+
+  it('writes on scroll only at the bottom, never mid-transcript', async () => {    render(<Harness db={db} chatOpen={true} rows={ROWS} />);
     const log = screen.getByTestId('log');
 
     setMetrics(log, { scrollTop: 100, scrollHeight: 900, clientHeight: 300 });
