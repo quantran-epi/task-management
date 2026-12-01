@@ -230,6 +230,11 @@ describe('tokens — derived palettes', () => {
       expect(contrastRatio(t.css['--link'], bg)).toBeGreaterThanOrEqual(4.5);
       // Accent text on --accent-soft is 9–11px in the workbench: AA needs 4.5, not 3.
       expect(contrastRatio(t.css['--accent'], t.css['--accent-soft'])).toBeGreaterThanOrEqual(4.5);
+      // Count badges render 10px digits: small text, so AA needs 4.5, not 3. The D-12 status
+      // fills do NOT satisfy this (white on --info = 1.81:1) — that is why a separate pair exists.
+      expect(
+        contrastRatio(t.css['--badge-count-fg'], t.css['--badge-count-bg'])
+      ).toBeGreaterThanOrEqual(4.5);
     }
   });
 

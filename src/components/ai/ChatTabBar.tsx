@@ -103,8 +103,14 @@ function SortableChatTabItem({
       return <Badge status="danger" style={{ flexShrink: 0 }} />;
     }
     if (resolvedStatus === 'interrupted') {
+      // A yellow dot alone told nobody anything: the words existed only in a 1×1 sr-only span.
+      // The tooltip is the visible half, and it says what actually happened (no silent promise
+      // of resuming — there is no half transcript to resume from).
       return (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--gap-2)', flexShrink: 0 }}>
+        <span
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--gap-2)', flexShrink: 0 }}
+          title="Lượt trước bị cắt khi ứng dụng đóng — không tự chạy lại"
+        >
           <Badge status="warning" />
           <ReloadOutlined style={{ fontSize: 9, color: token.colorWarning }} />
         </span>

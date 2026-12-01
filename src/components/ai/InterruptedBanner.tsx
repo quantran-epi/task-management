@@ -20,11 +20,13 @@ export const InterruptedBanner: React.FC<InterruptedBannerProps> = ({
       showIcon
       role="status"
       message={displayMsg}
-      description="Không có yêu cầu cũ nào được tự động chạy lại. Chọn hành động để tiếp tục hoặc bỏ qua."
+      description="Không có yêu cầu cũ nào được tự động chạy lại. Gửi một tin mới để tiếp tục, hoặc bỏ qua thông báo này."
       action={
         <Space size="small">
+          {/* "Tiếp tục" promised a resume that cannot happen: after a restart the draft is empty
+              and there is no half transcript to stitch onto. The button only acknowledges. */}
           <Button size="small" type="primary" onClick={onContinue}>
-            Tiếp tục
+            Đã hiểu
           </Button>
           <Button size="small" onClick={onDiscard}>
             Bỏ qua

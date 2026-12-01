@@ -147,6 +147,37 @@ describe('TranscriptSearchBar — find in the transcript already on screen', () 
     spy.mockRestore();
   });
 
+  it('Escape clears the query and does not bubble to the host (P3-M1)', () => {
+    // The game closes its whole chat modal on Escape. Swallowing it here is what keeps a search
+    // clear from destroying the conversation behind it.
+    const onHostEscape = vi.fn();
+    render(
+      <div onKeyDown={(event) => { if (event.key === 'Escape') onHostEscape(); }}>
+        <TranscriptSearchBar
+          rows={MESSAGES}
+          getText={(msg) => msg.content}
+          getId={(msg) => msg.id}
+          value="hoa don"
+          activeMatchId={null}
+          onQueryChange={() => {}}
+          onActiveMatchChange={() => {}}
+        />
+      </div>
+    );
+    fireEvent.keyDown(searchBox(), { key: 'Escape' });
+    expect(onHostEscape, 'Escape trong ô tìm không được đóng modal').not.toHaveBeenCalled();
+  });
+
+  it('the input keeps a usable width floor instead of collapsing (P3-H2)', () => {
+    // Measured at 14px wide in a 900px docked drawer and at 375px in the game modal: flex with
+    // `minWidth: 0` let the three buttons take the row first. The floor plus `flexWrap` makes a
+    // narrow host wrap the buttons below the input.
+    render(<AiChatWidget {...props()} />);
+    const input = searchBox();
+    expect(input.style.minWidth).toBe('120px');
+    expect(input.style.flexGrow === '' || input.style.flexGrow === '1').toBe(true);
+  });
+
   it('renders no search bar for an empty transcript', () => {
     render(<AiChatWidget {...props({ messages: [] })} />);
     expect(screen.queryByTestId('transcript-search-bar')).toBeNull();

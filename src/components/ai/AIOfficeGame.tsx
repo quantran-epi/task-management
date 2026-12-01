@@ -2704,7 +2704,14 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('top')} title="Nhìn từ trên">Top</button>
         <button type="button" onClick={() => { const id = hoverAgentId; if (id) window.__aiOfficeGame?.focusAgent(id); }} title="Focus agent (F)">F</button>
         {/* Cửa vào kênh chung. Badge đếm tin agent đến khi modal đóng. */}
-        <Badge count={chatUnread} size="small" offset={[-6, 4]}>
+        {/* D-12 tokens are ACCENTS: white digits on --info measure 1.81:1. The count badge uses
+            the dedicated fill/ink pair that clears AA in both themes (pinned by tokens.test). */}
+        <Badge
+          count={chatUnread}
+          size="small"
+          offset={[0, 6]}
+          style={{ backgroundColor: 'var(--badge-count-bg)', color: 'var(--badge-count-fg)' }}
+        >
           <button
             type="button"
             className="ai-office-game__chat-open"

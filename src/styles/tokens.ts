@@ -296,6 +296,10 @@ export const lightTokens = {
     '--surface-sunken': '#e8ecf3',
     '--match': '#ffe08a',
     '--match-ink': '#2b2100',
+    // Count badges (unread, etc.) need a FILL that carries white 10px digits at AA. The D-12
+    // `--danger`/`--info` fills are accents, not text backgrounds: white on --info is 1.81:1.
+    '--badge-count-bg': '#b02a33',
+    '--badge-count-fg': '#ffffff',
     '--shadow': '0 24px 70px rgba(23, 35, 58, 0.24), 0 3px 12px rgba(23, 35, 58, 0.12)',
     '--find-shadow': '0 24px 70px rgba(23, 35, 58, 0.24), 0 3px 12px rgba(23, 35, 58, 0.12)',
     '--status-untracked': fileStatusMap.light.untracked,
@@ -378,6 +382,9 @@ export const darkTokens = {
     '--surface-sunken': '#111720',
     '--match': '#a97c16',
     '--match-ink': '#fff8e1',
+    // Dark keeps the fill bright, so the digits flip to ink: white on #ff8289 is only 2.38:1.
+    '--badge-count-bg': '#ff8289',
+    '--badge-count-fg': '#1d2430',
     '--shadow': '0 24px 70px rgba(0, 0, 0, 0.55), 0 3px 12px rgba(0, 0, 0, 0.35)',
     '--find-shadow': '0 24px 70px rgba(0, 0, 0, 0.55), 0 3px 12px rgba(0, 0, 0, 0.35)',
     '--status-untracked': fileStatusMap.dark.untracked,

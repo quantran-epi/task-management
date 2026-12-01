@@ -31,12 +31,20 @@ describe('InterruptedBanner (ordinary-chat interrupted runtime)', () => {
     const onDiscard = vi.fn();
     render(<InterruptedBanner onContinue={onContinue} onDiscard={onDiscard} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+    // The button only acknowledges: after a restart the draft is empty and there is no half
+    // transcript to resume, so "Tiếp tục" promised something the app cannot do.
+    fireEvent.click(screen.getByRole('button', { name: 'Đã hiểu' }));
     expect(onContinue).toHaveBeenCalledTimes(1);
     expect(onDiscard).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Bỏ qua' }));
     expect(onDiscard).toHaveBeenCalledTimes(1);
+  });
+
+  it('never promises a resume it cannot perform', () => {
+    render(<InterruptedBanner onContinue={vi.fn()} onDiscard={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Tiếp tục' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Chọn hành động để tiếp tục/)).not.toBeInTheDocument();
   });
 
   it('renders no SDLC copy anywhere in its output', () => {

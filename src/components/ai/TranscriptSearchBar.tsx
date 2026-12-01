@@ -87,6 +87,10 @@ export function TranscriptSearchBar<T>({
         display: 'flex',
         alignItems: 'center',
         gap: 'var(--gap-4)',
+        // The bar lives in a 300px sidebar and in the game modal at 375px. Without wrapping,
+        // the three buttons eat the row first and the input collapses to ~14px (measured).
+        flexWrap: 'wrap',
+        rowGap: 'var(--gap-4)',
         padding: '4px 16px 8px',
         fontSize: 'var(--font-size-small)',
       }}
@@ -102,12 +106,18 @@ export function TranscriptSearchBar<T>({
             event.preventDefault();
             step(event.shiftKey ? -1 : 1);
           } else if (event.key === 'Escape') {
+            // Xoá từ khoá, KHÔNG để Escape nổi lên host. The game closes the whole chat modal on
+            // Escape; without this, clearing a search threw away the conversation behind it.
+            event.preventDefault();
+            event.stopPropagation();
             change('');
           }
         }}
         style={{
-          flex: 1,
-          minWidth: 0,
+          // A floor, so a narrow host wraps the buttons BELOW the input instead of shrinking the
+          // input to unusable width. `minWidth: 0` was the bug: it let flex collapse to 14px.
+          flex: '1 1 160px',
+          minWidth: 120,
           padding: '2px 6px',
           fontSize: 'var(--font-size-small)',
           border: `1px solid ${token.colorBorderSecondary}`,
