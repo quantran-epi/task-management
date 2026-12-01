@@ -6,12 +6,18 @@ import {
   requestNotificationPermission,
 } from '../../src/utils/desktopNotification';
 import * as tauriPluginNotification from '@tauri-apps/plugin-notification';
+import { NotificationDeepLink } from '../../src/utils/notificationDeepLink';
 
 vi.mock('@tauri-apps/plugin-notification', () => ({
   isPermissionGranted: vi.fn(),
   requestPermission: vi.fn(),
   sendNotification: vi.fn(),
 }));
+
+// 8396ea8f: the desktop dispatch moved off the stock plugin (whose handle is discarded, so a
+// click could never be observed) to the `send_clickable_notification` command.
+const invokeMock = vi.fn();
+vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => invokeMock(...args) }));
 
 describe('desktopNotification utility (NOTIF-07, NOTIF-08, TAURI-NOTIF-DESKTOP-DISPATCH)', () => {
   beforeEach(() => {
@@ -68,8 +74,10 @@ describe('desktopNotification utility (NOTIF-07, NOTIF-08, TAURI-NOTIF-DESKTOP-D
       expect(result).toBe(false);
     });
 
-    it('sends notification via sendNotification in Tauri environment when permission is granted', async () => {
+    it('dispatches the clickable command in a Tauri environment when permission is granted', async () => {
       vi.mocked(tauriPluginNotification.isPermissionGranted).mockResolvedValue(true);
+      invokeMock.mockReset();
+      invokeMock.mockResolvedValue(undefined);
 
       const result = await sendDesktopNotification({
         title: 'Tauri Native Thông Báo',
@@ -78,11 +86,13 @@ describe('desktopNotification utility (NOTIF-07, NOTIF-08, TAURI-NOTIF-DESKTOP-D
       });
 
       expect(result).toBe(true);
-      expect(tauriPluginNotification.sendNotification).toHaveBeenCalledWith({
+      expect(invokeMock).toHaveBeenCalledWith('send_clickable_notification', {
         title: 'Tauri Native Thông Báo',
         body: 'Thân thông báo tauri',
-        extra: { customKey: 'val123' },
+        deeplink: NotificationDeepLink.dashboard,
       });
+      // The stock plugin discards the handle, so reaching a click is impossible through it.
+      expect(tauriPluginNotification.sendNotification).not.toHaveBeenCalled();
     });
 
     it('returns false and does not call sendNotification when Tauri permission is not granted', async () => {
@@ -94,7 +104,7 @@ describe('desktopNotification utility (NOTIF-07, NOTIF-08, TAURI-NOTIF-DESKTOP-D
       });
 
       expect(result).toBe(false);
-      expect(tauriPluginNotification.sendNotification).not.toHaveBeenCalled();
+      expect(invokeMock).not.toHaveBeenCalledWith('send_clickable_notification', expect.anything());
     });
   });
 
