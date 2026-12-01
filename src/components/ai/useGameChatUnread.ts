@@ -74,12 +74,21 @@ export function useGameChatUnread(input: {
 
   // Opening measures the real element: a transcript shorter than the viewport is "at the bottom"
   // and no scroll event would ever fire to say so.
+  //
+  // DEPENDENCIES ARE DELIBERATE. `commit` closes over `rows`, so its identity changes on every
+  // render; putting it here would re-run this effect on every render and, because `commit` writes
+  // the cursor, drive an endless write/render loop. The trigger that actually matters is "the
+  // modal opened, the thread changed, or a NEW message arrived" — that is exactly
+  // `chatOpen`/`threadId`/`newestId`. Each run reads `commit` from the closure and gets whatever
+  // the latest `rows` are.
+  // `react-hooks/exhaustive-deps` is not enabled in eslint.config.mjs (only `rules-of-hooks`), so
+  // nothing lints this gap — the comment is the guard. If that rule is ever turned on project-wide,
+  // this site needs an explicit disable with this same reasoning, not a silent deps change.
   const newestId = rows[rows.length - 1]?.id;
   useEffect(() => {
     if (!chatOpen) return;
     const el = logRef.current;
     if (el) commit(isLogAtBottom(el));
-    // Keyed on `newestId`, not on `commit` (which closes over `rows` and so changes every render).
   }, [chatOpen, threadId, newestId]);
 
   const onLogScroll = useCallback(
