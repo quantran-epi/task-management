@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import 'fake-indexeddb/auto';
 import { PlannerView } from '../../src/views/PlannerView';
 import { TaskPlannerDatabase } from '../../src/db/index';
 import { initializeDatabaseDefaults } from '../../src/db/seeds';
 import { createTask } from '../../src/db/repositories/taskRepo';
 import { updateCapacityRule } from '../../src/db/repositories/capacityRepo';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 describe('PlannerView & App Route Integration (PLAN-03, PLAN-04, UX-02, UX-03, UX-04, UX-05)', () => {
   let testDb: TaskPlannerDatabase;
@@ -124,7 +126,15 @@ describe('PlannerView & App Route Integration (PLAN-03, PLAN-04, UX-02, UX-03, U
     // Select the task
     const select = screen.getByRole('combobox', { name: 'Chọn tác vụ' });
     fireEvent.mouseDown(select);
-    const option = await screen.findByText(/Wireframe Dashboard/);
+    // The task also renders as a card in the day column, so plain text queries match twice;
+    // the dropdown option is the one inside the select popup.
+    const option = await waitFor(() => {
+      const found = Array.from(
+        document.querySelectorAll<HTMLElement>('.ant-select-item-option')
+      ).find((node) => node.textContent?.startsWith('Wireframe Dashboard'));
+      if (!found) throw new Error('option not rendered');
+      return found;
+    });
     fireEvent.click(option);
 
     // Click preset 2h
@@ -140,7 +150,10 @@ describe('PlannerView & App Route Integration (PLAN-03, PLAN-04, UX-02, UX-03, U
       const header = screen.getByTestId('day-column-header-2026-09-28');
       expect(header).toHaveTextContent(/Phân bổ:\s*2h/);
       expect(header).toHaveTextContent(/Còn lại:\s*\+6h/);
-      expect(screen.getByText('Wireframe Dashboard')).toBeInTheDocument();
+      // Scoped to this day's column: the (closed) select popup keeps a copy of the label.
+      expect(
+        within(screen.getByTestId('day-column-2026-09-28')).getByText('Wireframe Dashboard')
+      ).toBeInTheDocument();
     });
   });
 
@@ -176,8 +189,15 @@ describe('PlannerView & App Route Integration (PLAN-03, PLAN-04, UX-02, UX-03, U
     const grid = await screen.findByTestId('planner-grid');
     expect(grid).toBeInTheDocument();
 
-    const style = grid.getAttribute('style') || '';
-    expect(style).toMatch(/minmax\(230px,\s*1fr\)/);
-    expect(style).toMatch(/overflow-x:\s*auto/);
+    // The grid contract moved from inline style into `planner-surface.css`; jsdom does not
+    // resolve stylesheet rules into getComputedStyle, so assert the class plus the source rule.
+    expect(grid).toHaveClass('tm-planner-grid');
+    const css = readFileSync(
+      resolve(process.cwd(), 'src/components/planner/planner-surface.css'),
+      'utf8'
+    );
+    const rule = /\.tm-planner-grid\s*{[^}]*}/.exec(css)?.[0] ?? '';
+    expect(rule).toMatch(/repeat\(7,\s*minmax\(230px,\s*1fr\)\)/);
+    expect(rule).toContain('overflow-x: auto');
   });
 });

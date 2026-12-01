@@ -1,17 +1,27 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { message } from 'antd';
 import { useNetworkStatus } from '../../src/hooks/useNetworkStatus';
 import * as AriaLive from '../../src/components/common/AriaLiveRegion';
 
-vi.mock('antd', () => ({
-  message: {
+// The hook reads `useMessage()` from the UI barrel (the App-context hook), not the static
+// `antd.message`, so the stub has to sit on that hook — patching `antd` alone never fires.
+const { messageStub } = vi.hoisted(() => ({
+  messageStub: {
     success: vi.fn(),
     warning: vi.fn(),
     info: vi.fn(),
     error: vi.fn(),
   },
 }));
+
+vi.mock('../../src/components/ui', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/components/ui')>();
+  return {
+    ...actual,
+    useMessage: () => messageStub,
+  };
+});
+
 
 describe('useNetworkStatus hook', () => {
   let announceSpy: ReturnType<typeof vi.spyOn>;
@@ -40,7 +50,7 @@ describe('useNetworkStatus hook', () => {
     });
 
     expect(result.current).toBe(false);
-    expect(message.warning).toHaveBeenCalledWith('Đang làm việc ngoại tuyến, dữ liệu lưu cục bộ');
+    expect(messageStub.warning).toHaveBeenCalledWith('Đang làm việc ngoại tuyến, dữ liệu lưu cục bộ');
     expect(announceSpy).toHaveBeenCalledWith(
       'Đang làm việc ngoại tuyến. Tất cả dữ liệu được lưu an toàn trong máy.'
     );
@@ -55,7 +65,7 @@ describe('useNetworkStatus hook', () => {
     });
 
     expect(result.current).toBe(true);
-    expect(message.success).toHaveBeenCalledWith('Đã kết nối lại mạng');
+    expect(messageStub.success).toHaveBeenCalledWith('Đã kết nối lại mạng');
     expect(announceSpy).toHaveBeenCalledWith(
       'Đã kết nối lại mạng. Ứng dụng đang hoạt động trực tuyến.'
     );

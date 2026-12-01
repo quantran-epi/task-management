@@ -130,6 +130,37 @@ describe('TeamWorkspaceView — team page (AIO-TEAM-01, D-15/D-16/D-19/D-26)', (
     return render(<AiOfficeExplorer db={db} />);
   }
 
+  /**
+   * 56dc98af collapsed the header's settings button into the `⋯` overflow menu
+   * (`data-testid="team-header-more"` → item `Cài đặt nhóm`); the old
+   * `team-header-settings` testid no longer exists.
+   */
+  async function openTeamSettings() {
+    fireEvent.click(await screen.findByTestId('team-header-more'));
+    fireEvent.click(await screen.findByText('Cài đặt nhóm'));
+  }
+
+  /**
+   * A second persisted lead, bypassing `createLead`'s one-seat product cap. The cap itself is
+   * locked at the repo layer (`aiOfficeRepo.test.ts` "keeps one director seat"), so seeding
+   * directly is the fixture-level escape and does not weaken any assertion.
+   */
+  async function seedExtraLead(name: string, role: string, model: string): Promise<AiLead> {
+    const now = new Date().toISOString();
+    const row: AiLead = {
+      id: crypto.randomUUID(),
+      name,
+      role,
+      capability: 'Điều phối dự phòng.',
+      persona: 'Bạn là lead dự phòng.',
+      model,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await db.aiLeads.add(row);
+    return row;
+  }
+
   it('lists one explorer row per seeded team', async () => {
     renderList();
 
@@ -345,14 +376,15 @@ describe('TeamWorkspaceView — team page (AIO-TEAM-01, D-15/D-16/D-19/D-26)', (
     const sidebar = await screen.findByTestId('team-sidebar');
 
     const memberLine = await screen.findByTestId(`member-usage-${employeeRow.agentId}`);
-    // UAT 38: the row shows used/granted + %; the split lives in the tooltip.
-    expect(memberLine).toHaveTextContent('750 / 1,000 · 75%');
+    // 56dc98af made the member row compact: `used / granted` with `k` notation and no percent.
+    // The exact split stays in the row's tooltip and in the meter's aria-label.
+    expect(memberLine).toHaveTextContent('750 / 1k');
     expect(memberLine).toHaveAttribute('title', expect.stringContaining('600 vào / 150 ra'));
     expect(memberLine).toHaveAttribute('title', expect.stringContaining('còn 250'));
 
     const panel = screen.getByTestId('team-budget-panel');
     // The panel reports the GROUP total (4,000 granted), the member row its own share.
-    expect(panel).toHaveTextContent('750 / 4,000 · 19%');
+    expect(panel).toHaveTextContent('750 / 4k · 19%');
     expect(screen.getByTestId('team-usage-line')).toHaveAttribute(
       'title',
       expect.stringContaining('600 vào / 150 ra · còn 3,250')
@@ -370,16 +402,20 @@ describe('TeamWorkspaceView — team page (AIO-TEAM-01, D-15/D-16/D-19/D-26)', (
     await screen.findByTestId('team-sidebar');
 
     const memberLine = await screen.findByTestId(`member-usage-${employeeRow.agentId}`);
-    expect(memberLine).toHaveTextContent('~750');
-    expect(memberLine.querySelector('[aria-label="ước lượng"]')).not.toBeNull();
-    expect(memberLine.querySelector('[title="ước lượng"]')).not.toBeNull();
+    // 56dc98af dropped the standalone `ước lượng` badge; the estimate is now carried by the
+    // `~` prefix on the figure and by the same wording inside the tooltip / meter aria-label.
+    expect(memberLine).toHaveTextContent('~750 / 1k');
+    expect(memberLine).toHaveAttribute('title', expect.stringContaining('đã dùng ~750'));
+    expect(
+      screen.getByRole('progressbar', { name: /đã dùng ~750/ })
+    ).toBeInTheDocument();
   });
 
   it('shows the inherited global threshold in the drawer without storing it (R3-W1)', async () => {
     await db.settings.put({ key: 'ai_budget_warn_threshold_pct', value: 65 });
 
     renderView();
-    fireEvent.click(await screen.findByTestId('team-header-settings'));
+    await openTeamSettings();
 
     const input = (await screen.findByTestId('team-threshold-input')) as HTMLInputElement;
     await waitFor(() => expect(input.value).toBe('65'));
@@ -458,8 +494,15 @@ describe('TeamWorkspaceView — team page (AIO-TEAM-01, D-15/D-16/D-19/D-26)', (
     });
 
     const settledLine = screen.getByTestId(`member-usage-${leadRow.agentId}`);
-    expect(settledLine).toHaveTextContent(settled.usedTokens.toLocaleString());
-    expect(settledLine).toHaveTextContent(settled.budgetTokens.toLocaleString());
+    // The row is compact since 56dc98af (`750 / 1.3k`), so the exact figures are asserted
+    // through the tooltip rather than as thousands-separated text.
+    expect(settledLine).toHaveTextContent(
+      `${settled.usedTokens} / ${(settled.budgetTokens / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })}k`
+    );
+    expect(settledLine).toHaveAttribute(
+      'title',
+      expect.stringContaining(settled.budgetTokens.toLocaleString())
+    );
     // The split and remaining figure live in the tooltip now.
     expect(settledLine).toHaveAttribute(
       'title',
@@ -519,7 +562,7 @@ describe('TeamWorkspaceView — team page (AIO-TEAM-01, D-15/D-16/D-19/D-26)', (
       />
     );
     expect(await screen.findByTestId('team-settings-drawer')).toBeInTheDocument();
-    expect(screen.getByText('Lưu cài đặt')).toBeInTheDocument();
+    expect(screen.getByText('Lưu cài đặt nhóm')).toBeInTheDocument();
     // Phase 37 D-03/D-04: the per-team concurrency limit is editable here.
     expect(screen.getByLabelText('Số nhân viên chạy đồng thời')).toBeInTheDocument();
   });
@@ -614,7 +657,7 @@ describe('TeamWorkspaceView — team page (AIO-TEAM-01, D-15/D-16/D-19/D-26)', (
 
   it('lists roster members with role and removes an employee without touching the lead row', async () => {
     renderView();
-    fireEvent.click(await screen.findByTestId('team-header-settings'));
+    await openTeamSettings();
 
     const members = await listTeamMembers(activeTeam.id, db);
     const employeeRow = members.find((row) => row.role === 'employee')!;
@@ -635,7 +678,7 @@ describe('TeamWorkspaceView — team page (AIO-TEAM-01, D-15/D-16/D-19/D-26)', (
 
   it('adds an agent from the settings drawer, excluding agents already on the roster', async () => {
     renderView();
-    fireEvent.click(await screen.findByTestId('team-header-settings'));
+    await openTeamSettings();
     await screen.findByTestId('team-roster-block');
 
     // Dung Phạm belongs to the other team, so she is the only addable agent.
@@ -651,19 +694,13 @@ describe('TeamWorkspaceView — team page (AIO-TEAM-01, D-15/D-16/D-19/D-26)', (
   });
 
   it('offers every persisted lead and locks the leader control once leaderLockedAt is set', async () => {
-    const secondLead = await createLead(
-      {
-        name: 'Cường Vũ',
-        role: 'Lead dự phòng',
-        capability: 'Điều phối dự phòng.',
-        persona: 'Bạn là lead dự phòng.',
-        model: 'claude-opus-4',
-      },
-      db
-    );
+    // `beforeEach` already owns the one director seat; `createLead` would be refused by the
+    // product cap (locked at aiOfficeRepo.test.ts:455), so the second lead is seeded straight
+    // through Dexie — the same shape `aiTeamRepo.test.ts` `seedLead` uses.
+    const secondLead = await seedExtraLead('Cường Vũ', 'Lead dự phòng', 'claude-opus-4');
 
     renderView();
-    fireEvent.click(await screen.findByTestId('team-header-settings'));
+    await openTeamSettings();
 
     const leaderSelect = await screen.findByRole('combobox', { name: 'Leader' });
     expect(leaderSelect).toBeEnabled();
@@ -711,7 +748,7 @@ describe('TeamWorkspaceView — team page (AIO-TEAM-01, D-15/D-16/D-19/D-26)', (
 
     renderView();
 
-    expect(await screen.findByText('Lượt trước bị gián đoạn')).toBeInTheDocument();
+    expect(await screen.findByText(/Lượt trước bị gián đoạn/)).toBeInTheDocument();
     expect(screen.getByText(/An Nguyễn: Viết đặc tả thanh toán/)).toBeInTheDocument();
   });
 
@@ -747,7 +784,7 @@ describe('TeamWorkspaceView — team page (AIO-TEAM-01, D-15/D-16/D-19/D-26)', (
     renderView();
     await screen.findByTestId('team-transcript-region');
 
-    expect(screen.queryByText('Lượt trước bị gián đoạn')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Lượt trước bị gián đoạn/)).not.toBeInTheDocument();
   });
 
   it('suppresses the interrupted banner while the assigned agent is still running (WR-07)', async () => {
@@ -803,16 +840,16 @@ describe('TeamWorkspaceView — team page (AIO-TEAM-01, D-15/D-16/D-19/D-26)', (
       expect(rows.some((row) => row.messageKind === 'instruction')).toBe(true);
     });
     await waitFor(() => expect(employeeStarted).toBe(true));
-    expect(screen.queryByText('Lượt trước bị gián đoạn')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Lượt trước bị gián đoạn/)).not.toBeInTheDocument();
 
     releaseEmployee!();
     await waitFor(() => expect(screen.getAllByText('Xong.').length).toBeGreaterThan(0));
-    expect(screen.queryByText('Lượt trước bị gián đoạn')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Lượt trước bị gián đoạn/)).not.toBeInTheDocument();
   });
 
   it('shows one error alert when saving group settings fails (WR-12)', async () => {
     renderView();
-    fireEvent.click(await screen.findByTestId('team-header-settings'));
+    await openTeamSettings();
     await screen.findByTestId('team-settings-drawer');
 
     vi.mocked(applyTeamBudgetSettings).mockRejectedValueOnce(new Error('Không tìm thấy nhóm: 1234'));
@@ -828,7 +865,7 @@ describe('TeamWorkspaceView — team page (AIO-TEAM-01, D-15/D-16/D-19/D-26)', (
   it('opens the settings drawer from the workspace header (IN-08b)', async () => {
     renderView();
 
-    fireEvent.click(await screen.findByTestId('team-header-settings'));
+    await openTeamSettings();
 
     expect(await screen.findByTestId('team-settings-drawer')).toBeInTheDocument();
   });
@@ -874,16 +911,7 @@ describe('TeamWorkspaceView — team page (AIO-TEAM-01, D-15/D-16/D-19/D-26)', (
     await db.settings.put({ key: 'ninerouter_api_key', value: 'sk-test' });
     await db.settings.put({ key: 'ninerouter_endpoint', value: 'https://example.invalid/v1' });
 
-    const assignedLead = await createLead(
-      {
-        name: 'Cường Vũ',
-        role: 'Lead dự phòng',
-        capability: 'Điều phối dự phòng.',
-        persona: 'Bạn là lead dự phòng.',
-        model: 'claude-opus-5',
-      },
-      db
-    );
+    const assignedLead = await seedExtraLead('Cường Vũ', 'Lead dự phòng', 'claude-opus-5');
     const empty = await createTeam({ name: 'Nhóm Rỗng' }, db);
 
     const seen: Array<{ agentId: string; model: string; system: string }> = [];
@@ -910,7 +938,7 @@ describe('TeamWorkspaceView — team page (AIO-TEAM-01, D-15/D-16/D-19/D-26)', (
     });
 
     render(<TeamWorkspaceView db={db} teamId={empty.id} createRuntimeDeps={createRuntimeDeps} />);
-    fireEvent.click(await screen.findByTestId('team-header-settings'));
+    await openTeamSettings();
 
     fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'Leader' }));
     fireEvent.click(await screen.findByTitle('Cường Vũ · Lead dự phòng'));
@@ -1000,7 +1028,14 @@ describe('TeamWorkspaceView — team page (AIO-TEAM-01, D-15/D-16/D-19/D-26)', (
       resolve(process.cwd(), 'src', 'workbench', 'EditorArea.tsx'),
       'utf8'
     );
-    expect(source).toContain('<AiOfficeView {...dbProp} />');
+    // e4a77948 retired the `AiOfficeView` tab; the office list now lives in the left tool
+    // window and the workspace opens as its own `team_workspace` tab.
+    const explorer = readFileSync(
+      resolve(process.cwd(), 'src', 'workbench', 'toolwindows', 'LeftToolWindow.tsx'),
+      'utf8'
+    );
+    expect(explorer).toContain('<AiOfficeExplorer db={db} />');
+    expect(source).toContain("case 'team_workspace':");
     expect(source).toContain('<TeamWorkspaceView');
   });
 

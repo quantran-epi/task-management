@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor, fireEvent } from '@testing-library/react';
+import { ThemeAppHolder } from '../../src/components/ui';
+
+// The copy confirmation goes through `useMessage()`, which is an empty object without an
+// `<App>` ancestor (see `ImportPreviewModal.test.tsx` for the same harness gap).
+const render = (ui: React.ReactElement) => rtlRender(<ThemeAppHolder>{ui}</ThemeAppHolder>);
 import 'fake-indexeddb/auto';
 import { NotesView } from '../../src/views/NotesView';
 import { TaskPlannerDatabase } from '../../src/db/index';

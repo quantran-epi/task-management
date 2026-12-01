@@ -247,8 +247,15 @@ describe('ChangeRequestDetailView (ENT-NORM-04)', () => {
     expect(
       screen.getByRole('button', { name: 'link https://example.com/doc' })
     ).toHaveAttribute('title', 'https://example.com/doc');
-    expect(screen.getAllByText(/2026-12-01/).length).toBeGreaterThan(0);
-    expect(screen.getByText(cr.updatedAt.slice(0, 10))).toBeInTheDocument();
+    // The testid sits on the card TITLE (header + count); the reminder rows live in the card
+    // body, so the assertion climbs to the card. A bare text match cannot do this job:
+    // `cr.updatedAt` is "today" and collides with the reminder date.
+    const remindersCard = screen.getByTestId('cr-detail-block-reminders').closest('.ant-card') as HTMLElement;
+    expect(remindersCard.textContent).toContain('2026-12-01');
+    // `cr.updatedAt` is "today", which can equal the fixture's reminder date, so the header
+    // meta is located by its `Cập nhật` label instead of by bare text.
+    const meta = screen.getByText('Cập nhật').parentElement as HTMLElement;
+    expect(meta.textContent).toContain(cr.updatedAt.slice(0, 10));
   }, 30000);
 
   it('renders a stats strip from already-loaded tasks, notes, documents and reminders', async () => {

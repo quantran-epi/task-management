@@ -152,27 +152,27 @@ describe('ConfigProfilesView — defaults-seeded authoring (D-01..D-07)', () => 
     expect(await db.settings.get(CONFIGURATION_PROFILES_SETTING_KEY)).toBeUndefined();
   });
 
-  it('flags machine-specific fields including ghostDevConfig.claudePath with a warning marker', () => {
+  it('flags machine-specific fields with a warning marker, without the Ghost Dev editor', () => {
     render(<ConfigProfilesView db={db} />);
 
     expect(
       document.querySelector('[data-machine-specific-row="github_owner"] [data-machine-specific]')
     ).not.toBeNull();
-    const claudePath = screen.getByLabelText('Ghost Dev claudePath');
-    expect(claudePath).toHaveAttribute('data-machine-specific', 'ghostDevConfig.claudePath');
-    expect(
-      screen.getByTestId('profile-ghost-dev-section').querySelector('[data-machine-specific="ghostDevConfig.claudePath"]')
-    ).not.toBeNull();
+    // d71cd62a hid the Ghost Dev editor, so its section and claudePath input are gone from
+    // the authoring UI; the field itself is still declared in the export schema.
+    expect(screen.queryByTestId('profile-ghost-dev-section')).toBeNull();
+    expect(screen.queryByLabelText('Ghost Dev claudePath')).toBeNull();
   });
 
-  it('renders capacity, Ghost Dev and AI-team template sections', () => {
+  it('renders capacity and AI-team template sections but no Ghost Dev section', () => {
     render(<ConfigProfilesView db={db} />);
 
     expect(screen.getByTestId('profile-capacity-section')).toBeInTheDocument();
-    expect(screen.getByTestId('profile-ghost-dev-section')).toBeInTheDocument();
     expect(screen.getByTestId('profile-ai-team-section')).toBeInTheDocument();
     expect(screen.getByText('Công suất làm việc (capacity)')).toBeInTheDocument();
-    expect(screen.getByText('Ghost Dev config')).toBeInTheDocument();
+    // d71cd62a removed the Ghost Dev editor from the profile authoring UI.
+    expect(screen.queryByTestId('profile-ghost-dev-section')).toBeNull();
+    expect(screen.queryByText('Ghost Dev config')).toBeNull();
     expect(screen.getByLabelText('Team budget warn threshold')).toBeInTheDocument();
     expect(within(screen.getByTestId('profile-ai-team-section')).getByText('Kế thừa global')).toBeInTheDocument();
   });
@@ -183,8 +183,9 @@ describe('ConfigProfilesView — defaults-seeded authoring (D-01..D-07)', () => 
     expect(screen.getByLabelText('9Router endpoint')).toBeInTheDocument();
     expect(screen.getByLabelText('Team budget warn threshold')).toBeInTheDocument();
     expect(screen.getByTestId('profile-capacity-section')).toBeInTheDocument();
-    expect(screen.getByTestId('profile-ghost-dev-section')).toBeInTheDocument();
     expect(screen.getByTestId('profile-ai-team-section')).toBeInTheDocument();
+    // d71cd62a hid the Ghost Dev editor; its absence is part of the current contract.
+    expect(screen.queryByTestId('profile-ghost-dev-section')).toBeNull();
     expect(
       document.querySelector('[data-machine-specific-row="github_owner"] [data-machine-specific]')
     ).not.toBeNull();
@@ -215,7 +216,8 @@ describe('ConfigProfilesView — defaults-seeded authoring (D-01..D-07)', () => 
 
     openPanel('Công suất làm việc (capacity)');
     fireEvent.click(screen.getByRole('button', { name: /Thêm ngoại lệ/ }));
-    fireEvent.change(screen.getByLabelText('Ghost Dev concurrency cap'), { target: { value: '0' } });
+    // d71cd62a removed the Ghost Dev editor, so there is no cap input to drive; the clamp
+    // still runs on save and the default (6, inside 1..12) must survive it unchanged.
     fireEvent.change(screen.getByLabelText('Phút làm việc Thứ Hai'), { target: { value: '2000' } });
     fireEvent.change(screen.getByLabelText('Team concurrency limit'), { target: { value: '0' } });
     fireEvent.change(screen.getByLabelText('Tên profile'), { target: { value: 'Profile tự soạn' } });
@@ -247,7 +249,7 @@ describe('ConfigProfilesView — defaults-seeded authoring (D-01..D-07)', () => 
 
     const config = validation.data.profile.config;
     expect(config.capacityOverrides[0]?.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(config.ghostDevConfig?.concurrencyCap).toBe(1);
+    expect(config.ghostDevConfig?.concurrencyCap).toBe(6);
     expect(config.capacityRules.find((rule) => rule.dayOfWeek === 1)?.workMinutes).toBe(1440);
     expect(config.teamDefaults?.concurrencyLimit).toBe(1);
 
@@ -447,11 +449,12 @@ describe('ConfigProfilesView — defaults-seeded authoring (D-01..D-07)', () => 
     expect(screen.getByLabelText('9Router endpoint')).toBeInTheDocument();
     expect(screen.getByLabelText('Cài đặt thông báo')).toBeInTheDocument();
     expect(screen.getByLabelText('GitHub owner')).toBeInTheDocument();
-    expect(screen.getByLabelText('Ghost Dev claudePath')).toBeInTheDocument();
     expect(screen.getByLabelText('Team budget warn threshold')).toBeInTheDocument();
     expect(screen.getByTestId('profile-capacity-section')).toBeInTheDocument();
-    expect(screen.getByTestId('profile-ghost-dev-section')).toBeInTheDocument();
     expect(screen.getByTestId('profile-ai-team-section')).toBeInTheDocument();
+    // d71cd62a hid the Ghost Dev editor from every tab.
+    expect(screen.queryByLabelText('Ghost Dev claudePath')).toBeNull();
+    expect(screen.queryByTestId('profile-ghost-dev-section')).toBeNull();
   });
 
   it('panel preview JSON của draft đang sửa, không có recipient, secret trống', async () => {

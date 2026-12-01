@@ -1,6 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import React from 'react';
-import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { cleanup, render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
+import { ThemeAppHolder } from '../../src/components/ui';
+
+// `useNotification()`/`useMessage()` read `App.useApp()`; outside <App> they are empty objects
+// and the pull handler throws on `notification.success` before the preview modal can open.
+const render = (ui: React.ReactElement) => rtlRender(<ThemeAppHolder>{ui}</ThemeAppHolder>);
 import { TaskPlannerDatabase } from '../../src/db';
 import { GitHubAuthProvider, useGitHubAuth } from '../../src/context/GitHubAuthContext';
 import { SettingsView } from '../../src/views/SettingsView';
@@ -252,7 +257,8 @@ describe('SettingsView Integration & Offline Independence (SYNC-07, SYNC-05)', (
     expect(screen.getByRole('tab', { name: /Sao lưu & Dữ liệu/i })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Tích hợp Jira/i })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Thông báo/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Trợ lý AI & Ghost Dev/i })).toBeInTheDocument();
+    // d71cd62a hid the Ghost Dev config, so the tab label dropped that half of its name.
+    expect(screen.getByRole('tab', { name: /Trợ lý AI/i })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Remote SSH/i })).toBeInTheDocument();
 
     // defaultActiveTab is still 'capacity' — data cards are NOT mounted by default.
@@ -304,17 +310,17 @@ describe('SettingsView Integration & Offline Independence (SYNC-07, SYNC-05)', (
       'Cấu hình Máy chủ MCP (Model Context Protocol)',
       'Cấu hình Oracle SQLcl (AI Tool Loop)',
       'Cấu hình SSH File System (AI Tool Loop)',
-      'Ghost Dev Agent Configuration',
       'Cấu hình Trợ lý AI (9router API)',
       'Ngưỡng cảnh báo ngân sách token',
       'Quy ước & công cụ AI',
-      'Trợ lý & Ghost Dev',
       'Ngân sách & Knowledge',
     ];
     for (const title of expectedTitles) {
       expect(screen.getByText(title)).toBeInTheDocument();
     }
     expect(screen.getAllByText('Knowledge Server').length).toBeGreaterThan(0);
+    // d71cd62a hid the Ghost Dev configuration; its absence is the contract now.
+    expect(screen.queryByText('Ghost Dev Agent Configuration')).toBeNull();
   }, 20000);
 
   it('keeps ssh-tab cards and section headers mounted after grouping', async () => {

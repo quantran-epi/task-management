@@ -81,6 +81,19 @@ describe('CRExplorer — CR → Task tree (ENT-NORM-04)', () => {
     fireEvent.click(switcher);
   }
 
+  /**
+   * c20d21d6 put tasks under milestone nodes, so a CR's tasks are two levels down: the CR
+   * node expands to `Chưa gán mốc`, and that node expands to the tasks.
+   */
+  async function expandCrToTasks(name: string) {
+    await expandCr(name);
+    const ungrouped = await screen.findByText('Chưa gán mốc');
+    const switcher = ungrouped
+      .closest('.ant-tree-treenode')!
+      .querySelector('.ant-tree-switcher') as HTMLElement;
+    fireEvent.click(switcher);
+  }
+
   it('renders a CR node collapsed, with its tasks as direct children once expanded', async () => {
     await seed();
     render(<CRExplorer db={db} />);
@@ -89,6 +102,12 @@ describe('CRExplorer — CR → Task tree (ENT-NORM-04)', () => {
     expect(screen.queryByText('Attached task')).not.toBeInTheDocument();
 
     await expandCr('Instant Payment');
+    // c20d21d6: the tasks hang off the `Chưa gán mốc` node, so one more level is needed.
+    const ungrouped = await screen.findByText('Chưa gán mốc');
+    const milestoneSwitcher = ungrouped
+      .closest('.ant-tree-treenode')!
+      .querySelector('.ant-tree-switcher') as HTMLElement;
+    fireEvent.click(milestoneSwitcher);
 
     expect(await screen.findByText('Attached task')).toBeInTheDocument();
     expect(await screen.findByText('Unattached task')).toBeInTheDocument();
@@ -122,7 +141,7 @@ describe('CRExplorer — CR → Task tree (ENT-NORM-04)', () => {
     await seed();
     render(<CRExplorer db={db} />);
 
-    await expandCr('Instant Payment');
+    await expandCrToTasks('Instant Payment');
     fireEvent.click(await screen.findByText('Attached task'));
 
     await waitFor(() => {
@@ -205,7 +224,7 @@ describe('CRExplorer — CR → Task tree (ENT-NORM-04)', () => {
   it('task leaf context menu offers detail plus shared actions, with matching targets', async () => {
     await seed();
     render(<ThemeAppHolder><CRExplorer db={db} /></ThemeAppHolder>);
-    await expandCr('Instant Payment');
+    await expandCrToTasks('Instant Payment');
     const task = await screen.findByText('Attached task');
     fireEvent.contextMenu(task, { clientX: 220, clientY: 340 });
 
