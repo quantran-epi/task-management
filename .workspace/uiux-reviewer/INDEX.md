@@ -4,6 +4,15 @@ Cập nhật: 2026-12-01 · Branch `pre-v1.6-baseline` · Coordinator: `task-man
 Vai trò: rà UI/UX, **không sửa code**.
 Rev cuối đã rà: **`329fe9fe`** (Phase 3, 2 HIGH). Rev ZERO gần nhất: `a5424a6d`.
 
+## ▶ CHỐT CUỐI (2026-12-02) — `e8b248bc` → [phase3-final-gate.md](phase3-final-gate.md)
+
+**5/5 ĐẠT, không còn finding chặn.**
+- P3-M1 Esc 2 bước đạt ở 1280 + 375 (cơ chế `chatEscapeAction` ngay tại capture listener — đúng gốc).
+- P3-M5 đạt 360/375/420/480 + drawer 900: `overflowX = 0`, `worstOverModalPx = 0`; nhãn hẹp `2/2`/`✕` nhưng `aria-label` luôn đầy đủ.
+- P3-L2 đạt 375/480/900 (10/10 inside + clickable). 1280 còn **2px** phải stage — **có sẵn từ `a5424a6d`** (`right: 312px` cứng, camera right đứng yên 901 ở cả hai rev), không phải hồi quy.
+- P3-H2 không hồi quy khi nút đổi hình dạng: 110/122/158/206/287px.
+- P3-H1 6.51/6.54 (pixel), P3-L1 `overlap.x = 0` — không bị chạm.
+
 ## ▶ VÒNG CHỐT (2026-12-02) — `666c245e` → [phase3-verify.md](phase3-verify.md)
 
 - **P3-H1 ĐẠT**: pixel thật, fill `#b02a33`/glyph `#ffffff` = **6.51:1**; dark `#ff8289`/`#1d2430` = **6.54:1**. Badge `insideStage` ở 1280/900/480.

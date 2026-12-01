@@ -1,0 +1,474 @@
+{
+  "m1_1280": {
+    "before": {
+      "modal": true,
+      "value": "hoa don",
+      "active": "INPUT"
+    },
+    "a1": {
+      "modal": true,
+      "value": "",
+      "tinted": 0
+    },
+    "a2": {
+      "modal": false
+    },
+    "errors": [],
+    "verdict": "PASS"
+  },
+  "m1_375": {
+    "before": {
+      "modal": true,
+      "value": "hoa don",
+      "active": "INPUT"
+    },
+    "a1": {
+      "modal": true,
+      "value": "",
+      "tinted": 0
+    },
+    "a2": {
+      "modal": false
+    },
+    "errors": [],
+    "verdict": "PASS"
+  },
+  "bar_360": {
+    "inputW": 110,
+    "overflowX": 0,
+    "worstOverModalPx": 0,
+    "countVisible": "2/2",
+    "countAria": "2 kết quả",
+    "countAriaLive": "polite",
+    "clearVisible": "✕",
+    "clearAria": "Xoá tìm kiếm",
+    "barH": 94,
+    "errors": [],
+    "verdict": "PASS"
+  },
+  "bar_375": {
+    "inputW": 122,
+    "overflowX": 0,
+    "worstOverModalPx": 0,
+    "countVisible": "2/2",
+    "countAria": "2 kết quả",
+    "countAriaLive": "polite",
+    "clearVisible": "✕",
+    "clearAria": "Xoá tìm kiếm",
+    "barH": 94,
+    "errors": [],
+    "verdict": "PASS"
+  },
+  "bar_420": {
+    "inputW": 158,
+    "overflowX": 0,
+    "worstOverModalPx": 0,
+    "countVisible": "2/2",
+    "countAria": "2 kết quả",
+    "countAriaLive": "polite",
+    "clearVisible": "✕",
+    "clearAria": "Xoá tìm kiếm",
+    "barH": 64,
+    "errors": [],
+    "verdict": "PASS"
+  },
+  "bar_480": {
+    "inputW": 206,
+    "overflowX": 0,
+    "worstOverModalPx": 0,
+    "countVisible": "2 kết quả",
+    "countAria": "2 kết quả",
+    "countAriaLive": "polite",
+    "clearVisible": "Xoá tìm",
+    "clearAria": "Xoá tìm kiếm",
+    "barH": 64,
+    "errors": [],
+    "verdict": "PASS"
+  },
+  "cam_375": {
+    "total": 10,
+    "clickable": 10,
+    "fullyInside": 10,
+    "items": [
+      {
+        "t": "🌗 Giờ",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "💬 Chat2",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "💬 Chat",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "OV",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "↶",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "↷",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "+",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "KPI",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "Top",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "F",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      }
+    ],
+    "errors": []
+  },
+  "cam_480": {
+    "total": 10,
+    "clickable": 10,
+    "fullyInside": 10,
+    "items": [
+      {
+        "t": "🌗 Giờ",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "💬 Chat2",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "💬 Chat",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "OV",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "↶",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "↷",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "+",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "KPI",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "Top",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "F",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      }
+    ],
+    "errors": []
+  },
+  "cam_900": {
+    "total": 10,
+    "clickable": 10,
+    "fullyInside": 10,
+    "items": [
+      {
+        "t": "🌗 Giờ",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "💬 Chat2",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "💬 Chat",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "OV",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "↶",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "↷",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "+",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "KPI",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "Top",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "F",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      }
+    ],
+    "errors": []
+  },
+  "cam_1280": {
+    "total": 10,
+    "clickable": 10,
+    "fullyInside": 9,
+    "items": [
+      {
+        "t": "🌗 Giờ",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "💬 Chat2",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "💬 Chat",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "OV",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "↶",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "↷",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "+",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "KPI",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "Top",
+        "hit": true,
+        "outR": 0,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      },
+      {
+        "t": "F",
+        "hit": true,
+        "outR": 2,
+        "outB": 0,
+        "outL": 0,
+        "outT": 0
+      }
+    ],
+    "errors": []
+  },
+  "badge_light": {
+    "rect": {
+      "x": 663.90625,
+      "y": 256.5,
+      "w": 13,
+      "h": 13
+    },
+    "text": "2",
+    "insideStage": true,
+    "labelOverlapX": 0,
+    "labelOverlapY": 4.5,
+    "fill": "#b02a33",
+    "glyph": "#ffffff",
+    "contrast": 6.51,
+    "errors": [],
+    "verdict": "PASS"
+  },
+  "badge_dark": {
+    "rect": {
+      "x": 663.90625,
+      "y": 256.5,
+      "w": 13,
+      "h": 13
+    },
+    "text": "2",
+    "insideStage": true,
+    "labelOverlapX": 0,
+    "labelOverlapY": 4.5,
+    "fill": "#ff8289",
+    "glyph": "#1d2430",
+    "contrast": 6.54,
+    "errors": [],
+    "verdict": "PASS"
+  }
+}
