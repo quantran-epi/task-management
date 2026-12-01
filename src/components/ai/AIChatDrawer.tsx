@@ -129,6 +129,7 @@ import {
 import type { ChatTab } from '../../types/models';
 import { turnStatusForPaint, type TabRuntimeErrorCode, type TabRuntimePatch, type TabRuntimeStatus } from './runtime/tabTypes';
 import { stageLabelFor } from './runtime/useChatTurn';
+import { assertConversationScope, TURN_OWNER_MISMATCH } from './runtime/turnOwner';
 import { aiTurnManager, ACTIVE_AI_STATUSES } from '../../services/ai/aiTurnManager';
 import { cancelToolCall } from '../../services/sshService';
 
@@ -1589,6 +1590,19 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     }
 
     const effectiveScope = overrideScope ?? currentScope;
+    // A team transcript belongs to `teamRunCoordinator`, never to this drawer's registry. The
+    // scope can arrive from two unvalidated sources (popout hash, persisted localStorage), so
+    // the refusal lives here at the send path: no queue entry, no half-started turn — just a
+    // toast. See `turnOwner.ts`.
+    try {
+      assertConversationScope(effectiveScope.type);
+    } catch (error) {
+      if ((error as { code?: string }).code === TURN_OWNER_MISMATCH) {
+        appMessage.error('Phạm vi này do team coordinator sở hữu, không gửi từ khung chat được.');
+        return;
+      }
+      throw error;
+    }
     // The tab the user is looking at owns the turn. Reading the live ref avoids a send landing on
     // the previous tab while its durable active pointer is still being written.
     const visibleTab =

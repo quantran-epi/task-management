@@ -15,12 +15,20 @@ import {
   isTurnAbortedError,
   type ConversationRuntimeRegistry,
 } from './conversationRuntimeRegistry';
+import type { ChatScopeType } from '../../../types/models';
+import { assertConversationScope } from './turnOwner';
 
 export interface UseChatTurnOptions {
   scopeKey: string;
   deps: Omit<ChatTurnRuntimeDeps, 'onStatus' | 'onDelta'>;
   /** When true, the turn continues executing in the background across view switches and unmounts */
   background?: boolean;
+  /**
+   * Scope type of `scopeKey`. Optional because the key alone (`conversation:<id>`) cannot be
+   * mapped back to a `ChatScopeType`; a host that knows it passes it and gets the ownership
+   * guard before any queue entry is created.
+   */
+  scopeType?: ChatScopeType;
 }
 
 export interface UseChatTurnResult {
@@ -70,7 +78,7 @@ const ABORTED_OUTCOME: ChatTurnOutcome = { phase: 'aborted', requestId: '', user
  * Stop or app exit. Deps are dereferenced through a ref at call time, so a host that
  * rebuilds callbacks every render keeps them live.
  */
-export function useChatTurn({ scopeKey, deps, background = false }: UseChatTurnOptions): UseChatTurnResult {
+export function useChatTurn({ scopeKey, deps, background = false, scopeType }: UseChatTurnOptions): UseChatTurnResult {
   const depsRef = useRef(deps);
   depsRef.current = deps;
 
@@ -158,6 +166,9 @@ export function useChatTurn({ scopeKey, deps, background = false }: UseChatTurnO
 
   const start = useCallback(
     async (request: ChatTurnRequest): Promise<ChatTurnOutcome> => {
+      // Refuse a coordinator-owned scope before `submit`, so a team turn can never acquire a
+      // queue slot here. No-op when the host did not declare its scope type.
+      if (scopeType !== undefined) assertConversationScope(scopeType);
       const clientTurnId = request.clientTurnId ?? crypto.randomUUID();
       if (background) {
         aiTurnManager.registerTurn({
@@ -177,7 +188,7 @@ export function useChatTurn({ scopeKey, deps, background = false }: UseChatTurnO
         throw error;
       }
     },
-    [background, key, registry, scopeKey, viewId]
+    [background, key, registry, scopeKey, scopeType, viewId]
   );
 
   const retry = useCallback(async (): Promise<ChatTurnOutcome> => {

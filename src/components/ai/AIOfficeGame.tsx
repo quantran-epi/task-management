@@ -1153,6 +1153,8 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
           },
         }
       );
+      // Game threads are `scopeType: 'game'`, which `turnOwner.ts` maps to the conversation
+      // registry — this submit is the correct owner, not a violation of the team rule.
       const outcome = await registry.submit(key, prepared.prepare, {
         createDeps: () => prepared.deps,
         viewId: 'game-modal',
