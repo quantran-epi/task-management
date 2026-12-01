@@ -704,3 +704,15 @@ thành công — cần khảo sát mọi call site trước.
 Case hành vi `tests/ai/turnOwnerGuard.test.tsx` — design Rev 3 chỉ có structural pin, và mutation chứng
 minh structural pin **không phân biệt** guard hoạt động với guard bị xoá. Đây là lỗ hổng thật của design,
 bổ sung đúng chỗ.
+
+## ĐÍNH CHÍNH SỐ ĐO ĐĨA: export chỉ tốn ~32MB, không phải 888MB
+Suốt đêm tôi (và worker) lo đĩa vì `du -sh /tmp/xN` báo ~888MB. **Sai.** Đo thực nghiệm:
+```
+before=$(df -k / | tail -1 | awk '{print $4}'); dựng export; after=...
+df báo tốn 32MB, xoá thu lại 31MB, trong khi du báo 888MB
+```
+Lý do: `cp -al node_modules` là **hardlink** — `du` đếm mỗi inode một lần cho mỗi tên, nhưng đĩa chỉ có
+một bản. Cái tốn thật chỉ là `src/` + `tests/` (~32MB).
+⇒ Từ giờ ước lượng đĩa bằng `df`, không bằng `du` trên thư mục hardlink. Các quyết định "ngưỡng 2GB"
+dùng `df` đúng, nhưng con số chi phí export phải là ~32MB.
+Ghi chú: `/tmp` tổng chỉ 0B theo `du` (hardlink), nhưng thực tế có vài MB file lẻ của worker.
