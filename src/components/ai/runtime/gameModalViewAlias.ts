@@ -29,6 +29,10 @@ export function useGameModalViewAlias(
       registry.releaseView(key, GAME_MODAL_VIEW_ID);
       return undefined;
     }
+    // Re-open with the SAME key does not re-run `subscribeUiSignal` (its deps are [registry, key]),
+    // so nothing re-adds the alias that the close released — `viewsOf` would stay empty forever.
+    // Re-attach explicitly. This must not go through `get()`: that throws when deps are absent.
+    registry.retainView(key, GAME_MODAL_VIEW_ID);
     return () => registry.releaseView(key, GAME_MODAL_VIEW_ID);
   }, [registry, key, active]);
 }

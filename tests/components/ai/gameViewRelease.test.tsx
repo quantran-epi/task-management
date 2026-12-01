@@ -113,6 +113,23 @@ describe('game modal view alias', () => {
     expect(registry.viewsOf(KEY)).toContain(VIEW);
   });
 
+  it('re-attaches the alias on close → reopen with the same key (MEDIUM-2)', () => {
+    // `subscribeUiSignal` deps are [registry, key], so a reopen with the SAME key does not
+    // re-subscribe and nothing re-adds the alias the close released: `viewsOf` stayed empty.
+    const { registry } = setup();
+    const { rerender } = renderHook(
+      ({ open }: { open: boolean }) => useGameModalViewAlias(registry, KEY, open),
+      { initialProps: { open: true } }
+    );
+    expect(registry.viewsOf(KEY)).toContain(VIEW);
+
+    rerender({ open: false });
+    expect(registry.viewsOf(KEY)).not.toContain(VIEW);
+
+    rerender({ open: true });
+    expect(registry.viewsOf(KEY), 'mở lại phải có alias trở lại').toContain(VIEW);
+  });
+
   it('is called by the game shell, on the same alias constant it subscribes with', () => {
     // The component cannot render here, so the wiring is pinned on source text. Both halves use
     // the exported constant, or the two names could drift apart silently.
