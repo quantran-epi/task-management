@@ -67,9 +67,10 @@ Hệ quả thật (không chỉ nhấp nháy): bấm nút đó lúc này thì l�
 
 Bấm dismiss khi một lượt **vừa** ghi checkpoint mới (chuyển tab liên tục) ⇒ xoá marker của lượt mới. Cùng họ HIGH-1 cũ; repo đã có `clearChatTabCheckpointIfOwned(tabId, requestId)` — dùng nó với `requestId` của tab (đọc trước khi xoá) sẽ đúng ngữ nghĩa "bỏ dấu **này**". Hiện tại chỉ LOW vì cửa sổ rất hẹp, nhưng helper đã có sẵn nên sửa gần như miễn phí.
 
-## LOW-2 — `ad0bc379` camera/minimap: đúng hướng, còn 2 chỗ chưa dẫn xuất
+## LOW-2 — `ad0bc379` camera/minimap: **ĐÍNH CHÍNH — 321px ĐÚNG** (đo lại, xem §Đo ở cuối)
 
-- `--ai-office-side-w: 321px` = 320 flex-basis + 1px `border-left` **chỉ đúng khi** `box-sizing: border-box` áp lên `.ai-office-game__side`. Repo **không** có reset `* { box-sizing }` toàn cục (chỉ 11 khai báo rời rạc, không có selector universal; antd chỉ áp cho class `ant-*`). Nếu ai bỏ/di chuyển khai báo `box-sizing` hiện có thì rail thành 322px và lỗi 9px quay lại **im lặng** (test chỉ so chuỗi CSS, không đo). Đề nghị: thêm `box-sizing: border-box` ngay trong rule `.ai-office-game__side`, hoặc `calc(320px + 1px)` với comment, để con số 321 có nguồn tại chỗ.
+- **Rút phần sai**: tôi viết "`321px` chỉ đúng khi `box-sizing: border-box`". Đo thật trên build HEAD: `.ai-office-game__side` có `getComputedStyle().boxSizing === 'content-box'` và `getBoundingClientRect().width === 321` ⇒ 321 **chính là chiều rộng thật** của rail (320 content + 1px border). Reset ở `workbench-tokens.css:90-97` chỉ áp `html, body, #root`, `box-sizing` không kế thừa xuống rail. Coordinator đúng, uiux-reviewer đúng.
+- Phần **còn lại** (LOW, không chặn): con số 321 đang **phụ thuộc ngầm** vào việc rail là content-box. Một `box-sizing: border-box` thêm vào rail (như bản WIP từng có) làm rail 320 ⇒ child absolute lùi 1px. Test `aiOfficeGameFlowV3` chỉ so chuỗi CSS, không đo. Một dòng `border-box` + `calc(320px + 1px)`, hoặc đổi hẳn sang border-box + 320 (như WIP), đều đóng được — nhưng **HEAD hiện tại (321, content-box) đang cho số đo đúng**, nên không phải finding chặn.
 - `right: 130px` của `.ai-office-game__toasts` (`aiOfficeGame.css:464`) vẫn là số viết tay, **chồng vùng rail 321px** (130 < 321). Nó không phải finding mới (không nằm trong sweep lần này), nhưng là số cùng họ vừa sửa — nếu sweep đang mở thì nên gom luôn, không thì ghi backlog để lần sau không tưởng là đã sạch.
 - Nhánh `max-width: 900px` **không bị ảnh hưởng**: block đó set `left: 8px; right: auto; max-width: calc(100% - 16px)` cho camera và `display: none` cho minimap ⇒ đè hết. Đúng như coordinator hỏi.
 
@@ -99,3 +100,80 @@ Bấm dismiss khi một lượt **vừa** ghi checkpoint mới (chuyển tab li�
 1. BLOCKER-1 phải sửa + 1 case bàn phím (mutation: bỏ `stopPropagation`/guard ⇒ đỏ).
 2. MEDIUM-1 cùng chỗ sửa; assert `Delete` trên nút không đóng tab.
 3. MEDIUM-2: hoặc chấp nhận và ghi trần trong code, hoặc ẩn nút khi lượt đang chạy.
+
+---
+
+# VÒNG 2 — đo lại sau `fe2f478b`/`c619939e` (2026-12-02 06:40)
+
+Export sạch `git archive c619939e` (HEAD lúc đo), `cp -al node_modules`. Suite scoped: `ChatTabBar` + `chatTabCheckpoint` **35/35**, `aiOfficeGameFlowV3` + `ChatTabBar` + `chatTabCheckpoint` **40/40**; `tsc`/`eslint` chưa chạy lại sau `c619939e` (chỉ đổi thứ tự một dòng). Export đã xoá, `df -k /` = 20.6GB trống.
+
+## 1. Trả lời bằng số đo — rail 321px ĐÚNG, nguồn 9px là `right: 312px` cũ
+
+Đo trên Chrome thật (`playwright`, `channel:'chrome'`, build production `dist` tại `c619939e`, viewport 1280×900, mở AI Office 3D):
+
+```
+.ai-office-game__side  boxSizing = 'content-box'
+                        computed width = '320px'   ← content
+                        getBoundingClientRect().width = 321   ← + 1px border-left
+                        offsetWidth = 321
+.ai-office-game__stage rect.right = 892
+.ai-office-game__camera rect.right = 885   ⇒ cách rail 7px (đúng chủ ý), KHÔNG tràn
+window.innerWidth = 1280, docOffsetWidth = 1280 ⇒ không scrollbar
+```
+
+⇒ `--ai-office-side-w: 321px` **đúng**; `border-box` **không** áp lên rail (`html, body, #root` reset không kế thừa). Tôi rút phần sai của LOW-2.
+
+Nguồn con số `stageRight 892 / camRight 901` mà coordinator đo được: **CSS của commit trước `ad0bc379`**, không phải của build hiện tại. Tôi tái hiện bằng cách tiêm `right: 312px` vào chính build HEAD:
+
+| width | HEAD camRight | + `right:312px` | stageRight | tràn |
+|---|---|---|---|---|
+| 960 | 565 | 581 | 572 | **+9** |
+| 1000 | 605 | 621 | 612 | **+9** |
+| 1100 | 705 | 721 | 712 | **+9** |
+| **1280** | **885** | **901** | **892** | **+9** ← khớp số coordinator |
+| 1440 | 1045 | 1061 | 1052 | **+9** |
+| 1680 | 1285 | 1301 | 1292 | **+9** |
+| 1920 | 1525 | 1541 | 1532 | **+9** |
+
+`right: 312px` = rail 321 + 7 gap − 16 sai. `ad0bc379` thay bằng `calc(321px + 7px)` ⇒ hết tràn. Minimap dùng cùng calc ⇒ cùng kết quả. Đo hết 7 mốc: camRight luôn = stageRight − 7.
+
+## 2. Câu hỏi ARIA — nút đóng tab cũ `tabIndex={-1}` + không `onKeyDown`: **hành vi chuẩn APG**, không phải thiếu sót
+
+Trích **WAI-ARIA Authoring Practices, Tabs Pattern → Keyboard Interaction** (https://www.w3.org/WAI/ARIA/apg/patterns/tabs/):
+
+> "For the tab list: **Tab**: When focus moves into the tab list, places focus on the active tab element. When the tab list contains the focus, **moves focus to the next element in the page tab sequence outside the tablist**, which is the tabpanel unless the first element containing meaningful content inside the tabpanel is focusable."
+
+> "**Delete** (Optional): If deletion is allowed, deletes (closes) the current tab element and its associated tab panel, sets focus on the tab following the tab that was closed… As an alternative to Delete, or in addition to supporting Delete, the delete function is available in a context menu."
+
+Tức chuẩn yêu cầu tablist là **một** điểm dừng Tab duy nhất; hành động đóng tab phải là phím **trên chính tab** (Delete) hoặc menu ngữ cảnh, **không** phải control con riêng trong tab order. Vậy nút "Đóng tab" `tabIndex={-1}` + đóng bằng `Delete` trên tab là **đúng APG**. Nó vẫn chiếm chỗ trong accessibility tree (probe CDP AX tree: `button "Đóng tab"` vẫn xuất hiện, tab có `focusable: true`), chỉ không nằm trong Tab order.
+
+Đo thêm để chắc: `Tab` từ tab ⇒ focus rời tablist (BODY), đúng câu "moves focus to the next element outside the tablist"; với `tabIndex=0` thì Tab dừng giữa tablist — sai chuẩn.
+
+⇒ **Kết luận cho worker**: nút cũ là chuẩn, nhưng **ĐỪNG bảo worker "làm y hệt nút cũ" mà không nói hệ quả**. Hệ quả của `tabIndex={-1}`: bấm được bằng **chuột** và bằng **screen reader điều hướng theo AX tree**, nhưng **không tới được bằng Tab thuần**. Với nút bỏ dấu gián đoạn, muốn người bàn phím dùng được **mà vẫn đúng APG** thì cần **một phím trên tab** (ví dụ `Delete` đã đóng tab — cần phím riêng, hoặc dời "bỏ dấu" vào menu ngữ cảnh/aria-describedby), **không** đưa nút con vào tab order.
+
+Bản WIP/HEAD hiện tại chọn **ngược chuẩn**: `tabIndex={isActive ? 0 : -1}` trên nút con ⇒ thêm 1 tab-stop trong tablist khi tab active. Không phải lỗi chặn (nó Tab tới được, đúng hơn là "không tới được"), nhưng **không phải APG** và tab không active vẫn có `-1` (đúng) — chỉ tab active sinh stop phụ. Comment trong code nói "`-1` cho mọi tab sẽ khiến marker không có đường bàn phím" — **lập luận đó sai theo APG**: đường đúng là phím trên tab, không phải đưa control con vào tab order.
+
+## 3. Rà `fe2f478b` + `c619939e` — nghiệm thu 3 finding của tôi
+
+| Finding | Sửa | Mutation tự chạy | Verdict |
+|---|---|---|---|
+| **BLOCKER-1** Enter/Space bị tab nuốt, Delete đóng tab | `if (e.target !== e.currentTarget) return;` (`ChatTabBar.tsx:525`) | **M1** bỏ guard ⇒ đỏ 2 case (`Enter and Space…`, `Delete/Backspace…`) | **ĐÓNG** |
+| **MEDIUM-2** badge nhấp nháy + dismiss xoá marker lượt đang chạy | `liveTurnIdsRef` + `tabStatusFor` (`ChatTabBar.tsx:59-66`, `AIChatDrawer.tsx:1928,1387`) | **M2** bỏ `&& !isLive` ⇒ đỏ `a marker owned by a live turn…` | **ĐÓNG** (integration case có; nhưng xem §4) |
+| **LOW-1** dismiss xoá mù marker | `clearChatTabCheckpointIfOwned(tabId, tab.checkpoint.requestId)` | **M5** trả `updateChatTab(… undefined)` ⇒ **XANH 35/35** | **CODE ĐÚNG, TEST KHÔNG CÓ RĂNG** |
+
+## 4. Test-teeth còn thiếu (không phải bug — ghi để không tưởng đã khoá)
+
+Đo trên export `c619939e`, mỗi mutation chạy từng lần:
+
+| Mutation | Kết quả | Nghĩa |
+|---|---|---|
+| **M3** `AIChatDrawer` luôn truyền `checkpointIsLive = false` | **XANH 11/11** | Case "a marker owned by a live turn…" chỉ chứng minh `turnStatus === 'preparing'` che badge (early-return trong `tabStatusFor`), **không** chứng minh `isLive`. Nếu bỏ `liveTurnIdsRef` khỏi drawer, integration vẫn xanh. Unit case trong `ChatTabBar.test.tsx` (M2) mới là cái bắt được. |
+| **M4** dời `liveTurnIdsRef.current.add()` xuống **sau** `await markCheckpoint` (đúng là revert `c619939e`) | **XANH 11/11** | Cửa sổ flicker ~1 framework tick mà `c619939e` đóng lại **không có test nào bắt**. Comment trong code nói đúng lý do, nhưng không có gì chặn người sau đảo lại. |
+| **M5** xoá mù (LOW-1) | **XANH 35/35** | `handleDismissInterrupted` dùng đúng helper, nhưng không có case "dismiss khi row đã mang requestId khác". |
+
+Không cái nào chặn release: code hiện tại đúng cả 3. Nhưng "đã sửa" khác "đã khoá" — nếu muốn khoá thì cần (a) integration case khẳng định `screen.queryByLabelText(/Bỏ dấu gián đoạn/)` là null **trong lúc turn đang chạy và checkpoint còn đó** (đã có) **cộng** assert `tabStatuses` không phải `interrupted` khi `isLive` — muốn vậy phải cho drawer lộ `liveTurnIdsRef` ra test, hoặc (b) chấp nhận và không tuyên bố "đã có test".
+
+## 5. `tc`/`eslint` sau `c619939e`?
+
+Chưa chạy lại (chỉ đảo thứ tự 1 dòng so với `fe2f478b` nơi tôi đã chạy `tsc rc=0` trước khi HEAD nhảy). Nếu cần chốt sạch, chạy `npx tsc --noEmit` trên export `c619939e`.
+
