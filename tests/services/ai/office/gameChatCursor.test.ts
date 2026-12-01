@@ -5,8 +5,10 @@ import { TaskPlannerDatabase } from '../../../../src/db';
 import {
   advanceGameChatCursor,
   clearGameChatCursor,
+  countUnreadGameChat,
   gameChatCursorKey,
   markGameChatRead,
+  newestGameChatRow,
   readGameChatCursor,
 } from '../../../../src/services/ai/office/gameChatCursor';
 import { createTeam, deleteTeam } from '../../../../src/db/repositories/aiTeamRepo';
@@ -115,5 +117,62 @@ describe('game chat read cursor', () => {
     // And the explicit helper is the same key the cascade used.
     await clearGameChatCursor(db, thread.id);
     expect(await readGameChatCursor(db, thread.id)).toBeNull();
+  });
+});
+
+describe('unread count and newest row', () => {
+  let db: TaskPlannerDatabase;
+
+  beforeEach(async () => {
+    db = new TaskPlannerDatabase('test-game-unread-' + Math.random().toString(36).slice(2));
+    await db.open();
+  });
+
+  afterEach(async () => {
+    await db.delete();
+  });
+
+  const rows = [
+    { role: 'user' as const, id: 'u1', createdAt: '2026-12-01T09:00:00Z' },
+    { role: 'agent' as const, id: 'a1', createdAt: '2026-12-01T09:01:00Z' },
+    { role: 'user' as const, id: 'u2', createdAt: '2026-12-01T09:02:00Z' },
+    { role: 'agent' as const, id: 'a2', createdAt: '2026-12-01T09:03:00Z' },
+  ];
+
+  it('counts agent rows only — the user’s own message is not news', () => {
+    expect(countUnreadGameChat(rows, null)).toBe(2);
+  });
+
+  it('counts only rows after the cursor', () => {
+    expect(countUnreadGameChat(rows, { messageId: 'a1', at: '2026-12-01T09:01:00Z' })).toBe(1);
+    expect(countUnreadGameChat(rows, { messageId: 'a2', at: '2026-12-01T09:03:00Z' })).toBe(0);
+  });
+
+  it('uses createdAt when it disagrees with id order', () => {
+    // 'zzz' sorts AFTER 'aaa' but its message is OLDER, so it is already read.
+    const tricky = [
+      { role: 'agent' as const, id: 'zzz', createdAt: '2026-12-01T09:00:00Z' },
+      { role: 'agent' as const, id: 'aaa', createdAt: '2026-12-01T10:00:00Z' },
+    ];
+    expect(countUnreadGameChat(tricky, { messageId: 'zzz', at: '2026-12-01T09:00:00Z' })).toBe(1);
+  });
+
+  it('skips rows with no id rather than guessing a position', () => {
+    const partial = [
+      { role: 'agent' as const, id: undefined, createdAt: '2026-12-01T09:00:00Z' },
+      { role: 'agent' as const, id: 'a1', createdAt: '2026-12-01T09:01:00Z' },
+    ];
+    expect(countUnreadGameChat(partial, null)).toBe(1);
+  });
+
+  it('finds the newest positioned row by (createdAt, id), ignoring undated and id-less rows', () => {
+    expect(newestGameChatRow(rows)).toEqual({ messageId: 'a2', createdAt: '2026-12-01T09:03:00Z' });
+    expect(
+      newestGameChatRow([
+        { role: 'agent' as const, id: 'dated', createdAt: '2026-12-01T09:00:00Z' },
+        { role: 'agent' as const, id: 'undated', createdAt: undefined },
+        { role: 'agent' as const, id: undefined, createdAt: '2026-12-01T23:00:00Z' },
+      ])
+    ).toEqual({ messageId: 'dated', createdAt: '2026-12-01T09:00:00Z' });
   });
 });

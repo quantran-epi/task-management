@@ -94,3 +94,38 @@ export async function markGameChatRead(
   if (!input.threadId || !input.chatOpen || !input.atBottom || !input.newest) return;
   await advanceGameChatCursor(db, input.threadId, input.newest);
 }
+
+/**
+ * How many rows the user has not seen. Counts the `broadcast` channel only: every directed
+ * channel is a filtered copy of it, so counting those would multiply the same message by the
+ * number of agents. Rows the user wrote are excluded — their own message is not "news".
+ */
+export function countUnreadGameChat(
+  rows: readonly { role: 'user' | 'agent'; createdAt?: string | undefined; id?: string | undefined }[],
+  cursor: GameChatCursor | null
+): number {
+  let count = 0;
+  for (const row of rows) {
+    if (row.role !== 'agent') continue;
+    // A row without an id cannot be positioned against the cursor; treating it as read keeps the
+    // badge honest (it can only under-count, never invent an unread message).
+    if (!row.id) continue;
+    if (cursor && !isAfter({ at: row.createdAt ?? '', messageId: row.id }, cursor)) continue;
+    count += 1;
+  }
+  return count;
+}
+
+/** The newest positioned row of a channel, for the "mark read" write. */
+export function newestGameChatRow<T extends { createdAt?: string | undefined; id?: string | undefined }>(
+  rows: readonly T[]
+): { messageId: string; createdAt?: string | undefined } | null {
+  let best: T | null = null;
+  for (const row of rows) {
+    if (!row.id) continue;
+    if (!best || isAfter({ at: row.createdAt ?? '', messageId: row.id }, { at: best.createdAt ?? '', messageId: best.id! })) {
+      best = row;
+    }
+  }
+  return best ? { messageId: best.id!, createdAt: best.createdAt } : null;
+}

@@ -433,6 +433,8 @@ export interface GameChatMessage {
   text: string;
   agentId?: string | undefined;
   id?: string | undefined;
+  /** Durable `createdAt`; present only on DB-projected rows. Ordering key for the read cursor. */
+  createdAt?: string | undefined;
 }
 
 /**
@@ -443,7 +445,13 @@ export interface GameChatMessage {
  * read cursor (which speaks in message ids) can compare positions without re-reading the DB.
  */
 export function projectGameChatHistory(
-  rows: readonly { id: string; role: string; content: string; agentId?: string | undefined }[],
+  rows: readonly {
+    id: string;
+    role: string;
+    content: string;
+    agentId?: string | undefined;
+    createdAt?: string | undefined;
+  }[],
   agentIds: readonly string[]
 ): Record<string, GameChatMessage[]> {
   const next: Record<string, GameChatMessage[]> = { broadcast: [] };
@@ -455,8 +463,14 @@ export function projectGameChatHistory(
     // user sends, because their own row would carry no position.
     const turn: GameChatMessage =
       row.role === 'user'
-        ? { role: 'user', text, id: row.id }
-        : { role: 'agent', text, id: row.id, ...(row.agentId ? { agentId: row.agentId } : {}) };
+        ? { role: 'user', text, id: row.id, createdAt: row.createdAt }
+        : {
+            role: 'agent',
+            text,
+            id: row.id,
+            createdAt: row.createdAt,
+            ...(row.agentId ? { agentId: row.agentId } : {}),
+          };
     next.broadcast!.push(turn);
     if (row.role === 'user') {
       for (const agentId of agentIds) (next[agentId] ??= []).push(turn);

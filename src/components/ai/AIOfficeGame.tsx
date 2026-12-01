@@ -27,7 +27,8 @@ import {
 import { APPROVAL_CONFLICT_COPY, isApprovalAlreadyPending } from './runtime/approvalConflict';
 import { GAME_MODAL_VIEW_ID, useGameModalViewAlias } from './runtime/gameModalViewAlias';
 import type { TeamRunSnapshot } from '../../services/ai/office/teamRunCoordinator';
-import { Alert, Button, Tooltip } from '../ui';
+import { Alert, Badge, Button, Tooltip } from '../ui';
+import { useGameChatUnread } from './useGameChatUnread';
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
   NOTIFICATION_SETTINGS_KEY,
@@ -355,6 +356,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const closeChatModalRef = useRef<() => void>(() => undefined);
   const [chatChannel, setChatChannel] = useState<string>('broadcast');
   const [chatHistory, setChatHistory] = useState<Record<string, GameChatMessage[]>>({});
+  const chatLogRef = useRef<HTMLDivElement>(null);
   const [chatDraft, setChatDraft] = useState('');
   const [chatError, setChatError] = useState('');
   const [conflictNotice, setConflictNotice] = useState(false);
@@ -363,6 +365,15 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   const [gameThreadId, setGameThreadId] = useState<string | null>(null);
   // One shared registry per db; the game only attaches a view alias to its conversation.
   const registry = useMemo(() => acquireSharedRegistry(db), [db]);
+  // Badge đếm tin agent trên kênh `broadcast` (các kênh directed là bản sao lọc) và ghi vị trí
+  // đã đọc khi modal mở + log ở đáy. Xem `useGameChatUnread`.
+  const { unread: chatUnread, onLogScroll: onChatLogScroll } = useGameChatUnread({
+    db,
+    threadId: gameThreadId,
+    chatOpen,
+    logRef: chatLogRef,
+    rows: chatHistory.broadcast ?? [],
+  });
   // Per-submit host controller (L3): the adapter's P3 compaction receives this signal, so Stop
   // can abort a compaction LLM call instead of waiting out its 10s bound.
   const gameAbortRef = useRef<AbortController | null>(null);
@@ -2663,6 +2674,19 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
         <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('kpi')} title="Bảng KPI">KPI</button>
         <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('top')} title="Nhìn từ trên">Top</button>
         <button type="button" onClick={() => { const id = hoverAgentId; if (id) window.__aiOfficeGame?.focusAgent(id); }} title="Focus agent (F)">F</button>
+        {/* Cửa vào kênh chung. Badge đếm tin agent đến khi modal đóng. */}
+        <Badge count={chatUnread} size="small" offset={[-6, 4]}>
+          <button
+            type="button"
+            className="ai-office-game__chat-open"
+            aria-label={chatUnread > 0 ? `Mở hội thoại Văn phòng AI, ${chatUnread} tin chưa đọc` : 'Mở hội thoại Văn phòng AI'}
+            onClick={() => {
+              chatOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+              setChatChannel('broadcast');
+              setChatOpen(true);
+            }}
+          >💬 Chat</button>
+        </Badge>
         <span className="ai-office-game__hint">A/D · ←/→ xoay · kéo giữa/Shift+←→↑↓ pan · F focus · ⌘K lệnh CEO</span>
         {kpiCameraActive && (
           <span className="ai-office-game__camera-note" data-testid="kpi-camera-note" role="status">
@@ -2778,7 +2802,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
             </select>
           </details>
           <p className="ai-office-game__chat-context">Context ban đầu: global · 1 thread duy nhất</p>
-          <div className="ai-office-game__chat-log" role="log" aria-live="polite">
+          <div className="ai-office-game__chat-log" role="log" aria-live="polite" ref={chatLogRef} onScroll={onChatLogScroll}>
             {(chatHistory[chatChannel] ?? []).length === 0 && <span className="ai-office-game__empty">Chưa có tin nhắn trong kênh này.</span>}
             {(chatHistory[chatChannel] ?? []).map((message, index) => {
               const author = chatAuthor(message.agentId);
