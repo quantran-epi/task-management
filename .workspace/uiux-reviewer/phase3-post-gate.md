@@ -133,3 +133,13 @@ WIP hiện tại đã sửa bằng `tabIndex={isActive ? 0 : -1}`; cần test b�
 - Đã `rm -rf /tmp/u1 /tmp/u1-dist`; Chrome/server đóng trong `finally` của probe.
 - `df -k /`: 22.35GB trống trước/sau.
 - Không chạy lại toàn bộ suite (đúng giới hạn); test code là việc của code-reviewer (`ed7c25be`).
+
+## Chốt rail `--ai-office-side-w` (02/12, sau đo độc lập 2 phía)
+
+`box-sizing` **không kế thừa**: reset `html, body, #root` (`workbench-tokens.css:90-97`) dừng ở `#root`;
+`#root > *` là `content-box`. Rail = 320 content + 1 border = **321px** ⇒ token 321 **đúng ở HEAD**;
+camera/minimap cách rail 7px ở 1280/1440/1680. Coordinator chốt: **giữ 321px, không đổi rail**;
+LOW-2 của code-reviewer (đề nghị `border-box`) **bỏ**, chỉ sửa comment cho khỏi ngụ ý có reset toàn cục.
+Số đo: `phase3-uat/post-gate/b-b2.json`, probe `p3x6-probe.mjs`.
+
+Còn chờ worker cho 5 mục verify + MEDIUM-2 (badge "Bị gián đoạn" oan lúc turn đang chạy).
