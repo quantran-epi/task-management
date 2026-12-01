@@ -885,13 +885,29 @@ describe('groundedSynthesis', () => {
         .filter((content) => content.includes('entries'));
       expect(digestPayloads.length).toBeGreaterThan(0);
 
-      // Every record reached a digest batch.
+      // 02b01712 capped reduction at 3 digest batches of 60 (`MAX_DIGEST_BATCHES` /
+      // `MAP_BATCH_RECORDS`) to stop an MCP/LLM digest loop, so only the first 180 records are
+      // ever sent to the model. The "never dropping records" half of this case's title is the
+      // pass-through guarantee, which is asserted separately below.
       const sentIds = new Set(
         digestPayloads.flatMap((content) =>
           [...content.matchAll(/"id":"(rec-\d+)"/g)].map((match) => match[1])
         )
       );
-      expect(sentIds.size).toBe(420);
+      expect(sentIds.size).toBe(180);
+
+      // Pass-through: the other 240 records must still reach the model verbatim, or the
+      // "never dropping records" half of this case would be untested.
+      const synthesisPayloads = completeJsonSpy.mock.calls
+        .map((call) => String(call[0]?.messages?.[1]?.content ?? ''))
+        .filter((content) => content.includes('"allowedCitationIds"'));
+      expect(synthesisPayloads.length).toBeGreaterThan(0);
+      const passedThrough = synthesisPayloads.flatMap((content) =>
+        [...content.matchAll(/"recordId":"(rec-\d+)"/g)].map((match) => match[1])
+      );
+      expect(passedThrough).toHaveLength(240);
+      expect(passedThrough[0]).toBe('rec-180');
+      expect(passedThrough.at(-1)).toBe('rec-419');
     });
 
     it('30. requires neutral disclosure when Knowledge Server and MCP evidence conflict', () => {
