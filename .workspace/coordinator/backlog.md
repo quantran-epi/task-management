@@ -636,3 +636,14 @@ pre-existing** — đo giống hệt tại `44702411` (trước Task 2) và tạ
 **Harness:** `cp -R .github` bắt buộc (guardConfig ENOENT nếu thiếu); `cp -al node_modules` (hardlink)
 chứ không symlink — symlink làm mất `pdf.worker` khi Vitest resolve. `form.tsx` WIP của session khác
 **không** nằm trong `git archive` ⇒ archive sạch không dính; không cần chốt nó trước khi làm Task 4.
+
+## Quy tắc comment trong test (rút ra đêm nay, lỗi lặp 2 lần)
+Trong cùng một đợt sửa cluster 2, worker viết 2 comment **dẫn chứng không tồn tại**:
+1. `ChangeRequestsView.test.tsx`: "the task row is what carries it now" — `TaskLeafTitle`
+   (`CRExplorer.tsx:61-69`) chỉ render `task.name`, không render system code.
+2. `DayColumnHeader.test.tsx`: "the same approach `plannerDarkSurface.test.ts` uses" — file đó **không
+   tồn tại** (grep = 0).
+
+Assert của cả hai đều đúng; chỉ lý do bịa. Loại lỗi này nguy hiểm vì nó làm người đọc sau tin một
+precedent không có thật. Quy tắc: comment giải thích phải kiểm được — không nêu file/test chưa grep,
+không "chắc là", không "same approach X".
