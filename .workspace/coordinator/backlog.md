@@ -717,17 +717,23 @@ một bản. Cái tốn thật chỉ là `src/` + `tests/` (~32MB).
 dùng `df` đúng, nhưng con số chi phí export phải là ~32MB.
 Ghi chú: `/tmp` tổng chỉ 0B theo `du` (hardlink), nhưng thực tế có vài MB file lẻ của worker.
 
-## BUG THẬT phát hiện (pre-existing): send thứ hai rơi im lặng
-`src/components/ai/AIChatDrawer.tsx:1618`: `if (!threadId) return;` — nếu tab bền vững chưa kịp ghi
-`threadId`, lượt gửi **rơi hoàn toàn im lặng**: không toast, không log, không turn.
-Nằm ngay dưới comment `:1621` nói "Sends are QUEUED, never dropped (LOW-9)" ⇒ **tự mâu thuẫn**.
-Provenance: có y nguyên tại `44702411:1495`, từ `489b2a2d` (2026-11-02) ⇒ pre-existing, không do đêm nay.
+## ĐÍNH CHÍNH (sau khi probe): KHÔNG phải lỗi `threadId`
+Ghi chú trước trong file này nói send thứ hai rơi vì `AIChatDrawer.tsx:1618` `if (!threadId) return;`.
+**Sai.** Probe chèn `console.error` vào đúng dòng đó trên archive sạch: **0 hit** — nhánh không bao giờ chạy.
 
-Tái lập được **không cần mock phase51**: mount drawer → gửi → cleanup → mount → gửi trên cùng một db;
-lượt 2 rơi. Worker probe được, tôi cũng tái lập qua test file (iteration 3 của `/overdue` loop).
+Nguyên nhân thật (probe từng bước):
+- `PROBE_BAR_SEND` chỉ in 2 lần (`/plan`, `/status`); lượt thứ 3 **không vào `handleSend`**.
+- Lượt 3: composer vẫn giữ draft cũ `" /status "`; `fireEvent.change` set `" /overdue "`; effect seed
+  draft trong `AIChatDrawer.tsx:960-986` chạy lại và ghi đè về `''` trước khi click ⇒ `handleSend` đọc
+  rỗng ⇒ `if (!trimmed) return`.
+- Gốc: `acquireSharedRegistry` là **module-global keyed theo db** (`conversationRuntimeRegistry.ts:516-530`,
+  same db → adopt instance). Mount lại drawer trên cùng db ⇒ runtime cũ (kèm `draft`) sống lại và effect
+  seed ghi đè draft vừa gõ.
+- Kiểm chứng: fixture dùng **db mới mỗi lượt** ⇒ 5/5 pass.
 
-**Hậu quả người dùng**: mở drawer, gửi, đóng, mở lại nhanh, gõ tin, bấm Gửi ⇒ tin biến mất không dấu vết.
-Cùng họ với backlog "composer xoá text trước khi guard chạy" — cả hai là UX im lặng khi gửi thất bại.
+Phạm vi thật: **rất hẹp** — chỉ khi remount drawer trên cùng db và gõ+gửi trong cùng một nhịp render.
+Người dùng thật gõ chậm hơn nhiều. Ghi backlog, không sửa đêm nay, không cần quyết định sản phẩm ngay.
 
-**Không sửa đêm nay** (quyết định sản phẩm: khi chưa có threadId thì nên ẩn composer, hay tạo thread ngay,
-hay toast lỗi?). Cần sếp quyết.
+**Bài học quy trình:** worker báo nguyên nhân không kèm probe; tôi chuyển tiếp cho sếp thành quyết định
+sản phẩm. Từ giờ: nguyên nhân phải kèm bằng chứng probe (log nhánh chạy, hoặc mutation chứng minh điều
+kiện cần), nếu không thì ghi "nghi ngờ, chưa xác nhận".
