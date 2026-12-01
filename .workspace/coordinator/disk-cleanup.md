@@ -32,3 +32,15 @@ git reflog expire --expire=30.days --all && git gc --prune=now
 ## Tự động
 `.workspace/coordinator/watchdog.sh` chạy `cleanup()` mỗi 30 phút, log vào
 `/tmp/watchdog-cleanup.log`, cảnh báo Telegram khi <2GB.
+
+## Nguồn lớn thứ hai: bản Claude Code cũ
+`~/.local/share/claude/versions/` giữ mỗi bản ~380MB. Giữ 2 bản gần nhất, xoá phần còn lại:
+```bash
+ls -1t ~/.local/share/claude/versions | tail -n +3 | while read -r v; do
+  rm -f ~/.local/share/claude/versions/"$v"
+done
+```
+Đo được: xoá 2 bản ⇒ thu **711MB**. Watchdog đã tự làm việc này mỗi 30 phút.
+
+## Lưu ý
+KHÔNG đụng `~/Library/Application Support/Google` (dữ liệu Chrome của sếp, 4GB).
