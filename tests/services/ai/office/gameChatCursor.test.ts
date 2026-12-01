@@ -89,8 +89,26 @@ describe('game chat read cursor', () => {
     expect((await readGameChatCursor(db, THREAD))?.messageId).toBe('m1');
   });
 
-  it('is removed when the game thread is cleared', async () => {
-    const lead = await createLead({ name: 'Minh', role: 'Lead', capability: 'x', persona: 'p', model: 'm' }, db);
+  it('never moves backwards when several advances interleave (MEDIUM-1: one rw transaction)', async () => {
+    // Outside a transaction the read-modify-write of two advances interleaves: both read the
+    // same "current", and the one that writes LAST wins even if it carries the OLDER message.
+    // Measured on fake-indexeddb: 20/20 rounds lose the newest position without the transaction.
+    //
+    // The order is NEWEST FIRST on purpose. With ascending order the final write happens to be
+    // the newest one, so a broken implementation still passes — that is the false green this
+    // case exists to avoid.
+    const advances = [
+      advanceGameChatCursor(db, THREAD, { messageId: 'n4', createdAt: '2026-12-01T12:00:00Z' }),
+      advanceGameChatCursor(db, THREAD, { messageId: 'n3', createdAt: '2026-12-01T11:00:00Z' }),
+      advanceGameChatCursor(db, THREAD, { messageId: 'n2', createdAt: '2026-12-01T10:00:00Z' }),
+      advanceGameChatCursor(db, THREAD, { messageId: 'n1', createdAt: '2026-12-01T09:00:00Z' }),
+    ];
+    await Promise.all(advances);
+
+    expect((await readGameChatCursor(db, THREAD))?.messageId, 'phải là tin mới nhất, không lùi').toBe('n4');
+  });
+
+  it('is removed when the game thread is cleared', async () => {    const lead = await createLead({ name: 'Minh', role: 'Lead', capability: 'x', persona: 'p', model: 'm' }, db);
     const team = await createTeam({ name: 'N', leadId: lead.id, employeeIds: [] }, db);
     const thread = await createOrGetThread(
       { scopeType: 'game', entityId: team.id, title: 'game' },

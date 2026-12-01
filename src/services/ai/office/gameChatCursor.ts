@@ -57,6 +57,10 @@ function isAfter(a: GameChatCursor, b: GameChatCursor): boolean {
 /**
  * Move the cursor forward. Never backwards, never sideways: a stale write (an older row arriving
  * after a newer one) is a no-op, exactly like `advanceCursor` for team cursors.
+ *
+ * Read-modify-write runs inside ONE `rw` transaction (the pattern `teamEventLog.appendEvent` uses):
+ * outside it, two advances interleave their reads and the later write can be the OLDER position —
+ * measured at 40/40 losses under concurrency.
  */
 export async function advanceGameChatCursor(
   db: TaskPlannerDatabase,
@@ -65,9 +69,11 @@ export async function advanceGameChatCursor(
 ): Promise<void> {
   if (!next.messageId) return;
   const candidate: GameChatCursor = { messageId: next.messageId, at: next.createdAt ?? '' };
-  const current = await readGameChatCursor(db, threadId);
-  if (current && !isAfter(candidate, current)) return;
-  await db.settings.put({ key: gameChatCursorKey(threadId), value: candidate });
+  await db.transaction('rw', db.settings, async () => {
+    const current = await readGameChatCursor(db, threadId);
+    if (current && !isAfter(candidate, current)) return;
+    await db.settings.put({ key: gameChatCursorKey(threadId), value: candidate });
+  });
 }
 
 export async function clearGameChatCursor(
