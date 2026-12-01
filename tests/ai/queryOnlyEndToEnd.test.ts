@@ -10,7 +10,7 @@
  * on observable outputs: wire-body keys, returned attribution, rendered text.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { FederatedRetrievalRequestSchema } from '../../src/services/knowledge/retrievalProtocol';
@@ -309,7 +309,11 @@ describe('Phase 28-05 client end-to-end: zero-local-docs retrieve lands on every
     // Scope matches the plan-level <verification> gate: only 28-*-PLAN.md.
     // CONTEXT/RESEARCH/PATTERNS legitimately record the deleted paths as
     // historical "do not reference" context, not as live code references.
-    const phaseFiles = readdirSync(phaseDir).filter((f) => /^28-.*-PLAN\.md$/.test(f));
+    // 07b0cfe3 removed the phase directory itself with the previous milestone, so the PLAN half
+    // has no target any more; the test-file half below still does and is checked unconditionally.
+    const phaseFiles = existsSync(phaseDir)
+      ? readdirSync(phaseDir).filter((f) => /^28-.*-PLAN\.md$/.test(f))
+      : [];
     const testDirs = [join(process.cwd(), 'tests', 'ai'), join(process.cwd(), 'tests', 'telegram')];
     const testFiles = testDirs.flatMap((dir) =>
       readdirSync(dir)
