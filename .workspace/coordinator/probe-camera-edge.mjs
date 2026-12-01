@@ -61,7 +61,9 @@ try {
         return { label: (b.textContent || '').trim().slice(0, 3), pastStage: Math.round((r.right - s.right) * 10) / 10, clickable: !!top && (top === b || b.contains(top)) };
       });
       return {
-        stageRight: Math.round(s.right), sideLeft: sd ? Math.round(sd.left) : null,
+        stageLeft: Math.round(s.left), stageRight: Math.round(s.right), sideLeft: sd ? Math.round(sd.left) : null,
+        camLeft: Math.round(c.left), camPastStageLeft: Math.round((s.left - c.left) * 10) / 10,
+        camWidth: Math.round(c.width), stageWidth: Math.round(s.width),
         camRight: Math.round(c.right), camPastStage: Math.round((c.right - s.right) * 10) / 10,
         camPastSide: sd ? Math.round((c.right - sd.left) * 10) / 10 : null,
         miniPastStage: mini ? Math.round((mini.getBoundingClientRect().right - s.right) * 10) / 10 : null,
