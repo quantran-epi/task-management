@@ -1,0 +1,228 @@
+{
+  "900": {
+    "stageRight": 833,
+    "sideLeft": 235,
+    "camRight": 627,
+    "camPastStage": -206.2,
+    "camPastSide": 392.2,
+    "miniPastStage": -833,
+    "buttons": [
+      {
+        "label": "🌗 ",
+        "pastStage": -540.1,
+        "clickable": true
+      },
+      {
+        "label": "💬 ",
+        "pastStage": -393.2,
+        "clickable": true
+      },
+      {
+        "label": "OV",
+        "pastStage": -363.7,
+        "clickable": true
+      },
+      {
+        "label": "↶",
+        "pastStage": -340,
+        "clickable": true
+      },
+      {
+        "label": "↷",
+        "pastStage": -316.4,
+        "clickable": true
+      },
+      {
+        "label": "+",
+        "pastStage": -295.5,
+        "clickable": true
+      },
+      {
+        "label": "KPI",
+        "pastStage": -264.4,
+        "clickable": true
+      },
+      {
+        "label": "Top",
+        "pastStage": -233.3,
+        "clickable": true
+      },
+      {
+        "label": "F",
+        "pastStage": -212.2,
+        "clickable": true
+      }
+    ],
+    "blocked": []
+  },
+  "1280": {
+    "stageRight": 892,
+    "sideLeft": 892,
+    "camRight": 885,
+    "camPastStage": -7,
+    "camPastSide": -7,
+    "miniPastStage": -7,
+    "buttons": [
+      {
+        "label": "🌗 ",
+        "pastStage": -411.6,
+        "clickable": true
+      },
+      {
+        "label": "💬 ",
+        "pastStage": -237.6,
+        "clickable": true
+      },
+      {
+        "label": "OV",
+        "pastStage": -201.7,
+        "clickable": true
+      },
+      {
+        "label": "↶",
+        "pastStage": -172.2,
+        "clickable": true
+      },
+      {
+        "label": "↷",
+        "pastStage": -142.7,
+        "clickable": true
+      },
+      {
+        "label": "+",
+        "pastStage": -116.2,
+        "clickable": true
+      },
+      {
+        "label": "KPI",
+        "pastStage": -78.5,
+        "clickable": true
+      },
+      {
+        "label": "Top",
+        "pastStage": -40.7,
+        "clickable": true
+      },
+      {
+        "label": "F",
+        "pastStage": -14,
+        "clickable": true
+      }
+    ],
+    "blocked": []
+  },
+  "1440": {
+    "stageRight": 1052,
+    "sideLeft": 1052,
+    "camRight": 1045,
+    "camPastStage": -7,
+    "camPastSide": -7,
+    "miniPastStage": -7,
+    "buttons": [
+      {
+        "label": "🌗 ",
+        "pastStage": -725.6,
+        "clickable": false
+      },
+      {
+        "label": "💬 ",
+        "pastStage": -568.7,
+        "clickable": true
+      },
+      {
+        "label": "OV",
+        "pastStage": -532.8,
+        "clickable": true
+      },
+      {
+        "label": "↶",
+        "pastStage": -503.3,
+        "clickable": true
+      },
+      {
+        "label": "↷",
+        "pastStage": -473.7,
+        "clickable": true
+      },
+      {
+        "label": "+",
+        "pastStage": -447.3,
+        "clickable": true
+      },
+      {
+        "label": "KPI",
+        "pastStage": -409.6,
+        "clickable": true
+      },
+      {
+        "label": "Top",
+        "pastStage": -371.8,
+        "clickable": true
+      },
+      {
+        "label": "F",
+        "pastStage": -345.1,
+        "clickable": true
+      }
+    ],
+    "blocked": [
+      "🌗 "
+    ]
+  },
+  "1680": {
+    "stageRight": 1292,
+    "sideLeft": 1292,
+    "camRight": 1285,
+    "camPastStage": -7,
+    "camPastSide": -7,
+    "miniPastStage": -7,
+    "buttons": [
+      {
+        "label": "🌗 ",
+        "pastStage": -742.7,
+        "clickable": true
+      },
+      {
+        "label": "💬 ",
+        "pastStage": -568.7,
+        "clickable": true
+      },
+      {
+        "label": "OV",
+        "pastStage": -532.8,
+        "clickable": true
+      },
+      {
+        "label": "↶",
+        "pastStage": -503.3,
+        "clickable": true
+      },
+      {
+        "label": "↷",
+        "pastStage": -473.7,
+        "clickable": true
+      },
+      {
+        "label": "+",
+        "pastStage": -447.3,
+        "clickable": true
+      },
+      {
+        "label": "KPI",
+        "pastStage": -409.6,
+        "clickable": true
+      },
+      {
+        "label": "Top",
+        "pastStage": -371.8,
+        "clickable": true
+      },
+      {
+        "label": "F",
+        "pastStage": -345.1,
+        "clickable": true
+      }
+    ],
+    "blocked": []
+  }
+}

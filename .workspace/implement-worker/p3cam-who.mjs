@@ -1,0 +1,52 @@
+import { chromium } from 'playwright';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+const DIST = process.argv[2];
+const BASE = '/task-management/';
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
+const server = http.createServer((req, res) => {
+  let rel = decodeURIComponent(req.url.split('?')[0]);
+  if (!rel.startsWith(BASE)) return res.writeHead(404).end('x');
+  rel = rel.slice(BASE.length) || 'index.html';
+  if (rel.endsWith('/')) rel += 'index.html';
+  fs.readFile(path.join(DIST, rel), (err, buf) => {
+    if (err) return fs.readFile(path.join(DIST, 'index.html'), (e, h) => res.writeHead(200, { 'content-type': 'text/html' }).end(h));
+    res.writeHead(200, { 'content-type': MIME[path.extname(rel)] ?? 'application/octet-stream' }).end(buf);
+  });
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const APP = `http://127.0.0.1:${server.address().port}${BASE}`;
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const page = await ctx.newPage();
+await page.goto(APP, { waitUntil: 'load' });
+await page.waitForTimeout(3000);
+await page.evaluate(async () => {
+  const open = indexedDB.open('PersonalTaskPlannerDB');
+  const db = await new Promise((res, rej) => { open.onerror = () => rej(open.error); open.onsuccess = () => res(open.result); });
+  const now = new Date().toISOString();
+  const tx = db.transaction(['aiTeams', 'aiLeads'], 'readwrite');
+  tx.objectStore('aiTeams').put({ id: 'team-1', name: 'N', leadId: 'lead-1', budgetTokens: 100000, createdAt: now, updatedAt: now });
+  tx.objectStore('aiLeads').put({ id: 'lead-1', name: 'Lan', role: 'Lead', createdAt: now, updatedAt: now });
+  await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+});
+await page.reload({ waitUntil: 'load' });
+await page.waitForTimeout(2600);
+await page.evaluate(() => { [...document.querySelectorAll('button,[role="button"]')].find((b) => /AI Staff|Nhân sự AI/i.test(b.getAttribute('aria-label') || b.getAttribute('title') || ''))?.click(); });
+await page.waitForTimeout(1200);
+await page.evaluate(() => { [...document.querySelectorAll('button,[role="button"]')].find((b) => /Mở AI Office 3D/i.test(b.getAttribute('aria-label') || ''))?.click(); });
+await page.waitForTimeout(3000);
+console.log(JSON.stringify(await page.evaluate(() => {
+  const cam = document.querySelector(".ai-office-game__camera");
+  const game = document.querySelector(".ai-office-game");
+  const stageEl = document.querySelector(".ai-office-game__stage");
+  const b = cam.querySelector('button');
+  const r = b.getBoundingClientRect();
+  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  const chain = [];
+  for (let e = hit; e && e !== document.body && chain.length < 6; e = e.parentElement) chain.push(e.tagName + '.' + String(e.className || '').split(' ').slice(0, 2).join('.'));
+  const g = game.getBoundingClientRect(); const sr = stageEl.getBoundingClientRect(); const cr = cam.getBoundingClientRect();
+  return { btn: (b.textContent || "").trim(), btnRect: [Math.round(r.left), Math.round(r.right)], game: [Math.round(g.left), Math.round(g.right)], stage: [Math.round(sr.left), Math.round(sr.right)], cam: [Math.round(cr.left), Math.round(cr.right)], camH: Math.round(cr.height), hit: chain };
+}), null, 1));
+await browser.close(); server.close();
