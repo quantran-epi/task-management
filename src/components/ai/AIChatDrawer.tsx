@@ -2197,6 +2197,24 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     // Never had a turn on this conversation ⇒ nothing to retry (peek never materializes).
     if (!registry.peek(key)) return;
     void (async () => {
+      // MEDIUM-4: a retry is a turn too. Without its own marker, an app exit mid-retry leaves the
+      // tab looking like the previous FAILURE (`— Lỗi`) instead of "Bị gián đoạn", and the
+      // checkpoint the interrupted retry needs never existed.
+      const retryTurnId = crypto.randomUUID();
+      const writeCheckpoint = (next: ChatTabCheckpoint | undefined) =>
+        updateChatTab(runtimeTabId, { checkpoint: next }, db).catch((error) =>
+          logAiChatError('Retry checkpoint write failed', error)
+        );
+      await writeCheckpoint({
+        requestId: retryTurnId,
+        step: 'streaming',
+        startedAt: new Date().toISOString(),
+        status: 'interrupted',
+      });
+      // The previous turn left `error` set; while the retry runs the tab must read as working,
+      // not as still failed. `status` alone is not enough — the error card is rendered off
+      // `error`, and `tabStatuses` lets a non-idle runtime status win over the checkpoint.
+      tabRuntimesRef.current.patch(runtimeTabId, { status: 'processing', error: null });
       try {
         // Retry rides the queue as a normal turn, so a send right after it cannot hit
         // TURN_IN_PROGRESS. viewState.phase already paints preparing/queued/complete.
@@ -2205,9 +2223,21 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
           tabRuntimesRef.current.patch(runtimeTabId, { retryUserMessageId: null });
         }
         setTurnRevision((prev) => prev + 1);
+        // Same rule as the send path: an abort RESOLVES `{ phase: 'aborted' }`, so an app exit
+        // during the retry is only visible here.
+        if (outcome.phase === 'aborted' && outcome.reason === 'app-exit') return;
+        await clearChatTabCheckpointIfOwned(runtimeTabId, retryTurnId, db).catch((error) =>
+          logAiChatError('Retry checkpoint clear failed', error)
+        );
       } catch (err) {
-        if (isTurnAbortedError(err)) return;
+        if (isTurnAbortedError(err)) {
+          // An app exit here must keep the marker for the same reason as the send path.
+          if ((err as { reason?: string }).reason === 'app-exit') return;
+          await clearChatTabCheckpointIfOwned(runtimeTabId, retryTurnId, db).catch(() => undefined);
+          return;
+        }
         logAiChatError('Retry error', err);
+        await clearChatTabCheckpointIfOwned(runtimeTabId, retryTurnId, db).catch(() => undefined);
         patchTurnError('request_failed', 'Không thể hoàn tất phản hồi AI. Vui lòng thử lại.', runtimeTabId);
       }
     })();
