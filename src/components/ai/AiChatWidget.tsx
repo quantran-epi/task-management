@@ -8,6 +8,7 @@ import type { McpServerConfig } from '../../services/ai/mcpClient';
 import { renderSafeMarkdown } from '../../utils/markdown';
 import { ChatTabToolbox } from './ChatTabToolbox';
 import { ChatMessageList } from './ChatMessageList';
+import { TranscriptSearchBar } from './TranscriptSearchBar';
 import { ChatInputBar } from './ChatInputBar';
 import { StagedLoadingIndicator, type StagedLoadingStage } from './widget/StagedLoadingIndicator';
 import { MutationApprovalCard } from './widget/MutationApprovalCard';
@@ -299,6 +300,11 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [measuredNarrow, setMeasuredNarrow] = useState(false);
   const [toolActivityExpanded, setToolActivityExpanded] = useState(false);
+  // Q1a: find-in-transcript state lives here, above the list on purpose — the list root is both
+  // the scroll container and the IntersectionObserver root, so a search bar inside it would join
+  // the visible-rows math.
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchMatchId, setSearchMatchId] = useState<string | null>(null);
   const toolActivityId = `tool-activity-${scope.scopeKey.replace(/[^A-Za-z0-9]/g, '-')}`;
   const resolvedCompact = compact ?? measuredNarrow;
 
@@ -486,6 +492,14 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
 
       {headerSlot}
 
+      {messages.length > 0 && (
+        <TranscriptSearchBar
+          messages={messages}
+          onQueryChange={(next) => { setSearchQuery(next); setSearchMatchId(null); }}
+          onActiveMatchChange={setSearchMatchId}
+        />
+      )}
+
       <ChatMessageList
         key={scope.scopeKey}
         messages={messages}
@@ -503,6 +517,8 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
         {...(agentStatuses ? { agentStatuses } : {})}
         {...(onStopAgent ? { onStopAgent } : {})}
         {...(onRetryAgent ? { onRetryAgent } : {})}
+        searchQuery={searchQuery}
+        activeMatchMessageId={searchMatchId}
       />
 
       {transcriptExtensions}

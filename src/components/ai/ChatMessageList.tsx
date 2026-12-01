@@ -11,6 +11,7 @@ import type { AgentRunStatus } from '../../types/aiOffice';
 import type { MessageSeenEntry } from '../../types/teamChat';
 import { InlineApiErrorCard } from './InlineApiErrorCard';
 import { IntentRoutingPrompt } from './grounded/IntentRoutingPrompt';
+import { normalizeVietnamese } from '../../utils/bm25';
 
 export interface PendingConfirmationInfo {
   toolName: string;
@@ -70,6 +71,13 @@ export interface ChatMessageListProps {
   addressedTo?: Map<string, Array<{ id: string; name: string }>> | undefined;
   /** OS-notification deeplink target: scroll to this message and highlight it on mount. */
   targetMessageId?: string | undefined;
+  /**
+   * Find-in-transcript (Q1a): the user's search text. Rows whose content matches are tinted; the
+   * `messages` array is NEVER filtered, so the scroll/IntersectionObserver math above is untouched.
+   */
+  searchQuery?: string | undefined;
+  /** The match the ↑/↓ buttons are on; scrolled into view, ringed like a deeplink target. */
+  activeMatchMessageId?: string | null | undefined;
 }
 
 // The composer draft lives above this list, so without a memo every keystroke re-rendered
@@ -110,6 +118,8 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = React.memo(({
   onAtBottomChange,
   addressedTo,
   targetMessageId,
+  searchQuery,
+  activeMatchMessageId,
 }) => {
   const { token } = useAntdToken();
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -123,6 +133,19 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = React.memo(({
   const renderedSummaryHtml = useMemo(() => {
     return pendingConfirmation?.summary ? renderSafeMarkdown(pendingConfirmation.summary) : '';
   }, [pendingConfirmation?.summary]);
+
+  // Q1a: which rows match the search. `null` = no search. Used only for tinting — the rendered
+  // list stays the full `messages`, so nothing above (scroll pinning, IntersectionObserver,
+  // read cursor) can change behaviour because a search is active.
+  const searchMatches = useMemo(() => {
+    const needle = searchQuery ? normalizeVietnamese(searchQuery) : '';
+    if (!needle) return null;
+    const ids = new Set<string>();
+    for (const msg of messages) {
+      if (msg.content && normalizeVietnamese(msg.content).includes(needle)) ids.add(msg.id);
+    }
+    return ids;
+  }, [messages, searchQuery]);
 
   /**
    * 37.1 R11/R13: only a scroll the USER performed counts as reading. The transcript
@@ -171,6 +194,20 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = React.memo(({
     const timer = requestAnimationFrame(() => { programmaticScrollRef.current = false; });
     return () => cancelAnimationFrame(timer);
   }, [targetMessageId, readPositionReady, renderedMessageIds]);
+
+  /**
+   * Find-in-transcript navigation. A search jump is a one-shot viewport action like the deeplink:
+   * it moves to the match, then leaves `followingRef` alone so ordinary reading resumes. The
+   * lookup goes through `data-chat-message-id`, the same attribute the read observer uses.
+   */
+  useEffect(() => {
+    if (!activeMatchMessageId) return;
+    const row = containerRef.current?.querySelector<HTMLElement>(
+      `[data-chat-message-id="${CSS.escape(activeMatchMessageId)}"]`
+    );
+    if (!row) return;
+    row.scrollIntoView({ block: 'center', behavior: 'auto' });
+  }, [activeMatchMessageId]);
 
   const reportAtBottom = () => {
     const node = containerRef.current;
@@ -382,12 +419,20 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = React.memo(({
           ? messages.find((row) => row.id === msg.replyToId)
           : undefined;
         const isTarget = targetMessageId === msg.id;
+        const isActiveMatch = activeMatchMessageId === msg.id;
         return (
           <div
             key={msg.id}
             data-chat-message-id={msg.id}
+            data-search-match={searchMatches?.has(msg.id) ? 'true' : undefined}
             ref={isTarget ? targetMessageRef : undefined}
-            style={{ flexShrink: 0 }}
+            style={{
+              flexShrink: 0,
+              // A highlight, not a filter: unmatched rows stay fully rendered and scrollable.
+              ...(searchMatches?.has(msg.id)
+                ? { boxShadow: `inset 3px 0 0 ${token.colorPrimary}`, background: token.colorPrimaryBg }
+                : {}),
+            }}
           >
             {dayChanged && (
               <div
@@ -448,7 +493,7 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = React.memo(({
                 : {})}
               grouped={grouped}
               continuesNext={continuesNext}
-              highlighted={isTarget}
+              highlighted={isTarget || isActiveMatch}
             />
           </div>
         );
