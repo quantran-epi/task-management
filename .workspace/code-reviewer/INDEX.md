@@ -1,10 +1,53 @@
 # code-reviewer — INDEX
 
-Cập nhật: 2026-11-30 · Branch `pre-v1.6-baseline` · Coordinator: `task-management-67`
+Cập nhật: 2026-12-01 · Branch `pre-v1.6-baseline` · Coordinator: `task-management-67`
+
+## ▶ HANDOFF (đọc mục này trước khi resume)
+
+**Vai trò**: code-reviewer worker cho wave `261201-t2a`. Chỉ đọc + báo findings, **không sửa code repo**. Review doc ghi vào `.workspace/code-reviewer/`.
+
+**HEAD lúc dừng: `a5424a6d`** ("gate generatedFiles/grounding in saveRuntimeTeamMessage; make TOO_OLD copy honest"). 8 commit chưa push tính từ `c8497be8`+1: `d8eef052` (Task 3.1 DLP team) → `a5ec3670`, `20545a80`, `8d8b4b35`, `c8be2a8a`, `ac55ef72`, `778301f1`, `a5424a6d` (Task 3.5 + modal copy).
+
+### Trạng thái từng task (verdict cuối)
+| Task | Commit | Verdict | File |
+|---|---|---|---|
+| 2A registry | `6db3a8e4` | 1 MEDIUM (A2-M1) / 1 LOW — test-only, không chặn | [round2-task-a.md](round2-task-a.md) |
+| 2B extraTools | `32bc557e`+`51929b55` | 1 MEDIUM (B-M1 latent) / 2 LOW | [task-2b-review.md](task-2b-review.md) |
+| 2C compaction | `16737906` | 1 MEDIUM (C-M1) / 2 LOW | [task-2c-review.md](task-2c-review.md) |
+| 2D DLP grounding | `c8497be8` (vòng 4) | **0 B / 0 H / 0 M / 2 LOW** — ĐÓNG D-B1/B2/H1/M1/M2 | [task-2d-rereview.md](task-2d-rereview.md) |
+| 2E game tools | `43ab0466` | 1 LOW (E-L1) | [task-2e-review.md](task-2e-review.md) |
+| **3.1+3.5** | **`a5424a6d`** | **0 B / 0 H / 0 M / 3 LOW** — 10/10 điểm ĐẠT | [task-3.1-review.md](task-3.1-review.md) |
+
+### Findings CÒN MỞ (không chặn push)
+1. **3.1-LOW-1** — structure test không bắt raw tại **chính** write site cũ (`{...row, content: input.content}` ⇒ 3/3 xanh). Behaviour test `teamDlpGate` bắt. Không siết regex (fragile). Đã có trong `.workspace/coordinator/backlog.md`.
+2. **3.1-LOW-2** — `teamDlpGate` không tự bắt mutation "spread rơi field" của `sanitizeChatRow` (10/10 xanh); răng nằm ở `chatDlp.test.ts`.
+3. **3.1-LOW-3 (mới)** — `tooOldBackupMessage(non-number)` → `'cũ'` chưa có test; phá thành `vundefined` không làm đỏ suite nào. Đóng rẻ: 1 assert `not.toContain('undefined')`.
+4. **PAN dính liền chữ số, không separator** — `số thẻ 14111111111111111`, `x1411111111111111` ⇒ 0 finding. Giới hạn regex gốc. Backlog + **cảnh báo số đo**: Luhn pass ~**10%**/mọi độ dài (không phải 0.5%) ⇒ "trượt mọi cửa sổ" mask oan 64–97% ID 16–20 số; muốn làm phải kèm IIN prefix.
+5. **2C-C-M1** — 3/4 case compaction xanh khi tắt hẳn `compactThreadContext`; bản siết đã chứng minh nhưng chưa land.
+6. **2E-L1** — port case Oracle mất assert `names.length > 30`.
+7. **2A-A2-M1** — 2 case re-anchor không bao giờ park lượt 1 (`keyCalls`=0); test xanh nhưng mù với stale-write.
+8. **2B-B-M1** — `turnAdapter.ts:306` từng không dùng `extraTools`; cần xác nhận còn đúng sau các commit sau.
+
+### Pre-existing, KHÔNG phải wave (không cần hành động trong wave)
+- `tests/services/backup/officeBackup.test.ts:308` pin `CURRENT_SCHEMA_VERSION = 14` vs thực `16` — sai từ `e211f5c4`.
+- Structure detector bỏ sót `add(targetDb.chatMessages, rows)` (table-là-argument) — `restoreBackup.ts:391`.
+- `scanOutboundUserText` stub `[]` chỉ dùng ở `publishOrchestrator.ts:94` (publish path).
+- Row raw ghi **trước** Task 3.1 vẫn nằm trong `chatMessages`/`teamMessages` và trong backup; `exportBackup.ts` không mask khi export (mask sẽ làm mất text khi restore). Fix đúng cần rewrite một lần + sếp duyệt.
+
+### Bước tiếp theo khi resume
+1. Coordinator còn **Task 4** (team → registry) — khi có hash, rà theo quy trình: `git archive <sha> -- src tests public index.html package.json vite.config.ts tsconfig.json eslint.config.mjs` → `ln -s` node_modules + knowledge-server → mutation → `rm -rf` **ngay** → `df -h /System/Volumes/Data`.
+2. Chỉ chạy test **scoped** (full suite >1h).
+3. Chỉ xoá `/tmp/rev-*` do chính mình tạo; không đụng `/tmp/q5y-*`.
+4. Không `git stash` (cây có foreign WIP `src/components/ui/form.tsx` + 1 stash của sếp).
+
+### Lệnh/số đo tái dùng
+- 8 suite Task 3.5: `teamDlpGate` + `chatDlp.structure` + `chatDlp` + `validateBackup` + `schemaVersionCompat` + `v2Compatibility` + `backupSchemas` + `ImportPreviewModal` = **119/119**.
+- 6 suite team regression: `teamEventLog`+`dualWriteTeamMessages`+`reportReplyProjection`+`teamLogReplay`+`disposeMidRunDelete`+`teamRunCoordinator` = **236/236** (1 flake tải ở run gộp đầu, không tái hiện).
+- Mutation harness: sửa file trong export → chạy vitest → `cp` khôi phục → `diff -q` xác nhận.
 
 ## Mục tiêu hiện tại
 
-Rà code wave `261130-q5y` (fix 8 finding Phase 2 Task 1, unified AI engine). Không sửa code — chỉ báo findings.
+Rà code wave `261201-t2a` (Task 2+3: unified AI engine, DLP một cửa cho chat/game/team, backup v16). Không sửa code — chỉ báo findings.
 
 ## Trạng thái
 

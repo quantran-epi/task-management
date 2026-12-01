@@ -1,8 +1,55 @@
 # solution-architect — INDEX
 
-Cập nhật: 2026-11-30 · Branch `pre-v1.6-baseline` · Coordinator: `task-management-67`
+Cập nhật: 2026-12-01 · Branch `pre-v1.6-baseline` · Coordinator: `task-management-67`
 
-## Mục tiêu hiện tại
+## TRẠNG THÁI HIỆN TẠI — Task 4 thiết kế xong, KHOÁ
+
+| Hạng mục | Trạng thái |
+|---|---|
+| Task 1 (unified engine) | ACCEPTED + PUSHED |
+| Task 2 A→E | PUSHED (`c8497be8`) |
+| Task 3 (writer một cửa + DLP team) | ĐÓNG (`d8eef052..c8459f79` + docs) |
+| **Task 4 (team → registry)** | **Design KHOÁ tại `f49eb2f0`** — hướng **BỌC**; thi công chưa giao |
+
+**Năm commit của phiên này:**
+
+| Commit | Nội dung |
+|---|---|
+| `23661084` | Task 4 design Rev 1 — `task4-design.md`, hướng BỌC |
+| `097f6eb0` | Rev 2 — guard sang send path, ALLOWED = 9, reword §0 |
+| `3f544009` | review Rev 1 (coordinator): 2 HIGH / 1 MEDIUM / 2 LOW |
+| `bdac8bbc`, `f49eb2f0` | Rev 3 — gate theo send path (§4.4), bỏ số đếm, loại trừ phase51 |
+
+**Quyết định gốc, không đảo lại nếu không có bằng chứng mới:**
+
+1. **BỌC, không THAY.** Scheduler giữ owner admission; registry không nhận team key. Lý do code:
+   registry serialize per-key nên không biểu diễn được limit team (`conversationRuntimeRegistry.ts:313-355`);
+   team chỉ có 1 thread (`teamTranscriptRepo.ts:89-96`); scheduler gắn vòng đời attempt/ledger
+   (`dispatchAssignment` `teamRunCoordinator.ts:3629-3719`, re-read `runStatus` `:3662-3665`);
+   `assignmentControllers` là kênh huỷ duy nhất của assignment parked (`:4522`).
+2. **Không viết router/facade.** Hôm nay không có UI nào mở team scope ⇒ router là code chết (§6.2).
+3. **Guard đặt ở `AIChatDrawer.tsx:1591`** (send path), không phải render body (`:652` — throw = crash trắng).
+   Guard KHÔNG dead: `AIPopoutView.tsx:62` (hash → `as ChatScopeType`) + `AIChatContext.tsx:65`
+   (localStorage + `typeof type === 'string'`) đưa được `type:'team'` vào.
+4. **Gate "không được đỏ" theo trục send path**, không theo trục owner: §4.4 = 8 suite, **92/92**.
+5. **Không chạm** `scheduler.ts`, `dispatchAssignment`, `leadTurnChain`, `teamRunRegistry.ts`.
+
+**Nợ/backlog mở (không phải việc của Task 4):**
+
+- Validate 2 nguồn scope bằng zod (`AIPopoutView.tsx:57-68`, `AIChatContext.tsx:62-66`) — §6.6.
+- 4 test đỏ pre-existing ở `tests/phase51/{groundingSuppression,standaloneAffordances}.test.tsx`,
+  đo giống hệt tại `44702411` — ngoài gate, worker không sửa.
+- `src/components/ui/form.tsx` WIP của session khác (import `./native/classNames` +
+  `./openidea/Input.module.css` không tồn tại) ⇒ **không** chạy gate trên working tree; dùng archive sạch.
+- Feature "click agent trong game → chat team" (§6.3), đổi tên biến `registry` trong
+  `teamRunCoordinator.ts` (§6.4), Telegram headless ngoài phạm vi (§6.5).
+
+**Khi reopen phiên này:** đọc [task4-design.md](task4-design.md) trước — nó là bản khoá; INDEX chỉ tóm tắt.
+Việc duy nhất còn lại: nếu implement-worker báo lệch design thì trả lời 1 tin, không tự mở rộng phạm vi.
+
+---
+
+## Mục tiêu hiện tại (lịch sử — Task 1 + Task 2)
 
 **Hai việc song song**: (1) Task 1 DESIGN Rev 9 — đã APPROVE IMPLEMENT, chốt M-1/E-M1; (2) **Task 2 DESIGN Rev 8** — `.planning/quick/261201-t2a-unified-engine-task2-adapter-tool-parity/DESIGN.md` (adapter drawer + game port ở D, tool parity, compaction, game persistence + DLP một cửa, history/queue). Reviewer APPROVE Rev 7; Rev 8 = amendment cơ chế (hostContext 4 resolver).
 

@@ -1,7 +1,8 @@
 # uiux-reviewer — INDEX
 
-Cập nhật: 2026-11-30 · Branch `pre-v1.6-baseline` · Coordinator: `task-management-67`
+Cập nhật: 2026-12-01 · Branch `pre-v1.6-baseline` · Coordinator: `task-management-67`
 Vai trò: rà UI/UX, **không sửa code**.
+Rev cuối đã rà: **`a5424a6d`** (ZERO). Rev đối chứng gần nhất: `778301f1`.
 
 ## Lượt rà
 
@@ -219,6 +220,62 @@ EXCLUDED (không PASS/FAIL).
 Tiêu chí PASS chốt: overlap title×row = 0, overlap title×từng tag = 0, `tagClipped = []`
 (cả trái và phải), `tagsEscapedRightPx = 0`, title ≥ 40px, không overflow, không pageerror,
 và R4-L4 (`rowOnOwnLine ⇒ rowLeftGap > 2px`).
+
+## Trạng thái bàn giao (2026-12-01, trước khi coordinator đóng worker)
+
+### Việc đã xong — không cần làm lại
+
+| rev | nội dung | verdict |
+|---|---|---|
+| `6a2e6d8c`…`89400fd4` | wave `261130-q5y` (drawer header, chip queue, live region) | ZERO ở `89400fd4` |
+| `c8497be8` | wave Task 2 (Clear button) | 1 HIGH + 1 MEDIUM + 2 LOW |
+| `8d8b4b35` | fix R7-H1/L1/L2/M1 | 1 MEDIUM mới (R7-M2) |
+| `ac55ef72` | fix R7-M2 (header 375px) | ZERO |
+| `778301f1` | ImportPreviewModal (Task 3.4) | 4/4 điểm PASS + R8-M1 mới |
+| **`a5424a6d`** | **câu TOO_OLD mới (Task 3.5)** — HEAD rev cuối reviewer đã rà | **ZERO** |
+
+### Findings còn mở
+
+| ID | mức | trạng thái |
+|---|---|---|
+| **R8-M1** | MEDIUM | **BACKLOG, coordinator chốt không sửa.** 375px Descriptions 2 cột + cột "Mô tả" 50px → 8 dòng. Ở 900px (Tauri `minWidth`) sạch. Có sẵn từ `ac55ef72`, không do Task 3.4. Fix đề xuất: `@media (max-width: 560px)` → Descriptions `column={1}` + Table `scroll={{ x: 'max-content' }}`. Làm khi mở lại web/PWA. |
+| R7-M2 | MEDIUM | **ĐÓNG** ở `ac55ef72` |
+| R7-H1/L1/L2/M1 | — | **ĐÓNG** ở `8d8b4b35` |
+| R5-L1, R4-L4, R3-*, R2-M1, Round 1 | — | **ĐÓNG** trước đó |
+
+Không còn finding nào chưa xử lý ngoài R8-M1 (đã backlog có chủ đích).
+
+### Bước tiếp theo khi mở lại worker
+
+1. Nếu coordinator đưa rev mới hơn `a5424a6d`: rà phần UI thay đổi so với `a5424a6d`
+   (`git diff --stat a5424a6d <rev> -- src/components src/styles`), bỏ qua logic thuần.
+2. Nếu mở lại web/PWA: R8-M1 là việc đầu tiên, fix đã có đề xuất ở trên.
+3. Không cần chạy lại bất kỳ probe nào ở trên — evidence đã lưu trong
+   `../.planning/quick/261201-t2a-task-2-uiux/uat/` (trước là `vat/` cho wave `261130-q5y`).
+
+### Công cụ có sẵn (đừng viết lại)
+
+| file | dùng cho |
+|---|---|
+| `t34-probe.mjs` | ImportPreviewModal: alert/table/nhãn/envelope, 5 fixture × 3 cấu hình |
+| `t34-375.mjs` | đo bề rộng cột + số dòng thật từng ô, có tham số viewport |
+| `t34-contrast.mjs` | contrast alert theo theme |
+| `t35-alert.mjs` | layout alert TOO_OLD theo `schemaVersion` (3 fixture × 4 cấu hình) |
+| `t33-probe.mjs` | chat header 375/768/1280, đếm ký tự đọc được |
+| `t32-probe.mjs` | disabled affordance + tooltip trên nút disabled |
+| `r4-probe.mjs`, `r6-*.mjs`, `r6-liveregion.probe.test.tsx` | drawer header geometry + live region |
+
+Chạy: `node .workspace/uiux-reviewer/<file>.mjs <dist-dir> <out-dir>` từ repo root.
+
+### Cách dựng build để đo (đúng quy trình đã dùng)
+
+```
+git archive <rev> | tar -x -C /tmp/<src>
+ln -s $PWD/node_modules /tmp/<src>/node_modules
+cd /tmp/<src> && npx vite build --outDir /tmp/<dist>
+node .workspace/uiux-reviewer/<probe>.mjs /tmp/<dist> /tmp/<out>
+```
+Cây làm việc có foreign WIP — **không** dùng working tree, **không** `git stash`.
 
 ## Còn mở
 

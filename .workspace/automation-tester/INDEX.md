@@ -52,3 +52,29 @@
 - Chi tiết: `TEST-REPORT.md` §Canary 14 bước FINAL.
 - Bài học harness (đã vào memory `uat-harness-seed-rules`): seed qua Dexie + `Promise.race` timeout; `saveRuntimeTeamMessage` cần `from`/`to`; `ChatGeneratedFile` dùng `filename`/`sizeBytes`; backup validator đòi UUID v4 + persona + budgetTokens.
 - Script tái dùng: `uat/t14-grounding-dlp.mjs` (14 bước, có `[stage]` log), `uat/t13-tools-queue.mjs`, `uat/t12-dlp-exact.mjs`, `uat/t10-dlp-persist.mjs`, `uat/t11-backup-probe.mjs`.
+
+### DEBT-SCAN — đo nợ test (Task 3.13/3.14), trạng thái tới `4b2ac6b6`
+
+- [DEBT-SCAN.md](DEBT-SCAN.md) — bảng `cụm | fail | ghi chú` + phân loại + mục "Đối chiếu sau khi sửa".
+- [cluster1-debt.md](cluster1-debt.md) — `tests/views tests/workbench tests/hooks`: **35 fail / 225 pass**; chốt **0 bug thật** (32 stale-pin, 2 harness, 1 race). Bằng chứng: `-t "renders a stats strip"` chạy riêng = **1 passed**; `NotesView` probe A/B (không holder → clipboard 1 call, không toast; có holder → có toast); cap `MAX_LEADS` **đã có** test khoá ở `tests/services/ai/office/aiOfficeRepo.test.ts:455` (coordinator đã rút nhận định "thiếu test khoá").
+- [cluster2-debt.md](cluster2-debt.md) — `tests/components` trừ `settings/`: **25 fail / 466 pass / 491** (13 stale, 12 harness, 0 bug). `settings/` thêm 11 fail (ngoài phạm vi, `98df5a27` đang sửa).
+- Cụm 3 (`db`): **1 fail / 270**; cụm 4 (`services` trừ 5 exclusion): **8 fail / 1129** — cả hai dồn 1 file và đã **sửa xong**: verify trên `4b2ac6b6` = **47 passed / 0 failed**.
+- Cụm 1 còn mở: **Task 3.12 chưa land** — `ChangeRequestDetailView.test.tsx` vẫn **8 failed / 18 passed / 26** (test + `src` không đổi so `beba714c`, lần chạm cuối `5244a3c6`).
+- Còn mở khác: `TeamWorkspaceView.test.tsx:654` + `:877` seed lead thứ 2 qua `createLead` ⇒ ăn `LEAD_CAP_MESSAGE`; đề xuất `db.aiLeads.add({...})` theo mẫu `tests/services/ai/office/aiTeamRepo.test.ts:88`.
+- Gốc harness phổ biến: `useMessage()` ngoài `<App>` trả `message = {}` ⇒ `m.success is not a function` ném trước callback. Sửa bằng bọc `ThemeAppHolder`, **không** sửa app.
+
+### Quy tắc vận hành (đang hiệu lực)
+
+- UAT/test luôn chạy trên export `git archive <sha>` trong `/tmp`, **không** chạy trên working tree bẩn; export phải có `src-tauri` (thiếu ⇒ `tests/db/tableListParity` đỏ giả).
+- Xoá `rm -rf /tmp/<export>` ngay sau khi đo; báo `df -h /` mỗi lần. Hiện: **4.1Gi trống / 98% dùng** — sát ngưỡng, không chạy cụm lớn nếu chưa dọn.
+- Không chạy full `vitest` suite; luôn scope path. `--exclude` trên CLI **không** có tác dụng với path đã nằm trong `include` (vitest v5) — phải truyền path cụ thể.
+- Không sửa `src/`, không sửa file worker khác đang giữ; chỉ ghi trong `.workspace/automation-tester/`.
+- Không chạy lại tới lui; mỗi rev chạy một lần trừ khi số liệu lệch.
+
+### Nếu mở lại session này — bước tiếp theo
+
+1. Đọc `DEBT-SCAN.md` cuối file (mục "Đối chiếu sau khi sửa") để biết rev nào đã đo.
+2. Khi worker land Task 3.12: chạy lại **chỉ** `npx vitest run tests/views/ChangeRequestDetailView.test.tsx` trên export rev mới, kỳ vọng 0 fail, cập nhật DEBT-SCAN.
+3. Nếu Task 3.7 (`tests/components/settings`) land: chạy lại `tests/components/settings` — baseline 11 fail / 78 pass.
+4. UAT thật gần nhất đã đóng ở `06c35de1` (canary 14/14). Chưa có UAT nào đang treo.
+
