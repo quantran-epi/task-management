@@ -126,7 +126,7 @@ import {
   updateChatTab,
   deleteChatTab,
 } from '../../db/repositories/chatTabRepo';
-import type { ChatTab } from '../../types/models';
+import type { ChatTab, ChatTabCheckpoint } from '../../types/models';
 import { turnStatusForPaint, type TabRuntimeErrorCode, type TabRuntimePatch, type TabRuntimeStatus } from './runtime/tabTypes';
 import { stageLabelFor } from './runtime/useChatTurn';
 import { assertConversationScope, TURN_OWNER_MISMATCH } from './runtime/turnOwner';
@@ -1363,9 +1363,19 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       // LOW-6: badge follows the conversation runtime, not the per-view cache, so two
       // aliases of the same conversation can never disagree about its status.
       const rt = registry.peek(conversationKeyForTab(t.id));
-      statuses[t.id] = rt
+      // Phase 3 §5.3: a checkpoint on the durable row is the only surviving evidence that a
+      // turn was cut (app exit mid-turn). It is outranked ONLY by real turn state: a running or
+      // failed runtime wins. `'idle'` does NOT: remounting seeds every tab runtime as idle, so
+      // `?? 'idle'` would mask the checkpoint forever and the badge would never show. A healthy
+      // tab has no checkpoint (every terminal path clears it), so idle+checkpoint can only mean
+      // "cut last time".
+      const turnStatus = rt
         ? TURN_STATUS_TO_TAB[rt.getStatus()]
-        : (tabRuntimes.get(t.id)?.status ?? 'idle');
+        : tabRuntimes.get(t.id)?.status;
+      statuses[t.id] =
+        turnStatus && turnStatus !== 'idle'
+          ? turnStatus
+          : (t.checkpoint?.status === 'interrupted' ? 'interrupted' : 'idle');
     }
     return statuses;
   }, [durableTabs, tabRuntimes, registry, turnRevision]);
@@ -1844,6 +1854,23 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       return request;
     };
 
+    // Phase 3 §5.3: mark the tab BEFORE the turn is queued. An app exit between here and the
+    // outcome would otherwise leave no trace at all — runtime gone, user row persisted, no
+    // assistant row — and the transcript would read as "the model never answered". Written
+    // before `registry.submit` on purpose: writing it in `.then` leaves the window uncovered.
+    // A checkpoint write failure must never cost the user their message, so it is logged only.
+    // It can only REPORT an interruption — there is no half transcript to resume from.
+    const markCheckpoint = (next: ChatTabCheckpoint | undefined) =>
+      updateChatTab(turnTabId, { checkpoint: next }, db).catch((error) =>
+        logAiChatError('Checkpoint write failed', error)
+      );
+    await markCheckpoint({
+      requestId: clientTurnId,
+      step: 'streaming',
+      startedAt: new Date().toISOString(),
+      status: 'interrupted',
+    });
+
     // Admission happens here, synchronously: from this point the turn is queued and the composer
     // may clear. The outcome is awaited below without holding the draft hostage.
     const turnDone = registry.submit(turnKey, prepareTurn, {
@@ -1853,6 +1880,8 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       viewId: turnTabId,
       clientTurnId,
     });
+    // Every terminal path clears the checkpoint — completed, refused, stopped, failed. A stale
+    // marker would show "gián đoạn" on a tab that is actually healthy.
     void turnDone
       .then((outcome) => {
         finishDebugTurn(turnTabId, outcome.phase, outcome.content);
@@ -1861,9 +1890,11 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
           tabRuntimesRef.current.patch(turnTabId, { retryUserMessageId: null });
         }
         setTurnRevision((prev) => prev + 1);
+        void markCheckpoint(undefined);
       })
       .catch((err) => {
         finishDebugTurn(turnTabId, 'aborted');
+        void markCheckpoint(undefined);
         // A refusal discovered inside the preparer (no API key) hands the text back to the
         // composer: the send was admitted but never became a turn. Only restore into an EMPTY
         // draft — `patch` overwrites unconditionally, and the user may already be typing the

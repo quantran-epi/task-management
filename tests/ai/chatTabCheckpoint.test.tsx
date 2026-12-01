@@ -1,0 +1,207 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { AIChatDrawer } from '../../src/components/ai/AIChatDrawer';
+import { TaskPlannerDatabase } from '../../src/db';
+import { getOrCreateActiveChatTab } from '../../src/db/repositories/chatTabRepo';
+import * as nineRouterClient from '../../src/services/ai/nineRouterClient';
+import * as nineRouterTokenService from '../../src/services/ai/nineRouterTokenService';
+import * as orchestrator from '../../src/services/ai/aiOrchestratorLoop';
+import * as mcpClient from '../../src/services/ai/mcpClient';
+import * as graphitiMcpClient from '../../src/services/ai/graphitiMcpClient';
+import {
+  abortAllChatTurns,
+  acquireSharedRegistry,
+  resetSharedRegistry,
+  awaitRetiredRegistries,
+} from '../../src/components/ai/runtime/conversationRuntimeRegistry';
+
+/**
+ * Phase 3 §5.3. `ChatTab.checkpoint` existed in the model, in backup, and in `updateChatTab`'s
+ * patch type — with zero production writers. After an app exit mid-turn the runtime is gone,
+ * the user row is persisted and no assistant row exists, so the transcript read as "the model
+ * never answered". The checkpoint is the only surviving trace.
+ *
+ * It can only REPORT a cut: there is no half assistant transcript to resume from.
+ */
+
+const SCOPE_KEY = 'global';
+
+describe('chat tab checkpoint (app exit mid-turn)', () => {
+  let db: TaskPlannerDatabase;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      throw new Error('network disabled in checkpoint tests');
+    }));
+    vi.spyOn(graphitiMcpClient, 'getGraphitiMcpToolDefinitions').mockResolvedValue([]);
+    vi.spyOn(mcpClient, 'discoverAllMcpTools').mockResolvedValue([]);
+    vi.spyOn(mcpClient, 'discoverGatedMcpTools').mockResolvedValue([]);
+    vi.spyOn(nineRouterTokenService, 'getNineRouterApiKey').mockResolvedValue('test-key');
+    vi.spyOn(nineRouterTokenService, 'getNineRouterConfig').mockResolvedValue({
+      endpoint: 'https://example.invalid',
+      defaultModel: 'model-x',
+      charLimit: 12000,
+    });
+    db = new TaskPlannerDatabase('test-chat-tab-checkpoint-' + Math.random().toString(36).slice(2));
+    await db.open();
+  });
+
+  afterEach(async () => {
+    cleanup();
+    resetSharedRegistry('app-exit');
+    await awaitRetiredRegistries();
+    vi.unstubAllGlobals();
+    await db.delete();
+  });
+
+  /** A loop that never finishes on its own: the turn is only ever ended by an abort. */
+  const hangForever = () =>
+    vi.spyOn(orchestrator, 'runAiOrchestratorLoop').mockImplementation(
+      (options) =>
+        new Promise((_resolve, reject) => {
+          options.signal?.addEventListener('abort', () =>
+            reject(Object.assign(new Error('TURN_ABORTED:app-exit'), { name: 'TurnAbortedError' }))
+          );
+        }) as never
+    );
+
+  const onlyTab = async () => (await db.chatTabs.toArray())[0]!;
+
+  const send = async (text: string) => {
+    const composer = await screen.findByLabelText('Nội dung tin nhắn trò chuyện AI');
+    fireEvent.change(composer, { target: { value: text } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi tin nhắn' }));
+  };
+
+  it('writes the checkpoint BEFORE the turn starts, and the cut survives a remount', async () => {
+    const loop = hangForever();
+    try {
+      await getOrCreateActiveChatTab({ scopeKey: SCOPE_KEY, scopeType: 'global' }, db);
+      render(<AIChatDrawer open onClose={vi.fn()} db={db} activeScope={{ type: 'global' }} />);
+      await screen.findByTestId('ai-chat-widget');
+      await send('Việc sẽ bị cắt');
+
+      // The marker is on the row while the turn is still running, not only after it dies.
+      // `buildTurn` runs before the write, so it lands a beat after the click.
+      await waitFor(async () => expect((await onlyTab()).checkpoint?.status).toBe('interrupted'));
+      const running = await onlyTab();
+      expect(running.checkpoint?.requestId).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+      );
+
+      // App exit: the runtime is aborted and dropped, exactly what a window close does.
+      abortAllChatTurns('app-exit');
+      await awaitRetiredRegistries();
+      await waitFor(async () => expect((await onlyTab()).checkpoint?.status).toBe('interrupted'));
+      cleanup();
+      resetSharedRegistry('app-exit');
+      await awaitRetiredRegistries();
+
+      // Remount on the same db: the turn is gone, the trace is not.
+      render(<AIChatDrawer open onClose={vi.fn()} db={db} activeScope={{ type: 'global' }} />);
+      const tab = await screen.findByRole('tab');
+      await waitFor(() => expect(tab.getAttribute('aria-label')).toContain('Bị gián đoạn'));
+      // Reporting only: no assistant row was fabricated to make the transcript look finished.
+      const rows = await db.chatMessages.toArray();
+      expect(rows.filter((row) => row.role === 'assistant')).toHaveLength(0);
+    } finally {
+      loop.mockRestore();
+    }
+  });
+
+  it('marks the tab before the turn is queued, so an exit in that window is still covered', async () => {
+    // Order, not timing: the checkpoint must be on the row by the moment `submit` runs. A write
+    // placed after `submit` leaves exactly the app-exit window this feature exists to cover.
+    const loop = hangForever();
+    let checkpointAtSubmit: string | undefined;
+    const registry = acquireSharedRegistry(db);
+    const submitSpy = vi.spyOn(registry, 'submit');
+    try {
+      await getOrCreateActiveChatTab({ scopeKey: SCOPE_KEY, scopeType: 'global' }, db);
+      render(<AIChatDrawer open onClose={vi.fn()} db={db} activeScope={{ type: 'global' }} />);
+      await screen.findByTestId('ai-chat-widget');
+      submitSpy.mockImplementationOnce(((...args) => {
+        // Read the durable row the instant the turn is admitted.
+        return db.chatTabs.toArray().then((tabs) => {
+          checkpointAtSubmit = tabs[0]?.checkpoint?.status;
+        }) as never;
+      }) as never);
+      await send('Việc kiểm tra thứ tự');
+
+      await waitFor(() => expect(submitSpy).toHaveBeenCalled());
+      await waitFor(() => expect(checkpointAtSubmit).toBe('interrupted'));
+    } finally {
+      submitSpy.mockRestore();
+      loop.mockRestore();
+    }
+  });
+
+  it('clears the checkpoint when the turn completes', async () => {
+    // Mock the loop seam, not the network: `streamChatEvents` still drags the grounded prelude
+    // (fetch-backed intent router) into the test and the turn ends in `catch` instead of
+    // completing — which would pass this assertion through the WRONG branch.
+    const loop = vi.spyOn(orchestrator, 'runAiOrchestratorLoop').mockResolvedValue({
+      fullResponse: 'Xong.',
+      cleanResponse: 'Xong.',
+      messages: [],
+      tokenUsage: {},
+      generatedFiles: [],
+      truncated: false,
+    } as never);
+    try {
+      await getOrCreateActiveChatTab({ scopeKey: SCOPE_KEY, scopeType: 'global' }, db);
+    render(<AIChatDrawer open onClose={vi.fn()} db={db} activeScope={{ type: 'global' }} />);
+    await screen.findByTestId('ai-chat-widget');
+    await send('Việc chạy xong');
+
+    await waitFor(async () => expect((await onlyTab()).checkpoint).toBeUndefined());
+    // The turn really completed: an assistant row exists, so the clear came from `.then`.
+    // Persistence lands after the outcome, so this is awaited separately.
+    await waitFor(async () =>
+      expect((await db.chatMessages.toArray()).filter((row) => row.role === 'assistant')).toHaveLength(1)
+    );
+    // The badge is derived from a live Dexie read, so it clears a beat after the row does.
+    await waitFor(async () => {
+      const tab = await screen.findByRole('tab');
+      expect(tab.getAttribute('aria-label') ?? '').not.toContain('Bị gián đoạn');
+    });
+    } finally {
+      loop.mockRestore();
+    }
+  });
+
+  it('clears the checkpoint when the user stops the turn (a Stop is not an interruption)', async () => {
+    const loop = hangForever();
+    try {
+      await getOrCreateActiveChatTab({ scopeKey: SCOPE_KEY, scopeType: 'global' }, db);
+      render(<AIChatDrawer open onClose={vi.fn()} db={db} activeScope={{ type: 'global' }} />);
+      await screen.findByTestId('ai-chat-widget');
+      await send('Việc sẽ bị dừng');
+      await waitFor(async () => expect((await onlyTab()).checkpoint?.status).toBe('interrupted'));
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Dừng sinh phản hồi' }));
+
+      // Either early-return branch of the catch must still clear it — a stale marker would show
+      // "gián đoạn" on a tab the user deliberately stopped.
+      await waitFor(async () => expect((await onlyTab()).checkpoint).toBeUndefined());
+    } finally {
+      loop.mockRestore();
+    }
+  });
+
+  it('clears the checkpoint when the preparer refuses the turn (no API key)', async () => {
+    vi.spyOn(nineRouterTokenService, 'getNineRouterApiKey').mockResolvedValue('');
+    await getOrCreateActiveChatTab({ scopeKey: SCOPE_KEY, scopeType: 'global' }, db);
+    render(<AIChatDrawer open onClose={vi.fn()} db={db} activeScope={{ type: 'global' }} />);
+    await screen.findByTestId('ai-chat-widget');
+    await send('Việc bị từ chối');
+
+    // Wait for the REFUSAL ITSELF first. Without this the case passes on the mutation for the
+    // wrong reason: the test tears the db down before the turn settles, the catch sees a
+    // closed database, and "checkpoint is gone" is true because nothing is left to read.
+    await screen.findByText(/Chưa cấu hình API Key 9router/);
+    await waitFor(async () => expect((await onlyTab()).checkpoint).toBeUndefined());
+  });
+});
