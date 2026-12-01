@@ -685,3 +685,22 @@ file này nằm rải rác (`tests/ai`, `tests/utils`, `tests/phase51`, `tests/c
 danh sách fail nào của tester. Bài học: **quét theo danh sách file là không đủ** — chỉ chạy broad mới thấy.
 
 **Recipe export bổ sung:** phải kèm `vite.chat.config.ts` nữa (đã thiếu `knowledge-server` + `.github`).
+
+## Task 4 XONG (commit `b6c6c211`, `a83c3aca`, `fdcd35af`, `345613d2`) — verify độc lập ĐẠT
+- `src/components/ai/runtime/turnOwner.ts` (39 dòng): `Record<ChatScopeType, TurnOwner>` đủ 8 khoá,
+  `assertConversationScope` ném `TURN_OWNER_MISMATCH`.
+- Guard ở send path `AIChatDrawer.tsx:1590-1603`; `useChatTurn` nhận `scopeType?` optional.
+- 14 case mới / 3 file. Gate §4.4 **92/92**; §4.1–4.3 **359/359**; tsc 0; eslint 0.
+- **Mutation tự chạy**: gỡ block guard ⇒ case team đỏ, case global xanh. Guard thật.
+
+### Backlog mới từ Task 4: composer xoá text trước khi guard chạy
+`ChatInputBar.handleSend` gọi `clearInput()` **rồi** `onSubmit` (`ChatInputBar.tsx:209-233`) ⇒ user gõ
+text, bị từ chối (team scope, mất quyền, policy blocked), text mất. Không sửa đêm nay: đây là hành vi
+chung của MỌI lỗi submit, không riêng team; đổi thứ tự ảnh hưởng toàn drawer và có thể gây text cũ tồn
+trong composer sau khi gửi thành công. Muốn sửa: `handleSend` chỉ clear **sau** khi `onSubmit` resolve
+thành công — cần khảo sát mọi call site trước.
+
+### Bổ sung design Rev 3 (đã duyệt bằng lời, không sửa file design)
+Case hành vi `tests/ai/turnOwnerGuard.test.tsx` — design Rev 3 chỉ có structural pin, và mutation chứng
+minh structural pin **không phân biệt** guard hoạt động với guard bị xoá. Đây là lỗ hổng thật của design,
+bổ sung đúng chỗ.
