@@ -792,3 +792,23 @@ Còn backlog:
 kèm test cho cả 3 đường (send thường, refusal, retry reuse).
 
 ⇒ Backlog. Không vá nửa vời.
+
+## Phase 3 — CHỐT NGÀY 2026-12-02 (5/5 đạt, 0 finding chặn)
+uiux-reviewer chốt cuối trên `e8b248bc`, báo cáo `2ff43714` (`.workspace/uiux-reviewer/phase3-final-gate.md`):
+- P3-M1 ĐẠT — Esc#1 xoá query, Esc#2 đóng modal; `chatEscapeAction` quyết định tại capture listener
+- P3-M5 ĐẠT — 0 tràn ở 360/375/420/480 + drawer 900 (trước 15px)
+- P3-L2 ĐẠT — 10/10 nút bấm được ở 375/480/900
+- P3-H2 ĐẠT — 110/122/158/206/287px, không hồi quy
+- P3-H1 6.51/6.54 + P3-L1 `overlap.x = 0` — không bị chạm
+
+**Còn mở, KHÔNG chặn, KHÔNG do phase 3:**
+- Camera hàng ở 1280 lòi 2px phải stage (nút F). Đối chứng build `a5424a6d`: `camera right = 901` ở CẢ HAI rev ⇒ `right: 312px` cứng. Muốn đóng thì đổi sang tính theo bề rộng sidebar.
+- P3-M3: checkpoint gián đoạn đã có tooltip, đường thoát vẫn là "gửi lượt mới". Muốn đóng thì cần thêm nút dismiss xoá checkpoint.
+- UAT U1/U2 (LLM thật) đang chạy. U3 (Oracle) vẫn chặn bởi Q3 — không có credential trên máy.
+
+## Chú thích đĩa (2026-12-02 03:30)
+watchdog.sh logged `freed=0MB` mọi lượt; pattern `/tmp/x[0-9]*`. Ba lần reviewer báo `/tmp` mất giữa lúc chạy
+(`crX`, `p3w-*`, `qz1`) — KHÔNG khớp pattern nào của watchdog. Nguyên nhân chưa xác định:
+nhiều khả năng macOS periodic cleanup hoặc turn cắt ngang (reviewer tự ghi "watchdog + turn cắt ngang" nhưng không có bằng chứng).
+Hệ quả thực tế: mỗi lượt reviewer dựng lại export, tốn thêm ~3-5 phút. Giải pháp: dedupe bằng cách dùng tên dir khớp
+`/tmp/qz*` (đã làm và sống tới hết).
