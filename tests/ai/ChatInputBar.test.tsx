@@ -228,37 +228,40 @@ describe('ChatInputBar - Mentions & Command Palette', () => {
     expect(mockInvoke).not.toHaveBeenCalledWith('complete_local_path', expect.anything());
   });
 
-  it('triggers file selection when paperclip button is clicked in Tauri app', async () => {
+  // 8f16826d removed local file attach from the composer: there is no paperclip, and the
+  // `/file` command is gone, so the attach entry point is the remote SSH browser only. These
+  // two cases used to drive the deleted local picker; they now pin its absence, which is the
+  // contract that keeps a Tauri path from being reintroduced unnoticed.
+  it('offers no local file picker in a Tauri app', async () => {
     vi.spyOn(timerPopoutUtils, 'isTauriApp').mockReturnValue(true);
     mockInvoke.mockResolvedValue('/Users/admin/docs/report.pdf');
 
     const handleAttach = vi.fn();
     render(<ChatInputBar onSubmit={vi.fn()} onAttachFile={handleAttach} db={db} />);
 
-    const paperclipBtn = screen.getByLabelText('Tham chiếu tập tin');
-    fireEvent.click(paperclipBtn);
-
-    await waitFor(() => {
-      expect(mockInvoke).toHaveBeenCalledWith('select_local_file');
-      expect(handleAttach).toHaveBeenCalledWith('/Users/admin/docs/report.pdf');
-    });
+    expect(screen.queryByLabelText('Tham chiếu tập tin')).toBeNull();
+    // The remaining attach entry point is the SSH browser, not a local file dialog.
+    expect(screen.getByLabelText('Duyệt tệp SSH từ xa')).toBeInTheDocument();
+    expect(mockInvoke).not.toHaveBeenCalledWith('select_local_file');
   });
 
-  it('triggers file picker directly when submitting /file command', async () => {
+  it('submits /file as ordinary text instead of opening a picker', async () => {
     vi.spyOn(timerPopoutUtils, 'isTauriApp').mockReturnValue(true);
     mockInvoke.mockResolvedValue('/Users/admin/notes.txt');
 
     const handleAttach = vi.fn();
-    render(<ChatInputBar onSubmit={vi.fn()} onAttachFile={handleAttach} db={db} />);
+    const handleSubmit = vi.fn();
+    render(
+      <ChatInputBar onSubmit={handleSubmit} onAttachFile={handleAttach} db={db} />
+    );
 
     const textarea = screen.getByLabelText('Nội dung tin nhắn trò chuyện AI');
     fireEvent.change(textarea, { target: { value: '/file' } });
     fireEvent.click(screen.getByLabelText('Gửi tin nhắn'));
 
-    await waitFor(() => {
-      expect(mockInvoke).toHaveBeenCalledWith('select_local_file');
-      expect(handleAttach).toHaveBeenCalledWith('/Users/admin/notes.txt');
-    });
+    await waitFor(() => expect(handleSubmit).toHaveBeenCalledWith('/file'));
+    expect(mockInvoke).not.toHaveBeenCalledWith('select_local_file');
+    expect(handleAttach).not.toHaveBeenCalled();
   });
 
   it('opens fullscreen modal on expand button click, syncs draft, and allows send directly', async () => {
