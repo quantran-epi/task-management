@@ -326,3 +326,42 @@ P3-L2 root cause: block `@media (max-width: 480px)` đặt `top:auto; bottom:8px
 - Test scoped đã chạy trên export sạch: 41/41 (4 file), tsc 0, eslint 0.
 - Không chạm M-3. `src/components/ui/form.tsx` (WIP ngoài phạm vi) vẫn sha1
   `88b24935188ff465722f87457ced8c79d51769f0`, không stage.
+
+## 2026-12-02 (lượt 2) — P3-M1 + P3-M5
+
+Commit `e011fee9` (fix) + `2ebbc7ce` (probe/số đo).
+
+### P3-M1 — Esc đóng modal khi query còn: XONG
+Nguyên nhân: listener game là `document.addEventListener('keydown', fn, true)` — CAPTURE chạy
+trước khi event tới input, nên `stopPropagation` trong bar tìm không bao giờ tới lượt.
+Sửa: `chatEscapeAction(activeElement)` (hàm thuần trong `aiOfficeGameModel`) quyết định
+`swallow | close | blur-need-input`.
+
+| | trước | sau |
+|---|---|---|
+| Esc lần 1 (query 'hoa don') | modal **đóng**, value giữ 'hoa don' | modal mở, value `''` |
+| Esc lần 2 | (modal đã đóng) | modal đóng |
+| 1280 & 375 | giống nhau | giống nhau |
+
+### P3-M5 — tràn modal: XONG
+Trước: 375px `worstOverModalPx = 49.2`, `barOverflowX = 61` (reviewer đo 24px; đo thật tệ hơn).
+Nhóm "đếm + ↑↓ + Xoá tìm" là `0 0 auto` + `nowrap` nên không co, không xuống dòng.
+
+Sau (Chrome, build riêng):
+
+| width | worstOverModalPx | overflowX | nhãn đếm | nút xoá |
+|---|---|---|---|---|
+| 375 | **0** | **0** | `3/3` (aria "3 kết quả") | ✕ |
+| 480 | 0 | 0 | `3 kết quả` | Xoá tìm |
+| 900 | 0 | 0 | `3 kết quả` | Xoá tìm |
+| 1280 | 0 | 0 | `3 kết quả` | Xoá tìm |
+
+Cách: ngưỡng bar < 200px (ResizeObserver) ⇒ nhãn ngắn + nút ✕; `aria-label` luôn là câu đầy
+đủ. Thêm `0 1 auto` + `minWidth:0` + `flexWrap:'wrap'` cho nhóm làm lưới an toàn ở bề rộng
+chưa từng đo (360px vẫn còn 3px scrollWidth nếu chỉ dùng nhãn ngắn).
+
+Đã thử và loại: (1) chỉ nhãn ngắn ⇒ còn 15.4px tràn; (2) chỉ icon ⇒ còn 13px; (3) chỉ cho
+nhóm co-wrap, giữ nhãn dài ⇒ hết tràn nhưng bar cao 94px/4 hàng ở 375. Chọn (1)+(2)+lưới an toàn.
+
+Ràng buộc: riêng sweep 360–1280 xác nhận `compact+icon` = 0 tràn từ 360px; `full+label` cần
+≥450px. Mutation: bỏ nhánh `swallow` ⇒ đỏ; `narrow=false` ⇒ đỏ; `flex: 0 0 auto` ⇒ đỏ.
