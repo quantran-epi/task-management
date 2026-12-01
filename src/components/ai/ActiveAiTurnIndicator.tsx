@@ -307,6 +307,13 @@ export const ActiveAiTurnIndicator: React.FC<ActiveAiTurnIndicatorProps> = ({ co
             //   does not register a conversation) plus the drawer's indicator rows.
             // Dropping either call silently skips a surface. When team turns move into the
             // registry (Task 2, out of this wave) the manager call becomes redundant only then.
+            //
+            // Why both are needed, in terms of the owner map (`runtime/turnOwner.ts`):
+            // `useChatTurn` only registers with `aiTurnManager` when `background === true`
+            // (`useChatTurn.ts` register call), so a drawer's FOREGROUND turn is absent from the
+            // manager; meanwhile the manager holds team turns that `abortAllChatTurns` cannot
+            // reach, because team runs use their own `TeamRunRegistry`. Dropping either side
+            // leaves one set running. Pinned by `tests/ai/turnOwner.structure.test.ts` (c1).
             abortAllChatTurns('user-stop');
             aiTurnManager.abortAll();
           },
