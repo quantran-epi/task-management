@@ -829,3 +829,23 @@ nội dung. Chạy lại: 23 shared / 13 distinctive ⇒ pass thật.
 Đây là lần thứ 3 cùng một lớp lỗi (cursor race ascending, app-exit prepare-vs-stream, và cái này).
 **Luật bổ sung:** khi assertion dựa trên "chồng lấn token/văn bản", phải có ít nhất một điều kiện chứng minh
 nó không thể đạt được bằng từ vựng chung của câu hỏi.
+
+## Camera bar: đóng cả 2 lỗi tràn (2026-12-02, `936be7c6` + `ad0bc379`)
+1. **Tràn phải 9px** (reviewer báo 2px — sai): `right: 312px` cứng trong khi `.ai-office-game__side`
+   là 320 + 1px border = 321px. Thay bằng `--ai-office-side-w: 321px` + `calc(... + 7px)`, dùng chung
+   cho camera và minimap.
+2. **Tràn trái 57px ở 1440** (có sẵn từ HEAD): bar rộng 760px trong stage 709px, thò trái dưới
+   `.workbench-toolwindow-left` ⇒ nút 🌗 không bấm được. Thêm `max-width: calc(100% - var(--ai-office-side-w) - 14px)`
+   + `flex-wrap: wrap`.
+
+Đo sau (probe `.workspace/coordinator/probe-camera-edge.mjs` + `probe-camera-clip.mjs`):
+| w | camW | stageW | tràn trái | tràn phải | nút chặn |
+|---|---|---|---|---|---|
+| 900 | 384 | 598 | -8 | -206.2 | — |
+| 1280 | 463 | 581 | -111.6 | -7 | — |
+| 1440 | 702 | 709 | 0 | -7 | — |
+| 1680 | 794 | 901 | -100.5 | -7 | — |
+
+375/900/1280: 💬 Chat + badge vẫn `insideStage`, 0 control ngoài stage. tsc 0, eslint 0, flowV3 6/6.
+
+Side effect worker báo: 1680 gọn hơn (4→3 hàng nút). Không hồi quy.
