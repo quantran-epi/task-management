@@ -215,3 +215,12 @@ Chrome thật: hai tab active/inactive, click dismiss tab K2 ⇒ chỉ `k2.check
 **Sạch — 0 finding chặn trên `9fc02608`.** BLOCKER-1, MEDIUM-1, MEDIUM-2, LOW-1, LOW-2 (rút), ARIA tab-stop: tất cả đóng, mỗi cái có mutation đỏ hoặc số đo Chrome. Không còn mục nào tôi biết mà chưa đóng trong phạm vi Phase 3 UIUX này.
 
 Điều kiện môi trường để đạt trên: nút dismiss phải giữ guard `e.target !== e.currentTarget` (mutation A2 đỏ) — nếu ai gỡ khi refactor tablist thì BLOCKER-1 trở lại và test sẽ bắt.
+
+## Phụ lục vòng 3 — chéo với uiux (2 LOW mới của họ)
+
+uiux đã đo độc lập cùng build và ra 5/5 + MEDIUM-2 ĐẠT; tôi xác nhận số của họ khớp (24×24, gap 7px, retry không nhấp nháy). Hai điểm LOW của họ tôi **xác nhận là thật**, không phải chặn:
+
+1. **Hai dấu ✕ trên một tab.** Đo Chrome của họ: dismiss right 981, close left 1045 cách 64px, glyph 10px warning vs 9px xám. Comment ở `ChatTabBar.tsx:137-139` nói "removes the second ✕" **không đúng với code hiện tại** — `marker` vẫn render `<CloseOutlined>` (`:142`). Đây là comment sai + kỳ vọng thiết kế chưa đạt; sửa rẻ: đổi glyph marker (↺ / `ReloadOutlined`) hoặc bỏ glyph, giữ dot + tooltip, hoặc sửa comment cho khớp.
+2. **Sau Enter/Space trên nút, focus rơi về `BODY`.** Nút unmount cùng marker ⇒ trình duyệt mất focus; người bàn phím phải Tab lại từ đầu (đo `activeTag: "BODY"`). Gợi ý: sau `onDismissInterrupted`, `tabElementsRef.current[index]?.focus()`. LOW vì thoát được, nhưng đúng họ a11y.
+
+Không cái nào ảnh hưởng verdict "sạch 0 finding chặn" của tôi.
