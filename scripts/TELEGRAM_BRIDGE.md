@@ -174,6 +174,16 @@ Chỉ 1 lệnh npm cần chạy: `npm run telegram:control` (chạy bridge + wat
 Không cần session Claude riêng để canh máy: session LLM idle không có timer, phải tự bật Monitor mới thức được, mà việc canh process/đĩa/inbox thì bash làm chắc hơn và chạy được cả khi mọi session Claude đều chết. Chỉ mở session giám sát khi sếp yêu cầu rõ.
 
 **Chính sách đĩa** — giữ tối thiểu 2GB trống, kiểm tra bằng `df -k /` (KHÔNG dùng `du` trên thư mục export hardlink, nó báo sai ~28 lần):
+
+**Nguồn ăn đĩa số 1 là Chrome, không phải repo (đo 2026-12-02).** Mỗi lần Chrome headless khởi động
+(Playwright UAT), nó tạo `<random>/client` trong `$TMPDIR` (~12MB). Sau một đêm review: **1 528 thư mục /
+20.6GB** — nhiều hơn node_modules và mọi export cộng lại, và **nằm ngoài cả `/tmp` lẫn `~`** nên mọi lần
+dò trước đây đều trượt. Đó là lý do `df` tụt về 1.3GB trong khi watchdog báo `freed=0MB`.
+
+`watchdog.sh` giờ dọn: `find "${TMPDIR:-/tmp}" -maxdepth 2 -type d -name client -mtime +1`, chỉ khi đĩa
+> 4GB (không đụng shard của browser đang chạy). Dọn tay: cùng lệnh đó, bỏ điều kiện `-mtime`, đo lại
+bằng `df -k /`.
+
 - An toàn để xoá: `~/.claude/projects/<project>/*/subagents/` và `tool-results/` của phiên cũ; transcript `.jsonl` cũ hơn 7 ngày; `~/.cache/chrome-devtools-mcp`; `npm cache clean --force`; `~/Library/Caches/{Google,JetBrains,Homebrew}`; `dist/`, `test-results/`, `playwright-report/`; thư mục export `/tmp/x*` sau khi verify xong.
 - KHÔNG xoá: `.jsonl` gần đây (lịch sử hội thoại), `stash`, worktree có thay đổi chưa commit, file untracked trong repo, `~/Library/Caches/ms-playwright` (chứa browser cần cho test).
 - Ảnh/file đã commit vào git thì xoá working copy không giải phóng đĩa — chỉ rewrite history mới giải phóng, và chỉ làm khi sếp yêu cầu rõ.

@@ -29,6 +29,14 @@ cleanup() {
   done
   # Export verify đã dùng xong.
   find /tmp -maxdepth 1 -type d -name 'x[0-9]*' -mtime +1 -exec rm -rf {} + 2>/dev/null
+  # Chrome leaves one <random>/client shard per launch in $TMPDIR. Measured 1,528 shards /
+  # 20.6 GB after a night of headless runs — by far the largest disk consumer on this machine,
+  # and the reason `df` kept dropping to ~1.3 GB while the watchdog reported freed=0MB.
+  # Only the `client` leaf is touched, only when older than a day, and never while the disk is
+  # already low (an in-flight browser may still own one).
+  if [ $(( $(df -k / | tail -1 | awk '{print $4}') / 1024 )) -gt 4096 ]; then
+    find "${TMPDIR:-/tmp}" -maxdepth 2 -type d -name client -mtime +1 -exec rm -rf {} + 2>/dev/null
+  fi
   # Rác build trong repo (đều gitignored).
   cd /Users/tranducquan/Working/Personal/task-management || return
   rm -rf dist test-results playwright-report coverage .vite 2>/dev/null
