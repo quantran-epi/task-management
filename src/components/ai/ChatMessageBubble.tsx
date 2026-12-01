@@ -1307,7 +1307,7 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
           </div>
         )}
         {msg.attachments && msg.attachments.length > 0 && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6, justifyContent: isUser ? 'flex-end' : 'flex-start' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--gap-6)', marginBottom: 6, justifyContent: isUser ? 'flex-end' : 'flex-start' }}>
             {msg.attachments.map((filePath) => {
               const fileName = filePath.split(/[/\\]/).pop() || filePath;
               return (
