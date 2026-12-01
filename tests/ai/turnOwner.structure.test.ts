@@ -98,6 +98,40 @@ describe('turn ownership structure', () => {
     expect(coordinator).toContain('createTeamRunScheduler(');
     expect(coordinator).not.toContain('conversationRuntimeRegistry');
   });
+
+  // Phase 3 T3 (e2): the two shells must not borrow each other's owner. Comments mention the
+  // other side constantly (the game's send path is *described* as `coordinator.send`), so the
+  // search runs on stripped source. The rule is per line: a coordinator handle may not be
+  // called with `.send(` (the game writes through `sendCeoCommand`, the flow layer), and the
+  // workspace may not call `registry.submit(`.
+  it('e2: neither shell calls the other shell’s submit path', () => {
+    const linesWith = (file: string, receiver: RegExp, call: RegExp): string[] =>
+      stripComments(read(file))
+        .split('\n')
+        .filter((line) => receiver.test(line) && call.test(line));
+    const gameHits = linesWith('src/components/ai/AIOfficeGame.tsx', /coordinator/i, /\.\s*send\s*\(/);
+    const workspaceHits = linesWith('src/components/ai/office/TeamWorkspace.tsx', /registry/i, /\.\s*submit\s*\(/);
+    expect(gameHits, 'game gọi thẳng coordinator.send: ' + gameHits.join(' | ')).toEqual([]);
+    expect(workspaceHits, 'workspace gọi thẳng registry.submit: ' + workspaceHits.join(' | ')).toEqual([]);
+    expect(stripComments(read('src/components/ai/AIOfficeGame.tsx'))).not.toContain('TeamRunCoordinator');
+    expect(stripComments(read('src/components/ai/office/TeamWorkspace.tsx'))).not.toContain(
+      'conversationRuntimeRegistry'
+    );
+  });
+
+  // Phase 3 T3 (e3): routing is decided by the OWNER of the scope (`turnOwner.ts`), never by
+  // data. A repository that reads `scopeType` to pick a writer is a second router.
+  it('e3: no transcript writer routes on scopeType', () => {
+    for (const file of [
+      'src/db/repositories/chatRepo.ts',
+      'src/db/repositories/teamTranscriptRepo.ts',
+    ]) {
+      const source = stripComments(read(file));
+      expect(source, `${file} đọc owner map để định tuyến`).not.toMatch(
+        /turnOwner|assertConversationScope|TURN_OWNER_MISMATCH|conversationRuntimeRegistry/
+      );
+    }
+  });
 });
 
 describe('stop / teardown touch both owner sets', () => {

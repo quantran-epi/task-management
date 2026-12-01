@@ -5565,8 +5565,103 @@ describe('teamRunCoordinator (AIO-TEAM-01..04, D-01..D-08, D-12..D-14, D-22)', (
       expect(seenByAgent[0]).toContain('Kiểm tra giúp mình luồng đối soát');
     });
 
-    it('R6: a lead parked on a delegatee reports waiting, never lead-thinking', async () => {
-      const employeeGate = deferred();
+    // Phase 3 T1: employee → lead through `send_message`, NOT the report path. Report is the
+    // terminal of an assignment (`teamRunCoordinator.ts:1435-1460`, covered by
+    // `reportReplyProjection.test.ts`); `send_message` is a chat the employee opens between
+    // turns. Both reach the lead, so the assertion that tells them apart is `kind: 'chat'`.
+    it('T1: an employee sends a message to the lead and the lead runs exactly one turn', async () => {
+      const leadPrompts: string[] = [];
+      harness = await createHarness({
+        teamPatch: { autoSplitEnabled: true },
+        scripts: {
+          [LEAD_MODEL]: async (options) => {
+            leadPrompts.push(String(options.messages.at(-1)?.content ?? ''));
+            return loopResult('Đã nắm.');
+          },
+          [EMP_A_MODEL]: async (options) => {
+            await options.executeToolFn!(
+              'send_message',
+              { to: [harness!.lead.id], content: 'Cần thêm dữ liệu đối soát tháng 9' },
+              harness!.db,
+              options.signal
+            );
+            return loopResult('Đã hỏi trưởng nhóm.');
+          },
+        },
+      });
+      const current = harness;
+      const sender = current.employees[0]!;
+
+      // A mention starts the employee's own turn; nothing else opens one for it.
+      await current.coordinator.send(`@[${sender.name}](agent:${sender.id}) làm báo cáo`);
+      await waitForReady(current.coordinator);
+
+      const log = await teamLog(current);
+      const fromEmployee = log.find((row) => row.from === sender.id && row.kind === 'chat');
+      expect(fromEmployee, 'không có row chat employee→lead (đang chứng minh nhầm đường report?)').toBeDefined();
+      expect(fromEmployee!.to).toEqual([current.lead.id]);
+      expect(fromEmployee!.kind).toBe('chat');
+
+      // One message, two projections: the chat row must carry the SAME id.
+      const rendered = await current.db.chatMessages.get(fromEmployee!.id);
+      expect(rendered?.content).toBe('Cần thêm dữ liệu đối soát tháng 9');
+
+      // The lead's own turn read it. The lead runs the mention/none here, so exactly one
+      // further lead turn is the wake-up this test is about.
+      const leadTurnsThatSawIt = leadPrompts.filter((text) =>
+        text.includes('Cần thêm dữ liệu đối soát tháng 9')
+      );
+      expect(leadTurnsThatSawIt).toHaveLength(1);
+    });
+
+    // Phase 3 T2: agent ↔ agent. The peer runs, and the lead is NOT woken — waking it would
+    // make every peer chat a lead turn and defeat the point of a peer channel.
+    it('T2: an employee messages an idle peer and the lead is not woken', async () => {
+      const leadPrompts: string[] = [];
+      const peerSaw: string[] = [];
+      harness = await createHarness({
+        teamPatch: { autoSplitEnabled: true },
+        scripts: {
+          [LEAD_MODEL]: async (options) => {
+            leadPrompts.push(String(options.messages.at(-1)?.content ?? ''));
+            return loopResult('Đã nắm.');
+          },
+          [EMP_A_MODEL]: async (options) => {
+            await options.executeToolFn!(
+              'send_message',
+              { to: [harness!.employees[1]!.id], content: 'Chuẩn bị test plan nhé' },
+              harness!.db,
+              options.signal
+            );
+            return loopResult('Đã nhờ Bình.');
+          },
+          [EMP_B_MODEL]: async (options) => {
+            peerSaw.push(String(options.messages.at(-1)?.content ?? ''));
+            return loopResult('Đã chuẩn bị.');
+          },
+        },
+      });
+      const current = harness;
+      const sender = current.employees[0]!;
+      const peer = current.employees[1]!;
+
+      await current.coordinator.send(`@[${sender.name}](agent:${sender.id}) lo phần đối soát`);
+      await waitForReady(current.coordinator);
+
+      const log = await teamLog(current);
+      const fromEmployee = log.find((row) => row.from === sender.id && row.kind === 'chat');
+      expect(fromEmployee).toBeDefined();
+      expect(fromEmployee!.to).toEqual([peer.id]);
+      const rendered = await current.db.chatMessages.get(fromEmployee!.id);
+      expect(rendered?.content).toBe('Chuẩn bị test plan nhé');
+
+      expect(peerSaw).toHaveLength(1);
+      expect(peerSaw[0]).toContain('Chuẩn bị test plan nhé');
+      // The lead answered only the user's mention turn; the peer chat added no lead turn.
+      expect(leadPrompts.filter((text) => text.includes('Chuẩn bị test plan nhé'))).toEqual([]);
+    });
+
+    it('R6: a lead parked on a delegatee reports waiting, never lead-thinking', async () => {      const employeeGate = deferred();
       const leadGate = deferred();
       harness = await createHarness({
         scripts: {
