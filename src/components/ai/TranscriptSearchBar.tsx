@@ -96,7 +96,10 @@ export function TranscriptSearchBar<T>({
       }}
     >
       <input
-        type="search"
+        // `type="search"` makes Chrome paint its own clear ✕ next to ours: two affordances for one
+        // action. `text` + `searchbox` role keeps the semantics without the duplicate control.
+        type="text"
+        role="searchbox"
         aria-label={ariaLabel}
         placeholder={placeholder}
         value={value}
@@ -153,7 +156,7 @@ export function TranscriptSearchBar<T>({
         </span>
         <Button size="small" disabled={matches.length === 0} onClick={() => step(-1)} aria-label="Kết quả trước">↑</Button>
         <Button size="small" disabled={matches.length === 0} onClick={() => step(1)} aria-label="Kết quả sau">↓</Button>
-        <Button size="small" disabled={value === ''} onClick={() => change('')} aria-label="Xoá tìm kiếm">Xoá</Button>
+        <Button size="small" disabled={value === ''} onClick={() => change('')} aria-label="Xoá tìm kiếm">Xoá tìm</Button>
       </span>
     </div>
   );

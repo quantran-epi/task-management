@@ -1,13 +1,16 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   channelChatMatches,
+  chatRowMatchStyle,
   compactChatHistory,
   gameChatRowId,
   gameChatRowText,
   projectGameChatHistory,
+  sourceResetsSearchOnThreadChange,
   switchChatChannel,
   type GameChatMessage,
 } from '../../src/components/ai/aiOfficeGameModel';
+import { readFileSync } from 'node:fs';
 import * as chatRepo from '../../src/db/repositories/chatRepo';
 
 /**
@@ -89,5 +92,51 @@ describe('game chat search — current channel only', () => {
     expect(channel.map(gameChatRowId)).toEqual(['u1', 'a1']);
     expect(channel.map(gameChatRowText)).toEqual(['câu hỏi về hoá đơn', 'trả lời']);
     expect([...channelChatMatches(projected, 'broadcast', 'hoa don')!]).toEqual(['u1']);
+  });
+});
+
+describe('game chat search — what a hit may paint (P3-M2 / P3-L4)', () => {
+  it('never overrides the USER row’s own fill — that fill is how "mine" reads', () => {
+    // `.ai-office-game__chat-msg.user` owns `--accent-soft`. The old code set `--bg-elev` on every
+    // hit, so the user's rows stopped looking like theirs (measured #e4ecff → #f7f8fa).
+    for (const active of [false, true]) {
+      const style = chatRowMatchStyle('user', true, active);
+      expect(style, 'row user khớp phải có dấu nhận diện').toBeDefined();
+      expect(style?.background, 'row user không được đổi nền').toBeUndefined();
+      expect(style?.boxShadow).toMatch(/var\(--accent/);
+    }
+  });
+
+  it('gives the AGENT row a tint over its own fill, not a flat slab', () => {
+    // A plain `--bg-elev` measured 1.06:1 against the log — invisible. A `color-mix` with the
+    // row's own fill is what makes the tint depend on the theme instead of erasing it.
+    expect(chatRowMatchStyle('agent', true, false)?.background).toContain('color-mix');
+    expect(chatRowMatchStyle('agent', true, true)?.background).toContain('color-mix');
+    expect(chatRowMatchStyle('agent', true, true)?.background).not.toBe(chatRowMatchStyle('agent', true, false)?.background);
+  });
+
+  it('the tint is strong enough to be seen — 28% plain / 36% active (P3-L4)', () => {
+    // Measured against the log: 10% → 1.22:1 (light) / 1.09:1 (dark), i.e. the same invisibility
+    // as the 1.06:1 slab this replaced. 28% → 1.58 / 1.53, 36% → 1.78 / 1.80. Pinned so a silent
+    // dial-back to 10/14 fails here instead of only in a browser.
+    expect(chatRowMatchStyle('agent', true, false)?.background).toContain('28%');
+    expect(chatRowMatchStyle('agent', true, true)?.background).toContain('36%');
+  });
+
+  it('marks the active hit differently from a plain hit, on both roles', () => {
+    expect(chatRowMatchStyle('user', true, false)?.boxShadow).not.toBe(chatRowMatchStyle('user', true, true)?.boxShadow);
+    expect(chatRowMatchStyle('agent', true, false)?.boxShadow).not.toBe(chatRowMatchStyle('agent', true, true)?.boxShadow);
+  });
+
+  it('paints nothing when the row did not match', () => {
+    expect(chatRowMatchStyle('user', false, false)).toBeUndefined();
+    expect(chatRowMatchStyle('agent', false, false)).toBeUndefined();
+  });
+
+  it('reset the search when the thread is cleared, not only on a channel switch (LOW-3)', () => {
+    // `clearTranscript` swaps `gameThreadId` and leaves `chatChannel` alone, so a channel-only
+    // dep kept the old query alive and tinted the new (possibly empty) thread's rows.
+    const src = readFileSync('src/components/ai/AIOfficeGame.tsx', 'utf8');
+    expect(sourceResetsSearchOnThreadChange(src), 'effect reset tìm kiếm phải phụ thuộc gameThreadId').toBe(true);
   });
 });

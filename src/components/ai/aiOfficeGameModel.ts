@@ -529,6 +529,46 @@ export function channelChatMatches(
   return new Set(ids);
 }
 
+/** The inline style a search hit puts on a chat row — or `undefined` when it is not a hit. */
+export interface ChatRowMatchStyle {
+  background?: string;
+  boxShadow: string;
+}
+
+const MATCH_RING = 'inset 0 0 0 2px var(--accent, #4668d8)';
+const MATCH_BAR = 'inset 3px 0 0 var(--accent, #4668d8)';
+
+/**
+ * Mark a row that matched the in-channel search.
+ *
+ * The USER row's fill is its identity — `.ai-office-game__chat-msg.user` owns `--accent-soft`, and
+ * that is how "this message is mine" reads. Overwriting it (the old code set `--bg-elev` on every
+ * hit) made the user's own rows stop looking like theirs, measured #e4ecff → #f7f8fa. So only an
+ * AGENT row may take a background, and it is a tint over the row's own fill, never a slab: a plain
+ * `--bg-elev` measured 1.06:1 against the log, i.e. invisible. The user row is marked by the
+ * bar/ring alone.
+ *
+ * 28%/36%, not 10%/14%: at 14% the tint measured 1.30:1 (light) / 1.17:1 (dark) against the log —
+ * close enough to the 1.06:1 slab to disappear. 28% gives 1.58:1 / 1.53:1, which the eye reads as
+ * a different row while staying a tint; 36% for the active hit gives 1.78:1 / 1.80:1 so it visibly
+ * outranks a plain hit. Not text, so AA's 4.5:1 does not apply; the 3px bar carries the signal.
+ */
+export function chatRowMatchStyle(
+  role: GameChatMessage['role'],
+  isMatch: boolean,
+  isActiveMatch: boolean
+): ChatRowMatchStyle | undefined {
+  if (!isMatch && !isActiveMatch) return undefined;
+  const ring = isActiveMatch ? MATCH_RING : MATCH_BAR;
+  if (role !== 'agent') return { boxShadow: ring };
+  return {
+    boxShadow: ring,
+    background: isActiveMatch
+      ? 'color-mix(in srgb, var(--accent, #4668d8) 36%, var(--bg-elev, #fff))'
+      : 'color-mix(in srgb, var(--accent, #4668d8) 28%, var(--bg-elev, #fff))',
+  };
+}
+
 /** Switch chat channel without dropping the unsent draft or any history. */
 export function switchChatChannel<T>(
   state: { draft: string; history: T; channel: string },
@@ -1064,4 +1104,17 @@ export function sourceKeepsPhaseOnFinish(source: string): boolean {
     && /dispatchAgentNotice\(/.test(finish)
     && /toastRef\.current\('success'/.test(finish)
     && /recordFinishedResult\(/.test(finish);
+}
+
+/**
+ * P3-LOW-3: `clearTranscript` swaps `gameThreadId` without touching `chatChannel`, so a search
+ * reset keyed on the channel alone survived into the new thread and tinted rows that no longer
+ * belong to the query. The effect must depend on the thread as well.
+ */
+export function sourceResetsSearchOnThreadChange(source: string): boolean {
+  const start = source.indexOf('setChatSearchMatchId(null)');
+  if (start < 0) return false;
+  const deps = source.slice(start, source.indexOf('}, [', start));
+  const depList = source.slice(source.indexOf('}, [', start), source.indexOf(']', source.indexOf('}, [', start)) + 1);
+  return /setChatSearchQuery\(''\)/.test(deps) && /gameThreadId/.test(depList);
 }

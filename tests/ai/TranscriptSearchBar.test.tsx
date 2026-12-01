@@ -168,6 +168,43 @@ describe('TranscriptSearchBar — find in the transcript already on screen', () 
     expect(onHostEscape, 'Escape trong ô tìm không được đóng modal').not.toHaveBeenCalled();
   });
 
+  it('Escape still clears the query after the input changed type (P3-M1 + P3-L5)', () => {
+    function Host() {
+      const [value, setValue] = React.useState('hoa don');
+      return (
+        <TranscriptSearchBar
+          rows={MESSAGES}
+          getText={(msg) => msg.content}
+          getId={(msg) => msg.id}
+          value={value}
+          activeMatchId={null}
+          onQueryChange={setValue}
+          onActiveMatchChange={() => {}}
+        />
+      );
+    }
+    render(<Host />);
+    fireEvent.keyDown(searchBox(), { key: 'Escape' });
+    expect(searchBox().value, 'Escape phải xoá từ khoá').toBe('');
+  });
+
+  it('does not paint Chrome’s native clear ✕ beside our own (P3-L5)', () => {
+    // `type="search"` makes Chrome add its own ✕: two affordances for one action, and the native
+    // one is not our button, so it is unreachable to the keyboard/screen-reader contract we test.
+    render(<AiChatWidget {...props()} />);
+    expect(searchBox().getAttribute('type')).toBe('text');
+    expect(searchBox().getAttribute('role')).toBe('searchbox');
+  });
+
+  it('the clear button says what it clears visually, not a bare "Xoá" (P3-L3)', () => {
+    // The game modal has another "Xoá" button on screen at the same time; a second one reading the
+    // same word is ambiguous. The visible label disambiguates; the accessible name stays explicit.
+    render(<AiChatWidget {...props()} />);
+    fireEvent.change(searchBox(), { target: { value: 'hoa don' } });
+    const clear = screen.getByRole('button', { name: 'Xoá tìm kiếm' });
+    expect(clear.textContent).toBe('Xoá tìm');
+  });
+
   it('the input keeps a usable width floor instead of collapsing (P3-H2)', () => {
     // Measured at 14px wide in a 900px docked drawer and at 375px in the game modal: flex with
     // `minWidth: 0` let the three buttons take the row first. The floor plus `flexWrap` makes a

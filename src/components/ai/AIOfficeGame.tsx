@@ -30,7 +30,7 @@ import type { TeamRunSnapshot } from '../../services/ai/office/teamRunCoordinato
 import { Alert, Badge, Button, Tooltip } from '../ui';
 import { useGameChatUnread } from './useGameChatUnread';
 import { TranscriptSearchBar } from './TranscriptSearchBar';
-import { channelChatMatches, gameChatRowId, gameChatRowText } from './aiOfficeGameModel';
+import { channelChatMatches, chatRowMatchStyle, gameChatRowId, gameChatRowText } from './aiOfficeGameModel';
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
   NOTIFICATION_SETTINGS_KEY,
@@ -389,10 +389,12 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   // A match belongs to the channel that produced it; switching channels must not leave a stale
   // target behind (its row may not even exist there). The query clears too: the bar unmounts on
   // an empty channel, so leaving the query set would tint rows with no box on screen showing it.
+  // `gameThreadId` is in here for `clearTranscript`: it swaps the thread WITHOUT changing the
+  // channel, so a channel-only dep left the old query tinting rows of the new thread.
   useEffect(() => {
     setChatSearchMatchId(null);
     setChatSearchQuery('');
-  }, [chatChannel]);
+  }, [chatChannel, gameThreadId]);
 
   // A search jump is a one-shot viewport action: it does not touch `followingRef`-style state,
   // because the game log has none — it simply moves the log to the active match.
@@ -2863,15 +2865,9 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
                   className={`ai-office-game__chat-msg ${message.role}`}
                   {...(message.id ? { 'data-chat-message-id': message.id } : {})}
                   {...(isActiveMatch ? { 'data-search-active': 'true' } : {})}
-                  // Matches are tinted; the one the ↑/↓ buttons are on also gets a full ring, so
-                  // "which one am I on" is answerable when several rows match.
-                  style={
-                    isActiveMatch
-                      ? { boxShadow: 'inset 0 0 0 2px var(--accent, #4668d8)', background: 'var(--bg-elev, #f2f5ff)' }
-                      : isMatch
-                        ? { boxShadow: 'inset 3px 0 0 var(--accent, #4668d8)', background: 'var(--bg-elev, #f2f5ff)' }
-                        : undefined
-                  }
+                  // A match is marked on BOTH roles; only the AGENT row may take a background
+                  // (see `chatRowMatchStyle` for why, and for the measured numbers).
+                  style={chatRowMatchStyle(message.role, isMatch, isActiveMatch)}
                 >
                   <span className="ai-office-game__chat-avatar" style={{ background: message.role === 'user' ? '#4668d8' : author.color }} aria-hidden="true">
                     {message.role === 'user' ? 'Bạn' : author.initials}
