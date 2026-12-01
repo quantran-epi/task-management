@@ -537,7 +537,8 @@ export function switchChatChannel<T>(
   return { ...state, channel };
 }
 
-/** Clear only the active channel's chat history — tasks/results live in a separate owner. */export function clearChatHistoryOnly<T, S>(
+/** Clear only the active channel's chat history — tasks/results live in a separate owner. */
+export function clearChatHistoryOnly<T, S>(
   state: { history: Record<string, T[]>; session: S },
   channel: string
 ): { history: Record<string, T[]>; session: S } {
