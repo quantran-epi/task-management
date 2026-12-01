@@ -1719,6 +1719,15 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     void userRowPromise.catch(() => {});
 
     const clientTurnId = crypto.randomUUID();
+    // Admission = "the preparer accepted it", NOT "submit() was called". A preparer that refuses
+    // (no key) means no turn exists, so the composer must keep the text. Resolves on the FIRST
+    // of: prelude succeeded (true) / RefusedSendError (false). Waiting for the whole turn would
+    // hold the draft hostage for its full duration; resolving early keeps today's feel and adds
+    // no second read of the API key.
+    let resolveAdmission: (admitted: boolean) => void = () => {};
+    const admission = new Promise<boolean>((resolve) => {
+      resolveAdmission = resolve;
+    });
 
     // ---- PREPARER: the shared adapter owns the whole P1–P7 prelude inside the slot. The shell
     // keeps only what the registry cannot see: the eager user row, per-tab UI patches, the
@@ -1843,6 +1852,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
             'Chưa cấu hình API Key 9router. Vui lòng mở Cài đặt AI để thiết lập.',
             turnTabId
           );
+          resolveAdmission(false);
           throw new RefusedSendError();
         }
         throw err;
@@ -1851,6 +1861,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       // false) so a retry never writes a second copy.
       const userMessageId = (await userRowPromise).id;
       tabRuntimesRef.current.patch(turnTabId, { retryUserMessageId: userMessageId });
+      resolveAdmission(true);
       return request;
     };
 
@@ -1871,8 +1882,6 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       status: 'interrupted',
     });
 
-    // Admission happens here, synchronously: from this point the turn is queued and the composer
-    // may clear. The outcome is awaited below without holding the draft hostage.
     const turnDone = registry.submit(turnKey, prepareTurn, {
       // The entry already materialized these deps on its first turn; the adapter's copy is
       // identical, so passing it back keeps the registry's one-deps-per-entry invariant.
@@ -1884,6 +1893,8 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     // marker would show "gián đoạn" on a tab that is actually healthy.
     void turnDone
       .then((outcome) => {
+        // Defensive: the preparer already settled this on success. Settling again is a no-op.
+        resolveAdmission(true);
         finishDebugTurn(turnTabId, outcome.phase, outcome.content);
         if (outcome.phase === 'complete' && outcome.content) {
           notifyIfBlurred(outcome.content);
@@ -1893,24 +1904,21 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
         void markCheckpoint(undefined);
       })
       .catch((err) => {
+        // Anything that ends the turn before the preparer ran (aborted while queued, unknown
+        // failure) must still settle admission, or the composer would hold the draft forever.
+        resolveAdmission(false);
         finishDebugTurn(turnTabId, 'aborted');
         void markCheckpoint(undefined);
-        // A refusal discovered inside the preparer (no API key) hands the text back to the
-        // composer: the send was admitted but never became a turn. Only restore into an EMPTY
-        // draft — `patch` overwrites unconditionally, and the user may already be typing the
-        // next message by the time this resolves (same family as the draft-reseed race).
-        if (err instanceof RefusedSendError) {
-          if (!tabRuntimesRef.current.get(turnTabId)?.draft) {
-            tabRuntimesRef.current.patch(turnTabId, { draft: trimmed });
-          }
-          return;
-        }
+        // A refusal inside the preparer (no key) already answered `false` through admission, so
+        // the composer never cleared and the text is still there. Patching the draft here would
+        // be a no-op anyway (`value` still holds the old string, so the effect never fires).
+        if (err instanceof RefusedSendError) return;
         // Stop-queued turns must not paint a failure card.
         if (isTurnAbortedError(err)) return;
         logAiChatError('Send message error', err);
         patchTurnError('request_failed', 'Không thể hoàn tất phản hồi AI. Vui lòng thử lại.', turnTabId);
       });
-    return true;
+    return admission;
   };
 
   // Async host callbacks compare against the live handler, not the one closed over at render time.

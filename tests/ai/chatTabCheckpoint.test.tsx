@@ -190,17 +190,22 @@ describe('chat tab checkpoint (app exit mid-turn)', () => {
     }
   });
 
-  it('clears the checkpoint when the preparer refuses the turn (no API key)', async () => {
+  it('writes no checkpoint when the send is refused before a turn exists (no API key)', async () => {
+    // The refusal is a SEND-PATH one now: it returns `false` before `registry.submit`, so no
+    // turn is created and no marker may be left behind (a marker would read as "cut mid-turn"
+    // on the next launch, for a turn that never started).
     vi.spyOn(nineRouterTokenService, 'getNineRouterApiKey').mockResolvedValue('');
     await getOrCreateActiveChatTab({ scopeKey: SCOPE_KEY, scopeType: 'global' }, db);
     render(<AIChatDrawer open onClose={vi.fn()} db={db} activeScope={{ type: 'global' }} />);
     await screen.findByTestId('ai-chat-widget');
     await send('Việc bị từ chối');
 
-    // Wait for the REFUSAL ITSELF first. Without this the case passes on the mutation for the
-    // wrong reason: the test tears the db down before the turn settles, the catch sees a
-    // closed database, and "checkpoint is gone" is true because nothing is left to read.
-    await screen.findByText(/Chưa cấu hình API Key 9router/);
     await waitFor(async () => expect((await onlyTab()).checkpoint).toBeUndefined());
+    // And the message is still the user's to send after they add a key.
+    await waitFor(() =>
+      expect((screen.getByLabelText('Nội dung tin nhắn trò chuyện AI') as HTMLTextAreaElement).value).toBe(
+        'Việc bị từ chối'
+      )
+    );
   });
 });

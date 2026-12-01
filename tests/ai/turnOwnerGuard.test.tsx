@@ -5,6 +5,7 @@ import { TaskPlannerDatabase } from '../../src/db';
 import { acquireSharedRegistry } from '../../src/components/ai/runtime/conversationRuntimeRegistry';
 import { conversationKeyForTab } from '../../src/components/ai/runtime/tabRuntimes';
 import { buildScopeKey } from '../../src/db/repositories/chatRepo';
+import * as nineRouterTokenService from '../../src/services/ai/nineRouterTokenService';
 
 /**
  * The behavioural half of the turn-owner guard. The design's §5.1/§5.2 cases pin the owner map
@@ -84,6 +85,9 @@ describe('AIChatDrawer refuses a coordinator-owned scope', () => {
   });
 
   it('still submits on an ordinary scope, so the guard is not a blanket refusal', async () => {
+    // A key must exist here: the send path refuses (and keeps the draft) BEFORE `submit` when
+    // none is stored, which would make this case pass without ever exercising the owner guard.
+    vi.spyOn(nineRouterTokenService, 'getNineRouterApiKey').mockResolvedValue('test-key');
     const registry = acquireSharedRegistry(db);
     const submitSpy = vi.spyOn(registry, 'submit');
 
