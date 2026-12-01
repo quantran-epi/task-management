@@ -864,3 +864,20 @@ khả năng là hệ quả: đĩa cạn ⇒ Chrome tự dọn cache vùng tạm.
 
 **Luật:** trước khi kết luận "đĩa thấp do repo/export", luôn chạy `du -shx "$TMPDIR"` trước. Đo bằng
 `df -k /`, không `du` trên hardlink.
+
+
+## BÀI HỌC 2026-12-02: mutation "xanh" chỉ có nghĩa trong phạm vi test đã chạy
+code-reviewer báo 3 lỗ test-teeth (M3/M4/M5). Tôi tự mutation xác nhận:
+- **M3 đúng**: thay `liveTurnIdsRef.has(...)` bằng `false` ⇒ **56/56 xanh**. Nhánh `isLive` không có test nào đi qua.
+- **M5 đúng**: đổi `clearChatTabCheckpointIfOwned` thành xoá mù ⇒ **56/56 xanh**.
+- **M4 SAI**: họ chạy mỗi `chatTabCheckpoint.test.tsx` (11 test) và kết luận "không test nào bắt". Test source-order nằm ở
+  `tests/ai/aiOfficeGameChatSearch.test.ts`; chạy đủ 3 file thì mutation **đỏ**.
+
+⇒ Khi đánh giá "test có răng không", phải chạy **đúng bộ file** mà lỗi đó chạm tới, không phải file gần nhất trông liên quan.
+Coordinator cũng phải nêu rõ bộ file khi giao verify — reviewer không tự suy ra được.
+
+## ARIA: tablist chỉ một tab-stop (APG Tabs Pattern)
+`tabIndex={isActive?0:-1}` trên control con trong `<div role="tab">` tạo tab-stop **thứ hai** trong tablist ⇒ sai chuẩn.
+APG: chức năng phụ của tab đi qua phím trên tab (Delete đã đóng tab) hoặc context menu, **không** qua control con trong tab order.
+Nút "Đóng tab" có sẵn `tabIndex={-1}` là đúng. Hệ quả phải nói rõ: bàn phím thuần không Tab tới được marker;
+đường thoát bàn phím là gửi lượt mới (như trước P3-M3). Pointer + screen reader (AX tree) dùng được.
