@@ -159,7 +159,9 @@ describe('office flow v3 — CEO → Leader', () => {
     const css = readFileSync('src/components/ai/aiOfficeGame.css', 'utf8');
     const railRule = css.split('\n').find((line) => line.startsWith('.ai-office-game__leader-rail {')) ?? '';
     expect(railRule).not.toContain('position: absolute');
-    const cameraRule = css.slice(css.indexOf('.ai-office-game__camera {'), css.indexOf('.ai-office-game__camera {') + 460);
+    // Slice exactly one rule: from its selector to the next line-closing brace at column 0.
+    const camStart = css.indexOf('.ai-office-game__camera {');
+    const cameraRule = css.slice(camStart, css.indexOf('\n}', camStart));
     expect(cameraRule).toContain('top: 152px');
     expect(css).not.toContain('.ai-office-game__flow-hud');
     expect(css).toContain('@media (max-width: 1360px)');
@@ -183,6 +185,10 @@ describe('office flow v3 — CEO → Leader', () => {
     // one variable, and that variable must still describe the rail it claims to clear.
     expect(css, 'biến phải được khai báo trên .ai-office-game').toContain('--ai-office-side-w: 321px;');
     expect(cameraRule).toContain('right: calc(var(--ai-office-side-w) + 7px)');
+    // 1440: the bar's natural width (760px) was wider than the stage (709px), so it hung 57px off
+    // the LEFT edge and the 🌗 button landed under another island. Cap it and allow wrapping.
+    expect(cameraRule).toContain('max-width: calc(100% - var(--ai-office-side-w) - 14px)');
+    expect(cameraRule).toContain('flex-wrap: wrap');
     expect(minimapRule).toContain('right: calc(var(--ai-office-side-w) + 7px)');
     expect(css, 'không còn số 312 viết tay').not.toMatch(/^\s*right: 312px;/m);
     // The 321 is not a guess: it is the rail's own box (320 flex-basis + 1px border-left).

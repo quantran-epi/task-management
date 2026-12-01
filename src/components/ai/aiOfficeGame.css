@@ -46,6 +46,11 @@
   /* Clear of the side rail (see `--ai-office-side-w`), plus a 7px gap so the bar does not touch
      the stage edge. */
   right: calc(var(--ai-office-side-w) + 7px);
+  /* The bar's natural width can exceed the stage (measured 760px vs 709px at 1440 ⇒ 57px hanging
+     off the LEFT edge, under `.workbench-toolwindow-left`, so 🌗 was not clickable). Cap it to the
+     usable width and let it wrap onto a second row rather than leave the stage. */
+  max-width: calc(100% - var(--ai-office-side-w) - 14px);
+  flex-wrap: wrap;
   z-index: 3;
   display: flex;
   align-items: center;
