@@ -1,23 +1,33 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
+import { ThemeAppHolder } from '../../src/components/ui';
 import { TaskPlannerDatabase } from '../../src/db';
 import { createTask } from '../../src/db/repositories/taskRepo';
 import { createChangeRequest } from '../../src/db/repositories/changeRequestRepo';
 import { InlineStatusTag } from '../../src/components/tasks/InlineStatusTag';
 import { InlineProgress } from '../../src/components/tasks/InlineProgress';
 import { HierarchyBreadcrumb } from '../../src/components/tasks/HierarchyBreadcrumb';
-import { message } from 'antd';
+
+/**
+ * `useMessage()`/`useNotification()` read the `<App>` context; outside a holder they return
+ * `{}`, so the first `message.success(…)` throws before the component's own callback runs.
+ */
+const render = (ui: React.ReactElement) => rtlRender(<ThemeAppHolder>{ui}</ThemeAppHolder>);
+
+// The components call `useMessage()` — `App.useApp().message` — so stubbing the static object
+// leaves the real one in place and every assertion below counts zero calls. Override the hook.
+const messageMock = vi.hoisted(() => ({
+  success: vi.fn(),
+  info: vi.fn(),
+  error: vi.fn(),
+  warning: vi.fn(),
+}));
 
 vi.mock('antd', async (importOriginal) => {
   const actual = await importOriginal<typeof import('antd')>();
   return {
     ...actual,
-    message: {
-      success: vi.fn(),
-      info: vi.fn(),
-      error: vi.fn(),
-      warning: vi.fn(),
-    },
+    App: { ...actual.App, useApp: () => ({ message: messageMock }) },
   };
 });
 
@@ -67,7 +77,7 @@ describe('InlineControls', () => {
 
       const updated = await testDb.tasks.get(task.id);
       expect(updated?.status).toBe('In Progress');
-      expect(message.success).toHaveBeenCalledWith(
+      expect(messageMock.success).toHaveBeenCalledWith(
         expect.objectContaining({ content: 'Đã cập nhật trạng thái' })
       );
     });
@@ -92,7 +102,7 @@ describe('InlineControls', () => {
       fireEvent.click(inProgressItem);
 
       await waitFor(() => {
-        expect(message.info).toHaveBeenCalledWith(
+        expect(messageMock.info).toHaveBeenCalledWith(
           expect.objectContaining({ content: expect.stringContaining('ước tính') })
         );
       });
@@ -150,7 +160,7 @@ describe('InlineControls', () => {
 
       const updated = await testDb.tasks.get(task.id);
       expect(updated?.progress).toBe(75);
-      expect(message.success).toHaveBeenCalledWith(
+      expect(messageMock.success).toHaveBeenCalledWith(
         expect.objectContaining({ content: 'Đã cập nhật tiến độ' })
       );
     });

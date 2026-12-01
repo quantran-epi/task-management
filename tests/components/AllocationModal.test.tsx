@@ -1,11 +1,18 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
+import { ThemeAppHolder } from '../../src/components/ui';
 import { TaskPlannerDatabase } from '../../src/db/index';
 import { createTask } from '../../src/db/repositories/taskRepo';
 import { createChangeRequest } from '../../src/db/repositories/changeRequestRepo';
 import { upsertAllocation } from '../../src/db/repositories/allocationRepo';
 import { AllocationModal } from '../../src/components/planner/AllocationModal';
 import { TaskAllocationCard } from '../../src/components/planner/TaskAllocationCard';
+
+/**
+ * `useMessage()`/`useNotification()` read the `<App>` context; outside a holder they return
+ * `{}`, so the first `message.success(…)` throws before the component's own callback runs.
+ */
+const render = (ui: React.ReactElement) => rtlRender(<ThemeAppHolder>{ui}</ThemeAppHolder>);
 
 /** `Task.crId` is required (D-27); every fixture needs a CR to hang off. */
 async function seedCr(targetDb: TaskPlannerDatabase): Promise<string> {

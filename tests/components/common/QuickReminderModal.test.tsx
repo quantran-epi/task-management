@@ -1,8 +1,15 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
+import { ThemeAppHolder } from '../../../src/components/ui';
 import { QuickReminderModal } from '../../../src/components/common/QuickReminderModal';
 import { TaskPlannerDatabase } from '../../../src/db/index';
 import type { Task, ChangeRequest } from '../../../src/types/models';
+
+/**
+ * `useMessage()`/`useNotification()` read the `<App>` context; outside a holder they return
+ * `{}`, so the first `message.success(…)` throws before the component's own callback runs.
+ */
+const render = (ui: React.ReactElement) => rtlRender(<ThemeAppHolder>{ui}</ThemeAppHolder>);
 
 describe('QuickReminderModal', () => {
   let testDb: TaskPlannerDatabase;

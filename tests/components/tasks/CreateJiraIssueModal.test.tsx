@@ -1,9 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
+import { ThemeAppHolder } from '../../../src/components/ui';
 import { TaskPlannerDatabase } from '../../../src/db';
 import type { Task } from '../../../src/types/models';
 import { CreateJiraIssueModal } from '../../../src/components/tasks/CreateJiraIssueModal';
 import * as jiraApi from '../../../src/services/jira/jiraApi';
+
+/**
+ * `useMessage()`/`useNotification()` read the `<App>` context; outside a holder they return
+ * `{}`, so the first `message.success(…)` throws before the component's own callback runs.
+ */
+const render = (ui: React.ReactElement) => rtlRender(<ThemeAppHolder>{ui}</ThemeAppHolder>);
 
 describe('CreateJiraIssueModal', () => {
   let testDb: TaskPlannerDatabase;

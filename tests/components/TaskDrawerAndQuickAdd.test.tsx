@@ -1,10 +1,17 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
+import { ThemeAppHolder } from '../../src/components/ui';
 import 'fake-indexeddb/auto';
 import { TaskPlannerDatabase } from '../../src/db';
 import { QuickAddBar } from '../../src/components/tasks/QuickAddBar';
 import { TaskDrawer } from '../../src/components/tasks/TaskDrawer';
 import type { ChangeRequest, System, Task } from '../../src/types/models';
+
+/**
+ * `useMessage()`/`useNotification()` read the `<App>` context; outside a holder they return
+ * `{}`, so the first `message.success(…)` throws before the component's own callback runs.
+ */
+const render = (ui: React.ReactElement) => rtlRender(<ThemeAppHolder>{ui}</ThemeAppHolder>);
 
 vi.mock('antd', async (importOriginal) => {
   const actual = await importOriginal<typeof import('antd')>();

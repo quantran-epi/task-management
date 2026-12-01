@@ -1,8 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
+import { ThemeAppHolder } from '../../src/components/ui';
 import { TaskPlannerDatabase } from '../../src/db';
 import { QuickAddBar } from '../../src/components/tasks/QuickAddBar';
 import type { ChangeRequest, System } from '../../src/types/models';
+
+/**
+ * `useMessage()`/`useNotification()` read the `<App>` context; outside a holder they return
+ * `{}`, so the first `message.success(…)` throws before the component's own callback runs.
+ */
+const render = (ui: React.ReactElement) => rtlRender(<ThemeAppHolder>{ui}</ThemeAppHolder>);
 
 const CR_ID = '11111111-1111-4111-8111-111111111111';
 const SYS_ID = '22222222-2222-4222-8222-222222222222';

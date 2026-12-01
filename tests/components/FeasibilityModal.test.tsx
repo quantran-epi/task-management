@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
+import { ThemeAppHolder } from '../../src/components/ui';
 import dayjs from 'dayjs';
 import { TaskPlannerDatabase } from '../../src/db/index';
 import { createTask } from '../../src/db/repositories/taskRepo';
@@ -7,6 +8,12 @@ import { createChangeRequest } from '../../src/db/repositories/changeRequestRepo
 import { upsertAllocation } from '../../src/db/repositories/allocationRepo';
 import { updateCapacityRule } from '../../src/db/repositories/capacityRepo';
 import { FeasibilityModal } from '../../src/components/planner/FeasibilityModal';
+
+/**
+ * `useMessage()`/`useNotification()` read the `<App>` context; outside a holder they return
+ * `{}`, so the first `message.success(…)` throws before the component's own callback runs.
+ */
+const render = (ui: React.ReactElement) => rtlRender(<ThemeAppHolder>{ui}</ThemeAppHolder>);
 
 describe('FeasibilityModal Component (CALC-03, CALC-04, CALC-05, CALC-06, D-08, D-10, D-12, D-14, D-15, D-16, T-04-03)', () => {
   let testDb: TaskPlannerDatabase;

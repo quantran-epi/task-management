@@ -1,10 +1,17 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
+import { ThemeAppHolder } from '../../src/components/ui';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { TaskDrawer } from '../../src/components/tasks/TaskDrawer';
 import { TimerContext, type TimerContextValue } from '../../src/context/TimerContext';
 import { FormGuardProvider } from '../../src/context/FormGuardContext';
 import type { Task, WorkSession } from '../../src/types/models';
 import type { TaskPlannerDatabase } from '../../src/db';
+
+/**
+ * `useMessage()`/`useNotification()` read the `<App>` context; outside a holder they return
+ * `{}`, so the first `message.success(…)` throws before the component's own callback runs.
+ */
+const render = (ui: React.ReactElement) => rtlRender(<ThemeAppHolder>{ui}</ThemeAppHolder>);
 
 describe('TaskDrawerWorkSessions', () => {
   let mockDb: any;
@@ -50,6 +57,16 @@ describe('TaskDrawerWorkSessions', () => {
       },
       systems: {
         toArray: vi.fn().mockResolvedValue([]),
+      },
+      // TaskDrawer's load path calls `listCrMilestones(task.crId)` for any task with a CR. The
+      // fake db had no such table, so that call threw, the whole load fell into its catch, and
+      // `currentTask` stayed null — the sessions tab rendered empty with no visible error.
+      crMilestones: {
+        where: vi.fn().mockReturnValue({
+          equals: vi.fn().mockReturnValue({
+            toArray: vi.fn().mockResolvedValue([]),
+          }),
+        }),
       },
       workSessions: {
         where: vi.fn().mockReturnValue({
