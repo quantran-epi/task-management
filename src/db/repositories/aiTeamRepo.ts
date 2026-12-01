@@ -4,6 +4,7 @@ import { clampBudgetWarnThresholdPct, clampTeamConcurrency } from '../../types/a
 import { generateId } from '../../utils/uuid';
 import { byCreatedAt } from '../../utils/sortByCreatedAt';
 import { splitEvenly } from '../../services/ai/office/budgetSplit';
+import { GAME_CHAT_CURSOR_KEY_PREFIX } from '../../services/ai/office/gameChatCursor';
 import {
   createMemberFolder,
   createTeamDocsTree,
@@ -553,6 +554,9 @@ export async function deleteTeam(id: string, db: TaskPlannerDatabase = defaultDb
       for (const thread of threads) {
         await db.chatMessages.where('threadId').equals(thread.id).delete();
         await db.chatTabs.where('threadId').equals(thread.id).delete();
+        // The game read cursor lives in `settings` (not a table), so nothing cascades it for
+        // free. A re-created team id would otherwise start out "already read".
+        await db.settings.delete(GAME_CHAT_CURSOR_KEY_PREFIX + thread.id);
         await db.chatThreads.delete(thread.id);
       }
       // An assignment row has no `teamId`, so its batch ids are the only way to reach it.

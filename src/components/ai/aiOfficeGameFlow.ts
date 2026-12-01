@@ -8,6 +8,7 @@ import { listTeams } from '../../db/repositories/aiTeamRepo';
 import { ensureTeamThread } from '../../db/repositories/teamTranscriptRepo';
 import { getActiveTeamView } from '../../services/ai/office/activeTeamView';
 import { getOrCreateRun, peekRun } from '../../services/ai/office/teamRunManager';
+import { gameChatCursorKey } from '../../services/ai/office/gameChatCursor';
 import { createTeamRunCoordinator } from '../../services/ai/office/teamRunCoordinator';
 import { getNineRouterApiKey, getNineRouterConfig } from '../../services/ai/nineRouterTokenService';
 
@@ -85,9 +86,12 @@ export async function clearGameChatThread(
   const threads = await db.chatThreads
     .filter((t) => t.scopeType === 'game' && t.scopeKey === `game:${teamId}`)
     .toArray();
-  await db.transaction('rw', [db.chatMessages, db.chatThreads], async () => {
+  await db.transaction('rw', [db.chatMessages, db.chatThreads, db.settings], async () => {
     for (const thread of threads) {
       await db.chatMessages.where('threadId').equals(thread.id).delete();
+      // The read cursor is keyed by thread id; leaving it behind would make a re-created thread
+      // with the same id inherit another conversation's read position.
+      await db.settings.delete(gameChatCursorKey(thread.id));
       await db.chatThreads.delete(thread.id);
     }
   });
