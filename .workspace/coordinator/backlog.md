@@ -661,3 +661,27 @@ phải component chậm. Fix `d5bf477c`: `querySelectorAll('button')` + filter t
 `!aria-label`, assert `toHaveLength(1)` trước click; timeout 90000→20000. Đo sau fix: **3.4s, 11 pass +
 1 skip**. Bẫy phụ: `TaskDrawerPlanning` có preset trùng nhãn `2h`/`+30m` nhưng mang aria-label `Plan …`
 ⇒ lọc theo aria-label là bắt buộc.
+
+## Quét rộng 09:40 — 14 test đỏ pre-existing NGOÀI 4 cụm đã quét
+Chạy broad (`tests/components tests/services tests/db tests/validation tests/utils tests/hooks tests/views
+tests/workbench tests/ai tests/phase51`) trên `git archive 0806bb25`: **3334 test, 3317 pass, 16 fail**.
+Phân loại từng cái bằng export thứ hai tại `44702411`:
+
+| Test | Kết luận |
+|---|---|
+| `phase51/groundingSuppression` (3) | pre-existing (đã biết) |
+| `phase51/standaloneAffordances` (1) | pre-existing (đã biết) |
+| `ai/ChatInputBar` (2) — "triggers file selection… in Tauri app", "triggers file picker… /file" | pre-existing, đỏ y hệt tại baseline |
+| `ai/groundedSynthesis` "31. reduces very large evidence" | pre-existing |
+| `ai/queryOnlyEndToEnd` "deleted-path guard: no phase-28 PLAN…" | pre-existing |
+| `utils/desktopNotification` "sends notification via sendNotification in Tauri" | pre-existing |
+| `phase51/standaloneAttachmentPersistence` (2) | pre-existing |
+| `ai/office/AgentOfficeComponents` TeamSidebar live usage (3) | pre-existing, cùng `toHaveTextContent` |
+| `phase51/chatConfig` (2) | **harness**: export phải kèm `vite.chat.config.ts`; thêm vào ⇒ 6/6 xanh |
+| `components/changeRequests/ChangeRequestModal` | **nhiễm chéo broad run**: 4/4 pass khi chạy riêng ⇒ thuộc nợ 44 `vi.mock` landmine |
+
+**Vì sao 4 cụm trước bỏ sót:** cụm được chia theo thư mục + danh sách file của automation-tester, nhưng 8
+file này nằm rải rác (`tests/ai`, `tests/utils`, `tests/phase51`, `tests/components`) và không nằm trong
+danh sách fail nào của tester. Bài học: **quét theo danh sách file là không đủ** — chỉ chạy broad mới thấy.
+
+**Recipe export bổ sung:** phải kèm `vite.chat.config.ts` nữa (đã thiếu `knowledge-server` + `.github`).
