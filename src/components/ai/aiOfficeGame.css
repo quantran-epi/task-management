@@ -9,6 +9,11 @@
   background: var(--bg-island, #fff);
   color: var(--fg-strong, #1d2430);
   font-size: var(--font-size-ui, 13px);
+  /* Width of `.ai-office-game__side` (320px + 1px border-left). Absolutely positioned children of
+     this flex container are placed against the CONTAINER's right edge, so they must clear this
+     number. It used to be hand-copied as `right: 312px` and drifted: measured 9px of the camera bar
+     and minimap sitting on top of the side rail at 1280/1440/1680. */
+  --ai-office-side-w: 321px;
 }
 .ai-office-game[data-theme='dark'] {
   color: var(--fg-strong, #eef0f5);
@@ -38,8 +43,9 @@
   position: absolute;
   /* Below camera row; keep the WebGL scene visible. */
   top: 152px;
-  /* Sidebar is 300px; keep toolbar inside the stage so it never blocks phase tabs. */
-  right: 312px;
+  /* Clear of the side rail (see `--ai-office-side-w`), plus a 7px gap so the bar does not touch
+     the stage edge. */
+  right: calc(var(--ai-office-side-w) + 7px);
   z-index: 3;
   display: flex;
   align-items: center;
@@ -398,8 +404,9 @@
 .ai-office-game__npc-card .cta { display: block; margin-top: 6px; color: var(--accent, #4668d8); font-size: 9px; font-weight: 700; }
 .ai-office-game__minimap {
   position: absolute;
-  /* Keep inside stage, clear of the side rail on the right. */
-  right: 312px;
+  /* Keep inside stage, clear of the side rail on the right — same source of truth as the camera
+     bar, which drifted from it by 9px when both were hand-copied numbers. */
+  right: calc(var(--ai-office-side-w) + 7px);
   bottom: 12px;
   top: auto;
   z-index: 3;

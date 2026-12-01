@@ -138,7 +138,8 @@ describe('office flow v3 — CEO → Leader', () => {
     expect(src).toContain('bubble.textContent = `💬 ${IDLE_LINES[index % IDLE_LINES.length] ?? IDLE_LINES[0]!}`');
     expect(src).toContain('chatComposerRef.current?.focus()');
     expect(src).toContain('chatOpenerRef.current?.focus()');
-    expect(src).toContain('else closeChatModalRef.current();');
+    // Escape now decides via `chatEscapeAction` (P3-M1); the close branch is no longer an `else`.
+    expect(src).toContain("else if (action === 'close') closeChatModalRef.current();");
     expect(src).toContain("if (event.key !== 'Tab') return;");
     expect(src).toContain('state.openTabs.some((tab) => tab.id === state.activeTabId && tab.viewType === \'ai_office_game\')');
     expect(src).not.toContain('HUD_SCHEDULER');
@@ -158,7 +159,7 @@ describe('office flow v3 — CEO → Leader', () => {
     const css = readFileSync('src/components/ai/aiOfficeGame.css', 'utf8');
     const railRule = css.split('\n').find((line) => line.startsWith('.ai-office-game__leader-rail {')) ?? '';
     expect(railRule).not.toContain('position: absolute');
-    const cameraRule = css.slice(css.indexOf('.ai-office-game__camera {'), css.indexOf('.ai-office-game__camera {') + 260);
+    const cameraRule = css.slice(css.indexOf('.ai-office-game__camera {'), css.indexOf('.ai-office-game__camera {') + 460);
     expect(cameraRule).toContain('top: 152px');
     expect(css).not.toContain('.ai-office-game__flow-hud');
     expect(css).toContain('@media (max-width: 1360px)');
@@ -176,7 +177,18 @@ describe('office flow v3 — CEO → Leader', () => {
     expect(smallCamera).toContain('bottom: auto');
     const minimapAt = css.indexOf('.ai-office-game__minimap {');
     const minimapRule = css.slice(minimapAt, minimapAt + 300);
-    expect(minimapRule).toContain('right: 312px');
+    // P3-M5b: both positioned children of the flex container used a hand-copied `right: 312px`
+    // while the side rail measures 320px + 1px border-left ⇒ both sat 9px ON TOP of the rail
+    // (measured at 1280/1440/1680; the F button was clipped at 1440). They must derive from the
+    // one variable, and that variable must still describe the rail it claims to clear.
+    expect(css, 'biến phải được khai báo trên .ai-office-game').toContain('--ai-office-side-w: 321px;');
+    expect(cameraRule).toContain('right: calc(var(--ai-office-side-w) + 7px)');
+    expect(minimapRule).toContain('right: calc(var(--ai-office-side-w) + 7px)');
+    expect(css, 'không còn số 312 viết tay').not.toMatch(/^\s*right: 312px;/m);
+    // The 321 is not a guess: it is the rail's own box (320 flex-basis + 1px border-left).
+    const sideRule = css.slice(css.indexOf('.ai-office-game__side {'), css.indexOf('.ai-office-game__side {') + 260);
+    expect(sideRule).toContain('flex: 0 0 320px');
+    expect(sideRule).toContain('border-left: 1px solid');
     expect(src).toContain('const displayRunning = runtimeCoordinator?.getRunningCount();');
     expect(src).toContain('const displayQueued = runtimeCoordinator?.getQueuedCount();');
     expect(src).not.toContain(': runningCount;');
