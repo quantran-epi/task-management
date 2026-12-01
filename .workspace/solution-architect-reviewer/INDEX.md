@@ -112,6 +112,14 @@ Full: `task4-design-review.md`. Nguồn `.workspace/solution-architect/task4-des
 
 Trả lời 5 câu: (1) leaf giữ, guard có giá trị nhưng đổi vị trí; (2) guard send-path không đỏ test; (3) allowlist 9; (4) d3 yếu; (5) c2 strip comment.
 
+## Handoff checkpoint (2026-12-01, worker đóng)
+
+- Task 2 Rev 8c: **APPROVE IMPLEMENT** — đã chốt, không còn gì chờ.
+- Task 4 DESIGN review: **APPROVE-WITH-CHANGES**, commit `3f544009` (đã push `pre-v1.6-baseline`). File full: `task4-design-review.md`.
+  - **Chưa chốt** (chờ coordinator/architect amend): HIGH-1 (guard render→send), HIGH-2 (allowlist 9), MEDIUM-1 (reword §0), LOW-1/LOW-2.
+  - **Bước tiếp theo khi mở lại**: nếu architect ra revision Task 4 mới → review lại 3 mục trên có đóng thật không (code: `AIChatDrawer.tsx:652-654`, `:1591`, `:1831`; `chatDlp.structure.test.ts:63`; `AIPopoutView.tsx:60-64`; `AIChatContext.tsx:62-65`; `useTeamRunTeardown.ts:8-9`).
+- Không có việc treo khác. Không sửa code/`src`/DESIGN.
+
 ## Kết luận hiện tại
 
 Task 2 Rev 8c: **APPROVE IMPLEMENT**. Task 4 (bọc scheduler): **APPROVE-WITH-CHANGES** (2 HIGH sửa trước thi công).
