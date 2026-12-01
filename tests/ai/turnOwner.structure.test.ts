@@ -40,6 +40,9 @@ const ALLOWED = [
   'src/components/ai/AIOfficeGame.tsx',
   'src/components/ai/ActiveAiTurnIndicator.tsx',
   'src/components/ai/aiOfficeGameChat.ts',
+  // Phase 3 §5.2: the game modal's view alias needs a release point; it holds the registry type
+  // only (no runtime is created or submitted here), so it is a lease, not a front door.
+  'src/components/ai/runtime/gameModalViewAlias.ts',
   'src/components/ai/runtime/requestRegistry.ts',
   'src/components/ai/runtime/tabRuntimes.ts',
   'src/components/ai/runtime/turnAdapter.ts',

@@ -25,6 +25,7 @@ import {
   type ConversationUiSignal,
 } from './runtime/conversationRuntimeRegistry';
 import { APPROVAL_CONFLICT_COPY, isApprovalAlreadyPending } from './runtime/approvalConflict';
+import { GAME_MODAL_VIEW_ID, useGameModalViewAlias } from './runtime/gameModalViewAlias';
 import type { TeamRunSnapshot } from '../../services/ai/office/teamRunCoordinator';
 import { Alert, Button, Tooltip } from '../ui';
 import {
@@ -384,12 +385,14 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   // `useSyncExternalStore` stable while the thread is being created.
   const viewState: ConversationUiSignal = useSyncExternalStore(
     useCallback(
-      (cb) => (gameKey ? registry.subscribeUiSignal(gameKey, 'game-modal', cb) : () => {}),
+      (cb) => (gameKey ? registry.subscribeUiSignal(gameKey, GAME_MODAL_VIEW_ID, cb) : () => {}),
       [registry, gameKey]
     ),
     () => (gameKey ? registry.getUiSignal(gameKey) : undefined) ?? EMPTY_UI_SIGNAL,
     () => EMPTY_UI_SIGNAL
   );
+  // Subscribing ADDS the alias and its teardown never removes it; release on close/unmount.
+  useGameModalViewAlias(registry, gameKey, chatOpen);
 
   // H2: the modal must show what the turn is doing (drawer parity). Status/tool come from the
   // shared view state, so closing and reopening the modal paints the same live line.
