@@ -472,3 +472,125 @@ Grep test khoá structure:
 | Nội dung |
 |---|
 | Thêm §11 rà implement-level sau khi deny/list Rev 2. Ba kết quả: (1) cursor game nên **hạ xuống settings KV** thay vì bảng V34 — `settings` đã round-trip backup + đã ở `SQLITE_LOCAL_TABLES`, tránh 9 dây gồm Rust allowlist; (2) thêm `id` vào projection game phải là **optional** vì `attributeBroadcastReply` (`aiOfficeGameModel.ts:463`) không có id và không nên sửa; không test nào khoá shape; (3) search bar **không** đặt trong root của `ChatMessageList` (root = scroll container + IntersectionObserver root, `:271`) ⇒ đặt ở `AiChatWidget` cạnh `{headerSlot}` `:487`. |
+
+---
+
+## 12. Checklist nghiệm thu (Rev 3)
+
+Dùng khi implement-worker báo xong từng bước. Mỗi mục: **(A) phải đúng** — đọc code, không tin test xanh; **(B) mutation chứng minh** — sửa tạm để test đỏ, rồi revert; **(C) bẫy** — cái sẽ trông-đúng-mà-sai.
+
+> Nguyên tắc: test xanh chỉ chứng minh *có* hành vi, không chứng minh *đúng* hành vi. Mutation ở (B) là thứ phân biệt hai cái đó.
+
+### 12.1 Bước 1–2 — routing test (`employee→lead`, `employee→peer`) + cấu trúc
+
+**(A) Phải đúng**
+
+1. `T1` dùng `harness.employees[0].id` làm người gửi, `harness.lead.id` làm người nhận — **không** literal id. Employee gọi `executeToolFn('send_message', { to: [lead.id], content })` **trong script của `EMP_A_MODEL`** (`teamRunCoordinator.test.ts:307` `createHarness`, script map `:263`).
+2. Assert **ba** thứ, không phải một: (i) log row `from=empA, to=[lead]` trong `teamMessages`; (ii) **chat row cùng `id`** trong `chatMessages` với `content` y hệt (dual-write, `teamRunCoordinator.ts:3502-3520`); (iii) lead thật sự chạy turn — script `LEAD_MODEL` được gọi **đúng 1 lần** và `options.messages.at(-1).content` chứa nội dung đó.
+3. `T2` (peer): người gửi empA, nhận `harness.employees[1].id`; assert peer chạy turn **và** `LEAD_MODEL` **không** được gọi lần nào (đọc: empA phải *không* phải lead — `delegatedAgentIds` chỉ chặn lead, `:3493`).
+4. `await waitForReady(harness.coordinator)` (`:259-260`, chờ `phase === 'ready'`) trước khi đọc DB — nếu không, test đọc giữa hai lượt và flake.
+5. `T3` cấu trúc: `AIOfficeGame.tsx` không chứa `TeamRunCoordinator`/`coordinator.send`; `TeamWorkspace.tsx` không chứa `registry.submit`. Cả hai phải qua `stripComments` trước khi so (bài học `tests/ai/turnOwner.structure.test.ts:24-29`).
+
+**(B) Mutation chứng minh**
+
+| Sửa tạm | Test phải đỏ |
+|---|---|
+| `sendFromParticipant` → `return '{}'` trước `dualWriteTeamMessage` | T1, T2 |
+| Xoá `claimLeadReply(logRow)` (`:3538`) | T1 (lead không bị đánh thức) |
+| Đổi `to.includes(recipientId)` → bỏ qua lead | T1 |
+| Thêm `import { … } from '…/conversationRuntimeRegistry'` vào 1 file `services/ai/office/` | T3 (e2) |
+
+**(C) Bẫy**
+
+- **Report ≠ `send_message`.** Employee→lead *đã có* đường report (`teamRunCoordinator.ts:1435-1460`) và đã có test (`reportReplyProjection.test.ts:141`). Nếu T1 xanh **mà không** gọi `send_message` trong script, nó đang chứng minh report, không chứng minh routing chat. Assert phải thấy `kind: 'chat'`, không phải `'report'`.
+- **Lead tự trả lời chính mình.** `sendMessage` chặn `id === ctx.agentId` (`teamTools.ts:964-966`) — nếu test vô tình dùng cùng id, nó pass vì refusal chứ không vì routing.
+- **Lead busy ⇒ `queued`, không `started`.** Nếu T1 await đúng lúc lead đang bận thì outcome là `queued`; phải `waitForReady` và assert outcome `started`, hoặc chấp nhận `queued` có drain sau. Assert outcome đúng cái mình định chứng minh.
+
+### 12.2 Bước 2 (§5.2) — game `releaseView`
+
+**(A) Phải đúng**
+
+1. Effect release khi `chatOpen` → `false` **và** khi unmount, với `gameKey` tại thời điểm đó (không phải `gameKey` lúc mount — key đổi khi clear thread, `AIOfficeGame.tsx:382`).
+2. **Không** gọi `registry.abort` trong effect đó (lifecycle rule: đóng surface chỉ release alias, `conversationRuntimeRegistry.ts:471-476`).
+3. `subscribeUiSignal` (`:387`) vẫn còn — release view **không** được tháo subscription (chúng độc lập: `views` vs `signalListeners`, `:455-461`).
+
+**(B) Mutation**
+
+| Sửa tạm | Test phải đỏ |
+|---|---|
+| Đổi `releaseView` → `abort(gameKey,'user-stop')` | test "turn vẫn chạy sau khi đóng modal" |
+| Bỏ `releaseView` khỏi effect | test `viewsOf(key)` không còn `'game-modal'` |
+
+**(C) Bẫy**
+
+- **`viewsOf` rỗng không có nghĩa đã release đúng.** `submit` (`:435`) và `retry` (`:433`) cũng `views.add`. Test phải assert **chính xác** `'game-modal'` không còn, không assert `length === 0`.
+- **`peek(key)` vẫn trả runtime sau release** (`:425` trả `entry.runtime`), nên "entry còn sống" là đúng, không phải leak. Đừng dùng `peek` để chứng minh release.
+- **`useSyncExternalStore` re-render sau release**: subscription còn sống thì listener vẫn chạy; test unmount phải `cleanup()` trước khi assert, nếu không danh sách `signalListeners` còn rác từ test trước.
+
+### 12.3 Bước 3 (§5.3) — `checkpoint`
+
+**(A) Phải đúng**
+
+1. Ghi **trước** `registry.submit` (`AIChatDrawer.tsx:1849`) — không phải trong `.then`. Nếu ghi sau, app-exit giữa chừng để lại tab không có checkpoint ⇒ badge sai.
+2. `requestId` phải là UUID hợp lệ: backup schema `z.strictObject({ requestId: uuidSchema, … })` (`backupSchemas.ts:251-256`). Dùng `clientTurnId` (`AIChatDrawer.tsx:1711` `crypto.randomUUID()`) — **không** dùng `chatMessages.id` hay `tabId`.
+3. Xoá checkpoint khi outcome **terminal** — gồm cả `aborted`/`cancelled`, không chỉ `complete`. `.catch` hiện đã phân nhánh `RefusedSendError`/`isTurnAbortedError` (`:1866-1883`), checkpoint phải được xoá ở **mọi** nhánh, kể cả nhánh `return` sớm.
+4. `tabStatuses` thêm nhánh fallback **sau** runtime, **trước** `'idle'`: `rt ? … : tabRuntimes.get(t.id)?.status ?? (t.checkpoint?.status === 'interrupted' ? 'interrupted' : 'idle')`. Chỉ áp khi `!rt` — nếu áp cả khi có runtime, tab đang chạy sẽ hiện "gián đoạn".
+5. `updateChatTab` ghi kèm `updatedAt` + bắn `notifyAIChatSync('tab_updated')` (`chatTabRepo.ts:170-174`) — chấp nhận được, nhưng **biết** là nó cũng update `chatThreads.updatedAt` cùng transaction ⇒ thread nhảy lên đầu danh sách. Nếu không muốn, viết hàm ghi riêng thay vì mở rộng `updateChatTab`.
+
+**(B) Mutation**
+
+| Sửa tạm | Test phải đỏ |
+|---|---|
+| Xoá `checkpoint:` khỏi `.then` terminal | test "remount sau app-exit thấy interrupted" |
+| Ghi checkpoint bằng `tabId` thay `clientTurnId` | test backup validate (uuid) đỏ |
+| Bỏ `!rt` khỏi nhánh fallback | test "tab đang chạy không hiện interrupted" |
+| Đặt `checkpoint` **sau** `registry.submit` | test "abort ngay sau submit vẫn có checkpoint" |
+
+**(C) Bẫy**
+
+- **`ChatTab.status` đã là field chết** (model `types/models.ts:286-299`, backup `backupSchemas.ts:250`, nhưng **không ai ghi**: grep `status:` trong `chatTabRepo` = 0, `AIChatDrawer` chỉ ghi vào `tabRuntimes`, không vào DB). Đừng "tiện tay" ghi `status:'interrupted'` — hai field chết cạnh nhau khó phân biệt cái nào là nguồn. Chọn **một**: đề nghị `checkpoint.status` (đã có schema + đã round-trip backup).
+- **Restore mang checkpoint cũ vào DB mới** (`restoreBackup.ts:392` `add(targetDb.chatTabs, tables.chatTabs)`). Nghĩa là import một backup có turn bị cắt ⇒ badge "gián đoạn" hiện ngay sau import. Đó là **đúng** (sự thật lịch sử), nhưng test import phải biết; nếu không sẽ tưởng là bug.
+- **Checkpoint không resume được.** Không có nửa transcript assistant để nối. Bất kỳ code nào "tiếp tục turn" từ checkpoint là hiểu sai — nó chỉ để **báo**.
+- **`turnStatusForPaint` đã có 'preparing'** (`tabTypes.ts:11-20`) và `TURN_STATUS_TO_TAB.aborted = 'idle'` (`AIChatDrawer.tsx:170`). Đừng map `aborted` → `interrupted` ở tầng này; Stop là hành vi người dùng, không phải gián đoạn.
+
+### 12.4 Bước 4a — `id?: string` optional trong projection game
+
+**(A)** Type ở `AIOfficeGame.tsx:354` **và** `:1020` phải cùng khai báo `id?: string`. `attributeBroadcastReply` (`aiOfficeGameModel.ts:463-467`) **không** sửa. `compactChatHistory` generic (`:425`) không đổi.
+**(B)** Mutation: đổi `id?: string` → `id: string` ⇒ `tsc` phải đỏ ở `attributeBroadcastReply` call site / type. Đó là bằng chứng optional là bắt buộc.
+**(C)** Bẫy: gán `id: row.id` cho nhánh **user** và **agent** cả hai — nếu chỉ gán một nhánh, cursor nhảy sai khi user gửi. Key React (`:2806`) đổi sang `message.id ?? index` là tuỳ chọn, không bắt buộc.
+
+### 12.5 Bước 4b — settings KV cursor
+
+**(A)** Key `game_chat_last_read:<threadId>`; value là `{ messageId, at }` hoặc `"<messageId>"` — chọn **một** và ghi trong code. So monotonic bằng `(createdAt, id)` của row trong thread (không scan cả bảng). Ghi trong transaction `rw` có `db.settings`.
+**(B)** Mutation: bỏ so `(createdAt,id)` ⇒ advance lùi ⇒ test monotonic đỏ.
+**(C)** Bẫy:
+- **Cascade**: `clearGameChatThread` (`aiOfficeGameFlow.ts:77-94`) transaction chỉ có `[chatMessages, chatThreads]` — phải thêm `db.settings` vào mảng transaction **và** xoá key ở đó; `deleteTeam` (`aiTeamRepo.ts:520-540`) đã có `db.settings` trong transaction, chỉ cần thêm lệnh xoá. Quên ⇒ key mồ côi, và một team tạo lại trùng id sẽ "đã đọc" nhầm.
+- **`isSafeBackupSetting`**: key đi qua được (không khớp hậu tố nhạy cảm) ⇒ cursor **có** vào backup. Đó là hành vi mong muốn; đừng thêm vào `UNSAFE_OR_EPHEMERAL_SETTING_KEYS` (`exportBackup.ts:12-40`) mà không nói.
+- **`settings` là Local table trong SQLite** (`localSqlitePersistence.ts:42`), nên flush **có** chạy — nhưng chỉ khi đường ghi đi qua Dexie hook; nếu test gọi `db.settings.put` trực tiếp thì vẫn ổn, chỉ là không kiểm tra được mirror.
+
+### 12.6 Bước 6–7 — `TranscriptSearchBar`
+
+**(A)** Đặt ở `AiChatWidget.tsx` cạnh `{headerSlot}` (`:487`), **không** trong `ChatMessageList`. Truyền xuống list qua prop optional. Lọc trên `messages` prop; **không** gọi `getMessagesByThreadId` (`chatRepo.ts:190`). Game: filter `chatHistory[chatChannel]`; không tự đổi kênh.
+**(B)** Mutation: chèn component vào trong root `ChatMessageList` (sau `:283`) ⇒ test scroll/`scrollIntoView` (`ChatMessageList.test.tsx:17-31`, `aiChatUiEnhancements.test.tsx:49-63`) phải đỏ hoặc hành vi scroll lệch. Nếu **không** đỏ thì test chưa đủ mạnh — ghi lại.
+**(C)** Bẫy:
+- **Root list là `IntersectionObserver` root** (`ChatMessageList.tsx:271`): thêm node con trong root khiến `querySelectorAll('[data-chat-message-id]')` không đổi, nhưng layout co lại ⇒ `reportAtBottom` (`:175-181`) đổi ngưỡng 48px. Test atBottom hiện có thể pass giả.
+- **Game projection thiếu `id` cho row user** (nếu 12.4 chỉ gán agent) ⇒ search theo messageId hỏng im lặng.
+- **High-light không được đổi `innerHTML`**: `renderSafeMarkdown` (`utils/markdown.ts`) đã sanitize; chèn `<mark>` bằng string là mở lại XSS. Dùng render prop/CSS, hoặc tách text node.
+
+### 12.7 Checklist chung — chạy cho MỌI bước
+
+| Kiểm | Cách |
+|---|---|
+| Không writer `chatMessages`/`teamMessages` mới | `npx vitest run tests/services/ai/chatDlp.structure.test.ts` — đỏ ⇒ writer mới chưa khai báo |
+| Không consumer registry mới | `npx vitest run tests/ai/turnOwner.structure.test.ts` — đỏ ⇒ ALLOWED phải cập nhật cùng commit |
+| Bảng SQLite ↔ Rust | `npx vitest run tests/db/tableListParity.test.ts` (chỉ khi bước đó chạm bảng domain) |
+| `tsc` | `npx tsc --noEmit` — chỉ được có lỗi `src/components/ui/form.tsx` (foreign) |
+| Không sửa test cho xanh | `git diff <commit>^ -- '*test*'` — mọi thay đổi test phải giải thích được bằng hành vi mới |
+
+### 12.8 Điều kiện **trả lại** (không duyệt)
+
+- Test xanh nhưng mutation (B) vẫn xanh ⇒ test vô nghĩa, trả lại.
+- Assert dùng literal id thay `harness.*` ⇒ trả lại.
+- Ghi cả `checkpoint` lẫn `ChatTab.status` ⇒ trả lại (hai nguồn).
+- Search bar nằm trong root `ChatMessageList` ⇒ trả lại.
+- Thêm bảng Dexie mà không đụng `localSqlitePersistence.ts` + `sqlite_persistence.rs` ⇒ trả lại ngay (Dexie/Tauri lệch, và `tableListParity` sẽ đỏ).
