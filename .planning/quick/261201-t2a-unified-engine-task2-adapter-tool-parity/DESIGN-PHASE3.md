@@ -534,7 +534,14 @@ Dùng khi implement-worker báo xong từng bước. Mỗi mục: **(A) phải �
 1. Ghi **trước** `registry.submit` (`AIChatDrawer.tsx:1849`) — không phải trong `.then`. Nếu ghi sau, app-exit giữa chừng để lại tab không có checkpoint ⇒ badge sai.
 2. `requestId` phải là UUID hợp lệ: backup schema `z.strictObject({ requestId: uuidSchema, … })` (`backupSchemas.ts:251-256`). Dùng `clientTurnId` (`AIChatDrawer.tsx:1711` `crypto.randomUUID()`) — **không** dùng `chatMessages.id` hay `tabId`.
 3. Xoá checkpoint khi outcome **terminal** — gồm cả `aborted`/`cancelled`, không chỉ `complete`. `.catch` hiện đã phân nhánh `RefusedSendError`/`isTurnAbortedError` (`:1866-1883`), checkpoint phải được xoá ở **mọi** nhánh, kể cả nhánh `return` sớm.
-4. `tabStatuses` thêm nhánh fallback **sau** runtime, **trước** `'idle'`: `rt ? … : tabRuntimes.get(t.id)?.status ?? (t.checkpoint?.status === 'interrupted' ? 'interrupted' : 'idle')`. Chỉ áp khi `!rt` — nếu áp cả khi có runtime, tab đang chạy sẽ hiện "gián đoạn".
+4. `tabStatuses` thêm nhánh fallback **sau** runtime, **trước** `'idle'`. Chỉ áp khi `!rt` — nếu áp cả khi có runtime, tab đang chạy sẽ hiện "gián đoạn".
+   **ĐÍNH CHÍNH (2026-12-01, implement `15b7e635`):** bản đầu của mục này viết `tabRuntimes.get(t.id)?.status ?? (checkpoint ? 'interrupted' : 'idle')` — **SAI, badge sẽ không bao giờ hiện**. Remount seed mọi tab runtime thành `'idle'`, nên `??` không bao giờ chạy tới. Đúng phải là: checkpoint **thắng** `'idle'`, **thua** `processing`/`error`:
+   ```ts
+   const turnStatus = rt ? TURN_STATUS_TO_TAB[rt.getStatus()] : tabRuntimes.get(t.id)?.status;
+   statuses[t.id] = turnStatus && turnStatus !== 'idle' ? turnStatus
+     : (t.checkpoint?.status === 'interrupted' ? 'interrupted' : 'idle');
+   ```
+   Mutation: đổi về bản `??` ⇒ ca "remount thấy interrupted" đỏ.
 5. `updateChatTab` ghi kèm `updatedAt` + bắn `notifyAIChatSync('tab_updated')` (`chatTabRepo.ts:170-174`) — và nó cũng update `chatThreads.updatedAt` cùng transaction (`:171`). **CHỐT (coordinator, 2026-12-01): dùng `updateChatTab`, không viết hàm ghi riêng.** Bằng chứng grep — không có hiệu ứng quan sát được:
    - Consumer duy nhất của `chatThreads` là đọc-một-row: `AIChatDrawer.tsx:934-935` (`.get` / `.where(scopeKey).first`), `AIOfficeGame.tsx:1130` (`.get`), `turnAdapter.ts:188,391` (`.get`), `aiOfficeGameFlow.ts:85-103` (đếm/delete), `cascadeRepo.ts:50-51,156` (delete). Không chỗ nào đọc `updatedAt` để quyết định gì.
    - Không UI nào sort theo `updatedAt`: `ChatTabBar` nhận `tabs` đã sắp bởi `listTabsByScope` → `.sortBy('order')` (`chatTabRepo.ts:73`) và `ordinaryTabs` → `a.order - b.order || createdAt` (`:20`).
