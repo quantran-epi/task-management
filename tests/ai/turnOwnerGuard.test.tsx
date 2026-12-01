@@ -76,10 +76,9 @@ describe('AIChatDrawer refuses a coordinator-owned scope', () => {
     // 3. No turn rows were written — neither the chat transcript nor the routing log.
     expect(await db.chatMessages.count()).toBe(0);
     expect(await db.teamMessages.count()).toBe(0);
-    // 4. Current behaviour: the composer clears BEFORE `onSubmit` (`ChatInputBar.handleSend`
-    //    calls `clearInput` first), so a refused send loses the typed text. Recorded here so a
-    //    later change to that ordering is a deliberate one.
-    await waitFor(() => expect(composer.value).toBe(''));
+    // 4. The refused text is still in the composer: `handleSendTurn` returns `false`, and
+    //    `ChatInputBar` only clears once a submit is admitted.
+    await waitFor(() => expect(composer.value).toBe('gửi vào phạm vi team'));
 
     submitSpy.mockRestore();
   });
@@ -90,7 +89,9 @@ describe('AIChatDrawer refuses a coordinator-owned scope', () => {
 
     render(<AIChatDrawer open={true} onClose={vi.fn()} activeScope={{ type: 'global' }} db={db} />);
 
-    const composer = await screen.findByLabelText('Nội dung tin nhắn trò chuyện AI');
+    const composer = (await screen.findByLabelText(
+      'Nội dung tin nhắn trò chuyện AI'
+    )) as HTMLTextAreaElement;
     fireEvent.change(composer, { target: { value: 'xin chào' } });
     fireEvent.click(screen.getByRole('button', { name: 'Gửi tin nhắn' }));
 
@@ -98,6 +99,8 @@ describe('AIChatDrawer refuses a coordinator-owned scope', () => {
     // case's business (there is no API key in the fixture).
     await waitFor(() => expect(submitSpy).toHaveBeenCalled());
     expect(messages.error).not.toHaveBeenCalledWith(REFUSAL);
+    // An admitted submit still clears the composer — the refusal fix must not regress this.
+    await waitFor(() => expect(composer.value).toBe(''));
 
     submitSpy.mockRestore();
   });

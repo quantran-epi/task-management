@@ -745,14 +745,16 @@ export const TeamWorkspace: React.FC<TeamWorkspaceProps> = ({
    * is already in the transcript, so the composer stays empty.
    */
   const runTurn = useCallback(
-    async (text: string, attachments: string[] = []) => {
+    async (text: string, attachments: string[] = []): Promise<boolean> => {
       setSendError(null);
       try {
         const outcome = await sendTurn(text, attachments);
         if (outcome === 'blocked') {
           setDraft(text);
           setAttachedPaths(attachments);
+          return false;
         }
+        return true;
       } catch {
         // WR-10: a throw is a `blocked` submit with a different cause: keep the text, not the
         // error. IN-05: repo/coordinator messages can embed ids, so only fixed copy reaches
@@ -760,6 +762,7 @@ export const TeamWorkspace: React.FC<TeamWorkspaceProps> = ({
         setSendError({ code: 'TURN_FAILED', message: ACTION_ERROR_COPY });
         setDraft(text);
         setAttachedPaths(attachments);
+        return false;
       }
     },
     [sendTurn]
@@ -768,17 +771,18 @@ export const TeamWorkspace: React.FC<TeamWorkspaceProps> = ({
   /**
    * 37.1 D-01/D-02: one chat box, always usable. A submit during a live run is a steer, not
    * a queued second turn, so the composer no longer gates on the phase.
+   * Returns `false` on a blocked/failed dispatch: the composer must keep the typed text.
    */
   const handleSubmit = useCallback(
-    (text: string) => {
+    (text: string): Promise<boolean> => {
       // IN-05: a whitespace-only submit must not replace the last real request, or the
       // widget's retry button would resend whitespace.
-      if (!text.trim()) return;
+      if (!text.trim()) return Promise.resolve(true);
       lastUserTextRef.current = text;
       setDraft('');
       setAttachedPaths([]);
       setScrollTrigger((prev) => prev + 1);
-      void runTurn(text, attachedPaths);
+      return runTurn(text, attachedPaths);
     },
     [attachedPaths, runTurn]
   );

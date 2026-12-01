@@ -71,8 +71,12 @@ export interface AiChatWidgetProps {
   messages: ChatMessage[];
   /** Snapshot computed by the host's turn runtime. The widget never owns one. */
   turn: AiChatTurnSnapshot;
-  /** Fire-and-forget: the host owns the turn hook and the composed messages. */
-  onSubmit: (text: string) => void;
+  /**
+   * Hand the text to the host. Return `false` (sync or as a promise) to refuse — the composer
+   * then keeps the draft instead of wiping a message the host never accepted.
+   * Fire-and-forget: the host owns the turn hook and the composed messages.
+   */
+  onSubmit: (text: string) => boolean | Promise<boolean> | void;
   onStop: () => void;
   onResolveApproval: (approved: boolean, agentId?: string) => void;
   artifactApprovalState?: { stale?: boolean; applying?: boolean; error?: string } | undefined;

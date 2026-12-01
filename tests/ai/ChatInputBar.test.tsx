@@ -103,6 +103,34 @@ describe('ChatInputBar - Mentions & Command Palette', () => {
 
     expect(handleClear).toHaveBeenCalledTimes(1);
     expect(handleSubmit).not.toHaveBeenCalled();
+    // A clear command wipes the composer, unlike a refused send.
+    expect(textarea).toHaveValue('');
+  });
+
+  it('keeps the draft when the host refuses a send, and clears it on admission', async () => {
+    const refuse = vi.fn().mockReturnValue(false);
+    const { rerender } = render(<ChatInputBar onSubmit={refuse} db={db} />);
+    const composer = screen.getByLabelText('Nội dung tin nhắn trò chuyện AI') as HTMLTextAreaElement;
+
+    fireEvent.change(composer, { target: { value: 'Tin nhắn bị từ chối' } });
+    fireEvent.click(screen.getByLabelText('Gửi tin nhắn'));
+    expect(refuse).toHaveBeenCalledWith('Tin nhắn bị từ chối');
+    expect(composer.value).toBe('Tin nhắn bị từ chối');
+
+    // A promise that resolves `false` is a refusal too.
+    const asyncRefuse = vi.fn().mockResolvedValue(false);
+    rerender(<ChatInputBar onSubmit={asyncRefuse} db={db} />);
+    fireEvent.change(composer, { target: { value: 'Tin nhắn async bị từ chối' } });
+    fireEvent.click(screen.getByLabelText('Gửi tin nhắn'));
+    await act(async () => {});
+    expect(composer.value).toBe('Tin nhắn async bị từ chối');
+
+    // Admission (`true` / `void`) clears — the pre-fix behaviour must survive.
+    const accept = vi.fn().mockReturnValue(true);
+    rerender(<ChatInputBar onSubmit={accept} db={db} />);
+    fireEvent.change(composer, { target: { value: 'Tin nhắn được nhận' } });
+    fireEvent.click(screen.getByLabelText('Gửi tin nhắn'));
+    expect(composer.value).toBe('');
   });
 
   it('submits regular messages on Cmd+Enter', () => {

@@ -1532,18 +1532,21 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
    * approval-park (a send while a card waits), retry, and game chat. The composer itself is
    * DISABLED while a turn streams (`ChatInputBar`), so "type more mid-stream" is a queue path
    * only through the handler — that guard is deliberate, not a bug; keep it.
+   *
+   * Returns whether the text was ADMITTED. `false` makes the composer keep the draft, so a
+   * refusal (policy blocked, coordinator-owned scope, no thread yet) never eats the message.
    */
   const handleSendTurn = async (
     text: string,
     overrideScope?: ActiveScope,
     options: { retryUserMessageId?: string | null } = {}
-  ) => {
+  ): Promise<boolean> => {
     const trimmed = text.trim();
-    if (!trimmed) return;
+    if (!trimmed) return false;
 
     if (policyState === 'blocked') {
       appMessage.error('Chưa có quyền dùng Chat. Liên hệ admin để được cấp quyền.');
-      return;
+      return false;
     }
 
     // A yes/no answer belongs to a tab THIS drawer owns — never to another surface
@@ -1580,13 +1583,13 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
           }
         }
         setTurnRevision((prev) => prev + 1);
-        return;
+        return true;
       }
     }
 
     if (trimmed === '/clear') {
       await handleClearContext();
-      return;
+      return true;
     }
 
     const effectiveScope = overrideScope ?? currentScope;
@@ -1599,7 +1602,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     } catch (error) {
       if ((error as { code?: string }).code === TURN_OWNER_MISMATCH) {
         appMessage.error('Phạm vi này do team coordinator sở hữu, không gửi từ khung chat được.');
-        return;
+        return false;
       }
       throw error;
     }
@@ -1615,7 +1618,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     drawerViewIdsRef.current.add(turnTabId);
 
     const threadId = turnTab.threadId ?? activeThreadId;
-    if (!threadId) return;
+    if (!threadId) return false;
 
     const turnKey = conversationKeyForTab(turnTabId);
     // Sends are QUEUED, never dropped (LOW-9): a busy conversation runs this turn once the
@@ -1633,7 +1636,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
           'Chưa thể xác định rõ ý định sau 2 lần hỏi. Vui lòng đặt câu hỏi cụ thể hơn hoặc chọn tác vụ cụ thể trong giao diện.',
           turnTabId
         );
-        return;
+        return false;
       }
     }
 
@@ -1841,27 +1844,38 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       return request;
     };
 
-    try {
-      const outcome = await registry.submit(turnKey, prepareTurn, {
-        // The entry already materialized these deps on its first turn; the adapter's copy is
-        // identical, so passing it back keeps the registry's one-deps-per-entry invariant.
-        createDeps: () => adapterTurn.deps,
-        viewId: turnTabId,
-        clientTurnId,
+    // Admission happens here, synchronously: from this point the turn is queued and the composer
+    // may clear. The outcome is awaited below without holding the draft hostage.
+    const turnDone = registry.submit(turnKey, prepareTurn, {
+      // The entry already materialized these deps on its first turn; the adapter's copy is
+      // identical, so passing it back keeps the registry's one-deps-per-entry invariant.
+      createDeps: () => adapterTurn.deps,
+      viewId: turnTabId,
+      clientTurnId,
+    });
+    void turnDone
+      .then((outcome) => {
+        finishDebugTurn(turnTabId, outcome.phase, outcome.content);
+        if (outcome.phase === 'complete' && outcome.content) {
+          notifyIfBlurred(outcome.content);
+          tabRuntimesRef.current.patch(turnTabId, { retryUserMessageId: null });
+        }
+        setTurnRevision((prev) => prev + 1);
+      })
+      .catch((err) => {
+        finishDebugTurn(turnTabId, 'aborted');
+        // A refusal discovered inside the preparer (no API key) hands the text back to the
+        // composer: the send was admitted but never became a turn.
+        if (err instanceof RefusedSendError) {
+          tabRuntimesRef.current.patch(turnTabId, { draft: trimmed });
+          return;
+        }
+        // Stop-queued turns must not paint a failure card.
+        if (isTurnAbortedError(err)) return;
+        logAiChatError('Send message error', err);
+        patchTurnError('request_failed', 'Không thể hoàn tất phản hồi AI. Vui lòng thử lại.', turnTabId);
       });
-      finishDebugTurn(turnTabId, outcome.phase, outcome.content);
-      if (outcome.phase === 'complete' && outcome.content) {
-        notifyIfBlurred(outcome.content);
-        tabRuntimesRef.current.patch(turnTabId, { retryUserMessageId: null });
-      }
-      setTurnRevision((prev) => prev + 1);
-    } catch (err) {
-      finishDebugTurn(turnTabId, 'aborted');
-      // Stop-queued turns and explicit refusals must not paint a failure card.
-      if (isTurnAbortedError(err) || err instanceof RefusedSendError) return;
-      logAiChatError('Send message error', err);
-      patchTurnError('request_failed', 'Không thể hoàn tất phản hồi AI. Vui lòng thử lại.', turnTabId);
-    }
+    return true;
   };
 
   // Async host callbacks compare against the live handler, not the one closed over at render time.
@@ -2388,9 +2402,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
               : null,
             queuedCount: activeUiSignal.queuedCount,
           }}
-          onSubmit={(text) => {
-            void handleSendTurn(text);
-          }}
+          onSubmit={(text) => handleSendTurn(text)}
           onStop={handleStopGeneration}
           onResolveApproval={handleConfirmAction}
           onRetry={handleRetry}

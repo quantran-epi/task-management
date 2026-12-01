@@ -10,7 +10,12 @@ import { agentColorFor, agentTextColorFor } from './office/AgentAttributionRow';
 import { foldForSearch, searchIncludes } from '../../utils/searchText';
 
 export interface ChatInputBarProps {
-  onSubmit: (text: string) => void;
+  /**
+   * Hand the text to the host. Return `false` (or a promise of it) to REFUSE — the composer
+   * keeps the draft so a refusal never eats what the user typed. `void`/`undefined` means
+   * accepted, which keeps every legacy fire-and-forget host working.
+   */
+  onSubmit: (text: string) => boolean | Promise<boolean> | void;
   onClear?: (() => void) | undefined;
   onClearAll?: (() => void) | undefined;
   onStop?: (() => void) | undefined;
@@ -212,25 +217,57 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
     }
   };
 
+  // The live draft, so an async admission can tell whether the user has typed something new
+  // since the submit and leave THAT text alone.
+  const effectiveValueRef = useRef(effectiveValue);
+  effectiveValueRef.current = effectiveValue;
+
+  /** Every send path funnels here: `/clear` wipes as an answer, a refused send keeps the draft. */
+  const submitText = (text: string, targetEl?: HTMLTextAreaElement | null) => {
+    if (text === '/clear') {
+      clearInput(targetEl);
+      onClear?.();
+      return;
+    }
+    if (text === '/clear-all') {
+      clearInput(targetEl);
+      onClearAll?.();
+      return;
+    }
+    const before = effectiveValue;
+    const accepted = () => {
+      if (effectiveValueRef.current !== before) return; // the user is already typing again
+      isSubmittingRef.current = true;
+      clearInput(targetEl);
+      if (submitTimerRef.current) clearTimeout(submitTimerRef.current);
+      // Hold the echo lock across microtasks and the browser's input macrotask — but never
+      // clobber a draft a host restored (TeamWorkspace re-drafts on a blocked send).
+      submitTimerRef.current = setTimeout(() => {
+        if (effectiveValueRef.current === '') clearInput();
+        isSubmittingRef.current = false;
+      }, 250);
+    };
+    const result = onSubmit(text);
+    if (result && typeof (result as Promise<boolean>).then === 'function') {
+      void (result as Promise<boolean>).then(
+        (ok) => {
+          if (ok !== false) accepted();
+        },
+        () => {
+          // A throwing host did not take the text; keep it, exactly like a `false`.
+        }
+      );
+    } else if (result !== false) {
+      accepted();
+    }
+  };
+
   const handleSend = (targetEl?: HTMLTextAreaElement) => {
     if (disabled || isStreaming) return;
     const rawVal = effectiveValue || targetEl?.value || '';
     const trimmed = rawVal.trim();
     if (!trimmed) return;
-
-    clearInput(targetEl);
-
-    if (trimmed === '/clear') {
-      onClear?.();
-      return;
-    }
-
-    if (trimmed === '/clear-all') {
-      onClearAll?.();
-      return;
-    }
-
-    onSubmit(trimmed);
+    submitText(trimmed, targetEl);
   };
 
   const handleOpenFullscreen = () => {
@@ -250,18 +287,9 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
     if (disabled || isStreaming) return;
     const trimmed = fullscreenDraft.trim();
     if (!trimmed) return;
-    clearInput();
+    // The composer keeps its draft until admission; the scratchpad closes either way.
     setIsFullscreenModalOpen(false);
-
-    if (trimmed === '/clear') {
-      onClear?.();
-      return;
-    }
-    if (trimmed === '/clear-all') {
-      onClearAll?.();
-      return;
-    }
-    onSubmit(trimmed);
+    submitText(trimmed);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -274,27 +302,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
       const el = e.currentTarget;
       const rawText = effectiveValue.trim() || el?.value?.trim() || '';
       if (!rawText) return;
-
-      isSubmittingRef.current = true;
-      clearInput(el);
-
-      if (submitTimerRef.current) {
-        clearTimeout(submitTimerRef.current);
-      }
-
-      // Hold lock across microtasks and subsequent IME/browser input macrotask cycles
-      submitTimerRef.current = setTimeout(() => {
-        clearInput();
-        isSubmittingRef.current = false;
-      }, 250);
-
-      if (rawText === '/clear') {
-        onClear?.();
-      } else if (rawText === '/clear-all') {
-        onClearAll?.();
-      } else {
-        onSubmit(rawText);
-      }
+      submitText(rawText, el);
     }
   };
 
