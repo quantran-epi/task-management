@@ -14,7 +14,14 @@ cleanup() { git -C "$REPO" worktree remove "$WT" --force 2>/dev/null; }
 trap cleanup EXIT
 
 git -C "$REPO" worktree remove "$WT" --force 2>/dev/null
+git -C "$REPO" worktree prune 2>/dev/null
+AVAIL_KB=$(df -k /System/Volumes/Data | awk 'NR==2 {print $4}')
+if [ "${AVAIL_KB:-0}" -lt 3000000 ]; then
+  echo "DISK_LOW: $((AVAIL_KB/1024))MB free (< 3GB) — dọn trước, không chạy"; exit 3
+fi
+rm -rf "$WT"
 git -C "$REPO" worktree add "$WT" "$REV" --detach >"$OUT/worktree.log" 2>&1 || { echo "WORKTREE_FAILED"; exit 1; }
+[ -d "$WT/src" ] || { echo "WORKTREE_INCOMPLETE: src missing"; exit 1; }
 ln -sfn "$REPO/node_modules" "$WT/node_modules"
 
 # Config phải root = WORKTREE (không phải repo chính, có form.tsx WIP); shim stub 2 import lạ.
@@ -70,6 +77,15 @@ REG=(
   "tests/ai/ChatMessageBubble.test.tsx"
   "tests/ai/GroundedAnswerCard.test.tsx"
 )
+# Bộ test RIÊNG của Task 2 (adapter/tool/compaction/game-persist). KHÔNG trộn vào SUITES:
+# 92 là mốc so sánh cố định của Task 1 và phải luôn xanh. Ngoài file MỚI, phải gồm cả
+# regression mà task đó chạm (DESIGN Rev 6 §2 verify list), ví dụ Task A:
+#   tests/ai/turnAdapter*.test.ts (mới)
+#   tests/ai/AIChatDrawerConventions.test.tsx
+#   tests/ai/AIChatDrawerGroundedWiring.test.tsx   (cũng ở SUITES — chạy lại là chủ ý)
+#   tests/ai/AIChatDrawerIsolation.test.tsx        (cũng ở REG)
+# KHÔNG đưa tests/ai/AIChatDrawer.test.tsx vào đây — đã phủ ở SUITES (ghi chú, không chạy 2 lần).
+TASK2_SUITES=(${TASK2_SUITES:-})
 
 cd "$WT" || exit 1
 rc=0
@@ -90,6 +106,19 @@ for i in $(seq 1 "${REG_REPEAT:-2}"); do
   echo "regression run $i: exit=$s pass=$r"
   [ $s -ne 0 ] && rc=1
 done
+
+# Task 2 suites — báo số RIÊNG, không cộng vào 92. Cách dùng:
+#   TASK2_SUITES="tests/ai/turnAdapter.test.ts ..." run-q5y-suites.sh <rev>
+if [ ${#TASK2_SUITES[@]} -gt 0 ]; then
+  for i in $(seq 1 "${TASK2_SUITES_REPEAT:-3}"); do
+    npx vitest run --config "$CFG" "${TASK2_SUITES[@]}" --reporter=json --outputFile="$OUT/task2-$i.json" \
+      >"$OUT/task2-$i.log" 2>&1
+    s=$?
+    r=$(node -e "try{const j=require('$OUT/task2-$i.json');console.log(j.numFailedTests+'/'+j.numTotalTests)}catch(e){console.log('PARSE_FAIL')}")
+    echo "task2 run $i: exit=$s $r"
+    [ $s -ne 0 ] && rc=1
+  done
+fi
 
 echo "OUT=$OUT"
 exit $rc

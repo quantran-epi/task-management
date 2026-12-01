@@ -12,7 +12,125 @@ Vai trò: rà UI/UX, **không sửa code**.
 | Round 3 (`a4b0e437`) | 1 MEDIUM + 2 LOW — hết BLOCKER/HIGH | `261130-q5y.md` §Round 3 |
 | Round 4 (`5bc4abdd`) | 1 MEDIUM — R3-M1/L1/L2 đóng, còn R4-L4 | `261130-q5y.md` §Round 4 |
 | Round 5 (`5eea0fa5`) | 1 LOW — R4-L4 ĐÓNG, không hồi quy; còn R5-L1 | `261130-q5y.md` §Round 5 |
-| **Round 6 (`89400fd4`)** | **ZERO FINDINGS** — R5-L1 đóng, không hồi quy | `261130-q5y.md` §Round 6 |
+| Round 6 (`89400fd4`) | **ZERO FINDINGS** — R5-L1 đóng, không hồi quy | `261130-q5y.md` §Round 6 |
+| Task 2 wave (`c8497be8`) | 1 HIGH + 1 MEDIUM + 2 LOW | `261201-t2a-task-2.md` |
+| Task 3.2 fix (`8d8b4b35`) | 1 MEDIUM — 4 finding cũ đóng, còn R7-M2 | `261201-t2a-task-2.md` §Task 3.2 |
+| ImportPreviewModal (`22352dd8`) | 1 MEDIUM + 3 LOW | `261201-t2a-import-preview.md` |
+| **Task 3.3 fix (`ac55ef72`)** | **ZERO FINDINGS** — R7-M2 đóng | `261201-t2a-task-2.md` §Task 3.3 |
+| **Task 3.4 (`778301f1`)** | **4/4 điểm yêu cầu PASS** + 1 MEDIUM mới (R8-M1, chỉ <900px, có sẵn từ trước) | `261201-t2a-task-2.md` §Task 3.4 |
+| **Task 3.5 (`a5424a6d`)** | **ZERO FINDINGS** — câu TOO_OLD mới dài hơn nhưng không vỡ layout | `261201-t2a-task-2.md` §Task 3.5 |
+
+## Task 3.5 (`a5424a6d`) · kết luận
+
+`TASK 3.5 UIUX: ZERO FINDINGS`. Câu TOO_OLD mới (184 ký tự, động theo `schemaVersion`) không vỡ layout:
+
+| cấu hình | alert `v12` | `vOverflow` | `hOverflow` | `descScrollY` |
+|---|---|---|---|---|
+| 1440 light / dark | 672×**115** | 0 | 0 | 0 |
+| **900** (Tauri `minWidth`) | 672×**115** | 0 | 0 | 0 |
+| 375 light | 311×**178** | 0 | 0 | 0 |
+
+1440/900 giữ nguyên 115px như câu cũ (vẫn 2 dòng). 375 ngắn hơn câu cũ (178 vs 199) vì bỏ đoạn
+"Dữ liệu local không bị thay đổi." Gate ẩn/hiện bảng không đổi: `v12`→`table=false`,
+`v15`→nhập được, `v999999`→`table=false`. `pageErrors = []`.
+
+## Task 3.4 (`778301f1`) · kết luận
+
+`TASK 3.4 UIUX: 4/4 điểm yêu cầu PASS + 1 MEDIUM mới (R8-M1)`.
+
+| điểm yêu cầu | số đo |
+|---|---|
+| 1. Alert TOO_OLD tương phản + không cắt ở 375 | **16.58:1** light / **13.22:1** dark, icon có, `descScrollOverflowX/Y = 0`, alert 311×199 |
+| 2. Ẩn bảng khi chỉ lỗi phiên bản | `tooOld`/`tooNew` alert=1, table=**false**; `tooOldPlusBadApp` alert=2, table=**true** rows=1; `corrupt`/`unknownKey` alert=1 error + table. Giống nhau 3/3 cấu hình, `pageErrors = []` |
+| 3. Nhãn dịch | `envelope`→`Thông tin tệp`, `tables`→`Bảng dữ liệu`, `schemaVersion`→`Phiên bản sơ đồ`, `table`→`Bảng`; key lạ `app` giữ `app` ✔. `<Text code>` = SFMono 11.05px, `ws: normal`, không tràn — tiếng Việt trong monospace **trông ổn**, không rời dấu |
+| 4. Envelope hết `N/A` | `tooOld`: `12` / `15:30:00 1/6/2025` / `personal-task-planner`; `tooOldPlusBadApp`: `wrong-app` (đúng tệp). `unknownKey` (`"sixteen"` sai kiểu) vẫn `N/A` ✔ |
+
+**R8-M1 (MEDIUM, mới — chỉ < 900px, có sẵn từ trước)**: ở 375px `Descriptions column={2}` cố định +
+cột `Mô tả` của Table không đặt `width` → mỗi cột còn ~50–76px. `Mô tả` **8 dòng** (185px),
+`corrupt.json` 3 dòng, `15:30:00 1/6/2025` 4 dòng, `personal-task-planner` 5 dòng.
+`tableScrollX = 0` ⇒ chỉ kiểm scrollWidth sẽ PASS giả. **Positive control**: baseline `ac55ef72`
+cũng 50px / 8 dòng ⇒ **không do Task 3.4 gây ra**; Task 3.4 chỉ làm chuỗi dài hơn nên nhiều dòng hơn.
+Ở **900px = Tauri `minWidth` thật**: `Mô tả` 382px, mọi ô 1 dòng ⇒ không ảnh hưởng runtime desktop.
+
+## Task 3.3 fix (`ac55ef72`) · kết luận
+
+`TASK 3.3 UIUX: ZERO FINDINGS` — R7-M2 (header vỡ ở pane hẹp) đóng.
+
+375px, đo trên `ac55ef72`:
+
+| | baseline `8d8b4b35` | `ac55ef72` |
+|---|---|---|
+| `grid-template-columns` | `0px 28px 28px 2.25px 60.16px` | **`28px 28px 78.41px`** (3 track) |
+| `grid-template-areas` | 1 dòng, 5 area | **2 dòng** `"close avatar switch" / "name name name"` |
+| title track | **2.25px** | **150.41px** |
+| ký tự đọc được | 0/22 | **22/22**, `truncated: false` |
+| `overflowX` | 0 | 0 |
+| item vượt phải | không | không |
+| 768 / 1280 | — | **IDENTICAL** với baseline |
+
+`overflowX = 0` một mình là PASS giả (baseline cũng 0 mà title 2.25px) nên lần này kiểm thêm
+`rect.right > head.right` cho từng item + track width + số ký tự. Probe cũng phải loại item
+`display:none` khỏi phép kiểm tràn trái (rect 0 → báo giả).
+
+## ImportPreviewModal (`22352dd8`) · kết luận
+
+`IMPORT PREVIEW UIUX: 1 MEDIUM + 3 LOW`. Đo bằng Chrome thật qua đúng đường người dùng
+(Settings → "Sao lưu & Dữ liệu" → card "Nhập & Khôi phục dữ liệu"), 4 fixture:
+`schemaVersion 999` / `12` / `12 + tables.projects` / `16 + tasks hỏng`.
+
+| ID | mức | vấn đề |
+|---|---|---|
+| **R8-M1** | MEDIUM | Backup **quá cũ** và backup **hỏng** trông y hệt nhau: cùng 1 Alert đỏ "Tệp sao lưu không hợp lệ" + cùng bảng 1 dòng. `code: 'SCHEMA_TOO_OLD'` có sẵn nhưng chỉ dùng đổi câu chữ, không đổi bố cục như TOO_NEW |
+| R8-L1 | LOW | Metadata hiện `N/A` ở mọi case lỗi (kể cả `schemaVersion`) — trong khi TOO_NEW cần đúng con số đó nhất |
+| R8-L2 | LOW | Case TOO_OLD in cùng một câu 2 lần (Alert + ô Mô tả) |
+| R8-L3 | LOW | `envelope` / `tables` / `schemaVersion` / `table` là tên khoá JSON trong cột người dùng đọc |
+
+**Câu 1** (Alert đủ chưa): đủ — nói đúng 3 điều (chuyện gì, làm gì, dữ liệu an toàn), nút xác nhận
+disabled. Không cần nút "Tải app mới" (Tauri desktop, không có URL trong app).
+**Câu 2** (ẩn bảng có mất tin?): không. Chỉ ẩn khi `newerAppVersionOnly` — mọi lỗi đều là
+`SCHEMA_TOO_NEW`; nếu vừa mới hơn vừa hỏng thì bảng lỗi vẫn hiện (đã kiểm bằng fixture).
+**Câu 3** (TOO_OLD vs hỏng): nội dung khác, hình ảnh giống ⇒ R8-M1.
+
+Bằng chứng: `../.planning/quick/261201-t2a-task-2-uiux/` (`IMPORT-PREVIEW-UIUX.md`, `imp-report.json`,
+`imp-{newer,older,legacyTables,corrupt}.png`).
+
+## Task 3.2 fix (`8d8b4b35`) · kết luận
+
+`TASK 3.2 UIUX: 1 MEDIUM` — R7-H1/L1/L2/M1 đóng hết, còn **R7-M2** mới phát hiện.
+
+**Đóng** (đo lại trên `8d8b4b35`, Chrome + seed IndexedDB):
+- **R7-H1**: Clear disabled giờ khác hẳn bản bật — light `rgb(108,112,126)` trên `rgb(247,248,250)`,
+  dark `rgb(154,168,189)` trên `rgb(23,29,39)`, `cursor: not-allowed`, `opacity` giữ 1 (token, không
+  phải `.5` — tránh rơi xuống 3.95:1).
+- **R7-L2**: `title` trần đã bỏ; hover nút disabled → `.ant-tooltip` hiện thật, text
+  "Xoá hội thoại ở đây. Tin nhắn trong Nhóm AI vẫn còn."
+- **R7-L1/M1**: header thật = `Xoá ✕ 💬 Hội thoại Văn phòng AI Lan Chuyển kênh`;
+  `Context: global · 1 thread` và `auto-compact` đã bỏ; dòng `Context ban đầu…` vẫn còn.
+
+**R7-M2 (MEDIUM) còn mở** — header vỡ ở viewport 375 (game pane docked chỉ 178px → header 154px):
+`grid-template-columns: 0px 28px 28px 2.25px 60.16px`, tên nhóm bị bóp còn **2.25px**.
+Không tràn ngang (`overflowX: 0`) nên chỉ kiểm scrollWidth sẽ lọt. Thử 4 track vẫn không đủ
+(cần ≥218px). Đề nghị ở `@media (max-width: 560px)` cho header 2 dòng:
+`"close avatar switch" / "name name name"`.
+
+## Task 2 wave (`c8497be8`) · kết luận
+
+`TASK 2 UIUX: 1 HIGH + 1 MEDIUM + 2 LOW` — wave `261130-q5y` (Task 1) vẫn ZERO; đây là wave mới.
+
+| ID | mức | vấn đề |
+|---|---|---|
+| **R7-H1** | HIGH | Nút Clear `disabled` trông y hệt lúc bật: `.ai-office-game__chat-clear` không có `:disabled` (các nút khác trong cùng file đều có). Đo getComputedStyle light+dark: color/bg/opacity/cursor **không đổi**, `cursor: pointer` cả khi disabled |
+| R7-M1 | MEDIUM | Tooltip `không đụng transcript team` dùng khái niệm nội bộ, không nhãn nào trên màn hình tương ứng |
+| R7-L1 | LOW | 4 nhãn tiếng Anh trong UI Việt: `Clear`, `SWITCH`, `Context: global · 1 thread`, `auto-compact` |
+| R7-L2 | LOW | Tooltip là `title` trần → Chrome không hiện trên phần tử disabled, đúng lúc cần nhất |
+
+**Không có lỗi** ở: restore transcript sau reload (0/50 sample có placeholder rỗng; tin nhắn có mặt
+ngay sample 41ms), phân kênh broadcast/lead/employee, page error, và `AIChatDrawer.tsx` — 655 dòng
+diff nhưng 0 thay đổi markup/style/aria.
+
+Bằng chứng: `../.planning/quick/261201-t2a-task-2-uiux/` (`UIUX-REVIEW.md`,
+`t2-clear-disabled.json`, `t2-clear-and-restore.json`, `r7-clear-disabled-{light,dark}.png`,
+`t2-chat-modal.png`).
 
 ## Round 6 — `89400fd4` · kết luận
 

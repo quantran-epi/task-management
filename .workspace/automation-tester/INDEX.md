@@ -16,6 +16,20 @@
 - UAT thật **8/8 PASS** (t0/t1/t1b/t2/t4/t5/t6/t8), `pageErrors: []` cả 8.
 - Kết luận: Task 1 không hồi quy trên `e211f5c4`; flake gộp-suite ở `5eea0fa5` đã hết sau khi 2 file tự khai báo 5s.
 
+### Task A — `6db3a8e4` (Task 2, Rev 6 drawer-only adapter)
+
+`git diff-tree` khớp danh sách: SỬA `AIChatDrawer.tsx`, `AIChatDrawerIsolation.test.tsx`; MỚI `runtime/turnAdapter.ts`, `runtime/turnPrompt.ts`, 7 suite `turnAdapter.*`, `tests/ai/__fixtures__/{drawerPrompt.golden.ts,drawerPromptHarness.test.tsx}`.
+
+| Bộ | Kết quả |
+|---|---|
+| `SUITES` (6 suite Task 1) | **92/92** — 3 run trong lượt official + 12 run đo flake = 15 run liền; 1 fail duy nhất ở run đầu tiên của loạt đầu (`AIChatDrawerRetry › retries with a new request and keeps exactly one user row …`), không tái hiện 20 run sau |
+| `REG` 111 | 110/111 ×1 (`AIChatDrawerIsolation › keeps a composer draft per tab across tab switches`), rồi **111/111** |
+| `TASK2_SUITES` (11 file) | **75/75 ×3** — 8 file `turnAdapter.*`+harness (34) + Conventions+Wiring+Isolation (41) |
+
+**Phân loại flake (tự đo, không dựa báo cáo):**
+- `keeps a composer draft per tab` — **pre-existing**: chạy suite riêng ×10 ở `6db3a8e4` → fail run 5; ×10 ở `e211f5c4` (trước Task A) → **cũng fail run 5**. Cùng test, cùng tần suất ⇒ không do Task A. File dùng `waitFor` mặc định 1s, không `configure`. Đề xuất: thêm `configure({asyncUtilTimeout:5000})` file-scope (liều đã dùng cho 2 file khác) — **không tự sửa**.
+- `AIChatDrawerRetry › retries with a new request…` — 1/21 run; suite riêng ×6 = 0 fail ở cả `6db3a8e4` và `e211f5c4` ⇒ flake tải-khi-gộp, chưa đủ dữ liệu kết luận nguồn gốc; `AIChatDrawerRetry.test.tsx` cũng không có `configure`.
+
 ### Lịch sử chính
 
 - **Không regression** so pre-wave `545c5404` (35 fail → 32 fail, tập fail wave ⊆ baseline). 32 fail còn lại là pre-existing; đợt dọn đưa về **0**.
@@ -31,3 +45,10 @@
 - **CẤM** `cc-low`/`cc-medium` — gateway remap sang `gemini-3.8-flash-n` (ngoài duyệt).
 - Xác nhận bằng `response.model`; `uat/lib.mjs` có `assertApprovedModel()`, 10/10 script `t*.mjs` gọi ngay sau import.
 - Gateway `http://localhost:3000/v1` từ chối raw id với key hiện tại ⇒ phải đi qua alias.
+
+### Wave Task 3 (261201-t2a) — ĐÓNG, pushed `06c35de1`
+
+- Canary DLP **14/14 PASS** trên `c8459f79`: identifiers `===`, import 5 nhánh, text mask, D-B2 (300/400 ≤ cap), PAN retry 9–12, team 3 lớp 13–14, card render thật. `pageErrors: []`.
+- Chi tiết: `TEST-REPORT.md` §Canary 14 bước FINAL.
+- Bài học harness (đã vào memory `uat-harness-seed-rules`): seed qua Dexie + `Promise.race` timeout; `saveRuntimeTeamMessage` cần `from`/`to`; `ChatGeneratedFile` dùng `filename`/`sizeBytes`; backup validator đòi UUID v4 + persona + budgetTokens.
+- Script tái dùng: `uat/t14-grounding-dlp.mjs` (14 bước, có `[stage]` log), `uat/t13-tools-queue.mjs`, `uat/t12-dlp-exact.mjs`, `uat/t10-dlp-persist.mjs`, `uat/t11-backup-probe.mjs`.

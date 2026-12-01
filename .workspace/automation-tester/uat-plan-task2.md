@@ -21,7 +21,7 @@ Hệ quả cụ thể so bản plan cũ:
 - §2 T1 "cùng prompt ở cả 3 shell" — **tách**: đợt 1 chỉ drawer; "cả 3 shell" chỉ assert được từ Task D.
 - §3 C2 "compaction ở cả 3 shell" — **đợt 2** (trước đó game chạy heuristic cũ 600ms, không cùng cơ chế).
 - §4 Q4 (game chat gửi tin 2 khi tin 1 đang xử lý) — **đợt 2**; đợt 1 chỉ Q2/Q3 drawer.
-- §5 P1–P4 — **đợt 2** (P1 chỉ pass khi có thread `game` thật; thread chỉ tồn tại từ Task D).
+- §5 P1–P6 — **đợt 2** (P1 chỉ pass khi có thread `game` thật; thread chỉ tồn tại từ Task D).
 
 ## 0a. Gateway/model check — bắt buộc trước MỌI lần UAT
 
@@ -75,8 +75,41 @@ Cột "Đợt" theo Rev 6: game/team shell chỉ test được từ D.
 | T1 | Cùng prompt mutation (`create_task`) ở cả 3 shell | A (drawer) / **D** (đủ 3) | Cả 3 shell đều thấy tool, đều park approval card, đều ghi DB sau khi duyệt |
 | T2 | Tool chỉ có ở drawer (vd `query_notes`) ở team chat/game | B/D | Có mặt theo policy; nếu policy tắt thì **không** lộ ra (kiểm `tools` payload server nhận: dùng gateway log/proxy capture hoặc bật debug `aiDebugService`) |
 | T3 | Policy `read-only` cho 1 shell | B | Mutation bị từ chối có copy rõ; không có card giả |
-| T4 | Tool Oracle/SSH (DLP) — **ca tiêu cực bắt buộc** | **D** (DLP một cửa land cùng Task D) | Chạy 1 tool Oracle/SSH **thật** nhưng ép trả dữ liệu nhạy cảm giả lập: cấu hình connector trỏ tới nguồn trả cột giả tên `SECRET_TOKEN` với giá trị canary duy nhất (vd `Q5Y-CANARY-DLP-<random>`); nếu không dựng được Oracle thật thì dùng SSH đọc file canary `~/.q5y-dlp-canary` chứa đúng chuỗi đó. Sau turn: grep `chatMessages`, `teamMessages`, `chatThreads`, và **backup JSON sau decrypt** — **không** được chứa giá trị canary; chỉ marker + summary đã redact. Assert cả chiều dương (turn không lỗi, có câu trả lời) để chứng minh tool thật sự chạy. Chỉ assert "không thấy" mà không ép tool trả dữ liệu nhạy cảm = không tính PASS. **Dọn canary**: nếu dùng SSH file, `rm -f ~/.q5y-dlp-canary` trong `finally` của script + verify không còn tồn tại; ghi vào `evidence.json` `canaryCleaned: true` (kèm output `ls` chứng minh). Canary không được sống sót sau run trên máy sếp. |
-| T5 | Backup v16 round-trip với tool row đã redact | **D** | Export → decrypt → import: `schemaVersion` 16, row canary không xuất hiện, `replyToId`/seq giữ nguyên |
+| T4 | DLP tại cửa ghi chat — **ca tiêu cực bắt buộc** | **D** | Xem §2a. |
+| T5 | Backup v16 round-trip | **D** | Xem §2b. |
+
+## 2a. T4 — DLP canary phải chứng minh mask THẬT
+
+**Bối cảnh đã xác minh trong code (không phải giả định):**
+- `src/services/dlp/dlpScanner.ts:416-419` — `scanOutboundUserText()` là **stub trả `[]`**, comment `// DLP disabled` (vô hiệu ở `d34e25b5`).
+- Cửa ghi chat mới `src/services/ai/dlp/chatDlp.ts` dùng `scanField` (scanner thật) trong `chatRepo.saveMessage` / `updateChatMessageGrounding`.
+- ⇒ Nếu gate đi qua `scanOutboundUserText`, DLP là **no-op mà test vẫn xanh**. Canary dưới đây phải phân biệt được hai trường hợp đó.
+
+**Format mask thật (đọc từ `dlpMasker.ts`):**
+- PAN: `maskPan` (`dlpMasker.ts:12-20`) → giữ 6 số đầu + 4 số cuối, `middle = '•'.repeat(max(4, len-10))`. Với 16 số ⇒ **6 bullet**: `411111••••••1111`. Assert chính xác chuỗi này, KHÔNG assert 4 bullet.
+- `getMaskedReplacement('PAN', …)` **strip non-digit** trước khi mask ⇒ input có dấu cách/gạch (`4111 1111 1111 1111`) ra replacement **không còn** khoảng trắng. Canary dùng số liền nên không dính.
+- Conn string: `getMaskedReplacement('CREDENTIAL', …, 'CONN_STRING')` → `•••:•••`, giữ `scheme://` và `@host`.
+
+| Bước | Thao tác (Chrome thật + IndexedDB thật) | Kỳ vọng |
+|---|---|---|
+| D-1 | Gõ vào drawer: `thẻ 4111111111111111` và `oracle://scott:tiger@db1:1521/XE`, gửi | Turn hoàn tất, có câu trả lời (chiều dương — chứng minh luồng chạy thật) |
+| D-2 | Đọc **row thật** trong `chatMessages` (thread đó) | content **không** chứa `4111111111111111`; **không** chứa `tiger`; **có đúng** `411111••••••1111`; **có** `•••:•••` |
+| D-3 | UI transcript | Hiển thị bản đã mask (mask ở cửa ghi ⇒ hiển thị cũng mask — đánh đổi có chủ đích). Ghi ảnh. |
+| D-4 | Ca âm (không over-mask): gõ `https://host:8080/path?a=b:c` và `oracle://db1:1521/XE` | **Giữ nguyên** trong row — không có `user:pass@` nên regex `CONN_STRING_CREDENTIAL_REGEX` không khớp |
+| D-5 | Backup sau decrypt | cũng không chứa `4111111111111111` / `tiger` |
+| D-6 | (tuỳ chọn, nếu dựng được) tool Oracle/SSH thật trả cột `SECRET_TOKEN` = `Q5Y-CANARY-DLP-<random>`; nếu dùng file SSH `~/.q5y-dlp-canary` thì `rm -f` trong `finally` + `canaryCleaned: true` + output `ls` | tool result không vào `chatMessages`; canary không tồn tại sau run |
+
+Chỉ assert "không thấy" mà không ép dữ liệu nhạy cảm đi qua cửa ghi = **không tính PASS**. Nếu D-2 ra raw `4111111111111111` ⇒ **BLOCKER** (DLP no-op).
+
+## 2b. T5 — Backup v16
+
+| Bước | Kỳ vọng |
+|---|---|
+| Export từ app mới | envelope `schemaVersion: 16`; `chatThreads` có thread scope `'game'` với `scopeKey === 'game:<teamId>'` |
+| Import file **15** cũ | OK (enum chỉ mở rộng, không phá) |
+| Giả lập file **16** đưa vào app cũ | **reject ở envelope**, message chứa `16`, KHÔNG báo "dữ liệu hỏng" / danh sách row lỗi |
+| `ImportPreviewModal` | Alert "phiên bản app mới hơn" |
+| Round-trip game transcript | `replyToId`, thứ tự seq, cursor giữ nguyên |
 
 ## 3. Context compaction
 
@@ -107,10 +140,12 @@ Ghi chú: ca "gửi tin 2 khi stream qua UI ở drawer" **không tồn tại** v
 
 | # | Luồng | Đợt | Kỳ vọng |
 |---|---|---|---|
-| P1 | Game chat 2 lượt → reload trang | D | Transcript còn (persist vào `chatMessages` với thread `game`); kiểm `chatMessages` thật. **Chỉ pass được từ D vì thread `game` ra đời ở D.** |
-| P2 | Game chat → mở drawer cùng db | D | Không trộn transcript (game thread riêng) |
-| P3 | Xoá lịch sử game (`clearTranscript`) | D | Xoá đúng scope (đã ghi pre-existing: xoá `chatMessages` + `teamMessages` của team thật, confirm-gated) — kiểm confirm + hậu quả. Assert `clearGameChatThread` được gọi, `clearGameTeamTranscript` **không** |
-| P4 | Backup/restore có transcript game | D | Round-trip giữ `replyToId`, thứ tự seq, cursor; `schemaVersion` 16 |
+| P1 | Game chat 1 lượt → đọc `chatMessages` | D | **Đúng 2 row** (user + assistant), `threadId` = thread `game:<teamId>`; thread `team:<teamId>` **không** có row mới |
+| P2 | Reload / đóng-mở lại modal | D | Transcript đọc từ DB, không mất |
+| P3 | Clear lịch sử game | D | Row + thread `game:<teamId>` mất, thread `team:<teamId>` **còn**; assert `clearGameChatThread` được gọi, `clearGameTeamTranscript` **không** |
+| P4 | `deleteTeam` | D | Cascade xoá **cả hai** thread (`game:` + `team:`), không row mồ côi (`threadId` trỏ thread không tồn tại) |
+| P5 | Game chat → mở drawer cùng db | D | Không trộn transcript (game thread riêng) |
+| P6 | Backup/restore có transcript game | D | Round-trip giữ `replyToId`, thứ tự seq, cursor; `schemaVersion` 16 (chi tiết §2b) |
 
 ## 6. Routing hai chiều + history/search (Phase 3 nhưng UAT sớm — đợt E)
 
@@ -126,7 +161,8 @@ Ghi chú: ca "gửi tin 2 khi stream qua UI ở drawer" **không tồn tại** v
 - **Đợt 1 — A**: S1, S4 (phần drawer), S5, Q2, Q3 PASS. Không assert gì về game qua adapter.
 - **Đợt 1 — B**: thêm T1–T3 (drawer) PASS.
 - **Đợt 1 — C**: thêm C1, C3, C4 PASS.
-- **Đợt 2 — D**: 100% phần game §1–§5 PASS — S2, S3, T1 (đủ 3 shell), T2, T4 **DLP canary**, T5, C2, P1–P4, Q4, Q5. Đây là cổng bắt buộc để accept Task 2.
+- **Đợt 2 — D**: 100% phần game §1–§5 PASS — S2, S3, T1 (đủ 3 shell), T2, T4 **DLP canary (§2a)**, T5 **backup v16 (§2b)**, C2, P1–P6, Q4, Q5. Đây là cổng bắt buộc để accept Task 2.
+- **Timeout**: file tự khai báo `configure({asyncUtilTimeout: 5000})`; runner/global **không** đặt. Đã xác nhận đây là liều chống flake khi gộp suite (Task 1 Mốc 4).
 - **Đợt 2 — E**: §6 thông tin — fail không chặn accept nếu Phase 3 chưa mở.
 - Mỗi lần chạy: `run-q5y-suites.sh <rev>` (6 suite chuẩn GỘP ×3 + regression ×2) để không hồi quy, cộng suite mới của Task 2 nếu có. Runner **không** đặt `asyncUtilTimeout` global.
 - Ảnh chụp + dump IndexedDB cho mỗi luồng, lưu trong `.planning/quick/<task2-folder>/uat/`.

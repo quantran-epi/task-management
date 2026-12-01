@@ -105,3 +105,74 @@ Chờ hash cuối để chạy default 3× suite + 2× regression rồi UAT 8/8.
 - Flake lịch sử: `5eea0fa5` run 4 fail `falls back to local tools`; reg run 2 fail `renders debug button`; riêng suite 0/5 → flake do gộp. `89400fd4` 9 run sạch; `e211f5c4` 6 run sạch.
 
 **Quy tắc runner (giữ nguyên):** `run-q5y-suites.sh` **không** đặt `asyncUtilTimeout` global trong `test:` config — mỗi file tự khai báo (`configure({ asyncUtilTimeout: 5000 })` ở `AIChatDrawerGroundedWiring.test.tsx` và `AIChatDrawer.test.tsx`). Đặt global sẽ **che flake** và làm kết quả "sạch" không đáng tin (đã tự bắt lỗi này ở lần dry-run đầu).
+
+## Task A (`6db3a8e4`) — kết quả
+
+| Bộ | Kết quả |
+|---|---|
+| `SUITES` 6 suite Task 1 | 92/92 ×3 (official); tổng 20 run sạch liền sau 1 fail sớm |
+| `REG` 111 | 110/111 ×1 → 111/111 ×1 |
+| `TASK2_SUITES` 11 file | 75/75 ×3 |
+
+**Flake `AIChatDrawerIsolation › keeps a composer draft per tab across tab switches` — PRE-EXISTING ~1/10, không chặn accept.** Bằng chứng: suite riêng ×10 ở `6db3a8e4` fail run 5; ×10 ở `e211f5c4` (**rev trước Task A**) fail run 5, cùng test. File không có `configure` → `waitFor` mặc định 1s. Xử lý: implement-worker thêm `configure({ asyncUtilTimeout: 5000 })` file-scope (cùng liều 2 file khác), **không** đặt global.
+
+**Flake `AIChatDrawerRetry › retries with a new request and keeps exactly one user row`** — 1/21 run gộp; suite riêng ×6 = 0 fail ở cả `6db3a8e4` và `e211f5c4`. Chưa đủ dữ liệu kết luận nguồn gốc; cùng cách xử lý (file-scope 5s).
+
+Runner chỉ chạy trên `git worktree add <sha> --detach` (bản checkout sạch của commit, không phải working tree chính có Task D WIP).
+
+## Đợt 1 (Task A–C) — UAT drawer-only trên `51929b55`
+
+Worktree tách rời `/tmp/q5y-uat-wt` checkout từ `51929b55`, vite 5173, Chrome thật, IndexedDB thật, LLM thật. Gateway `cc-high` → `deepseek-v4-1-flash-1017` (`/tmp/t2a1-gw.json`).
+
+**Sự cố đĩa đã xảy ra và đã xử lý:** lúc 02:45 `/System/Volumes/Data` còn 281MB ⇒
+1. UAT lần 1 fail giữa đường (`ENOSPC` khi ghi `t5-second-tab.png`); t1/t1b/t2 dùng được, t5/t8 không.
+2. Lần 2 worktree checkout **cụt** (mất `src/`, chỉ 168MB) ⇒ vite chạy nhưng mọi `page.goto` trả lỗi, t0 `SecurityError: Indexed DB denied`. **Run đó vô giá trị — đã vứt toàn bộ output + 4 ảnh `*-error.png` (02:47:23–02:47:27).**
+3. Thêm guard vào cả 2 runner: `df` < 3GB ⇒ `exit 3` không chạy; sau `worktree add` kiểm `[ -d $WT/src ]`; `worktree prune` trước mỗi lần.
+
+**Run cuối (02:49–02:51, đĩa 3.9GB):** 6/6 PASS, `pageErrors: []` cả 6.
+
+| # | Luồng | KQ | Bằng chứng (mtime) |
+|---|---|---|---|
+| t0 | smoke 1 turn | PASS 11147ms, 2 msg | `t0-smoke.png` 02:49:00 |
+| t1 | park approval + queue tin 2 + duyệt | PASS card park, duyệt → `UAT-Q5Y-1` (`c32dccaa-…`), 2 reply, chip rỗng | `t1-parked/queued/after-approve.png` |
+| t1b | probe DOM | PASS `hasPendingCopy: true`, `hasApprovalTag: true`, `cardVisible: true`, live region "…1 lượt đang xếp hàng", 1 task | `t1b-parked-queue.png` |
+| t2 | Stop giữa stream | PASS `stopBtnGone/sendBtnBack: true`, `inlineErrorCard: 0`, turn `SAU-STOP` chạy | `t2-*.png` |
+| t5 | đóng/mở drawer khi turn chạy | PASS `drawerClosed: true`, reopen `stopBtn: true`, stream 2475 chars/6043ms | `t5-*.png` 02:50:32–39 |
+| t8 | cross-surface (drawer "yes" không resolve card game) | PASS `gameCardParked: true`, `gameCardStill: true`, approve sau → task `GAME-CARD` | `t8-*.png` 02:51:02–12 |
+
+**Suite trên cùng rev:** 6 suite Task 1 **92/92 ×3** (exit 0 cả 3); regression 111/111 rồi 110/111 — fail đúng `AIChatDrawerIsolation › keeps a composer draft per tab` (flake pre-existing ~1/10, đã chứng minh ở cả `6db3a8e4` và `e211f5c4`).
+
+## Chờ hash fix D-B1 — canary 6 bước đã viết sẵn
+
+`uat/t14-grounding-dlp.mjs` (syntax-checked, CHƯA chạy). Seed grounding qua **repo thật** (`chatRepo.saveMessage` → `sanitizeGrounding`), kiểm:
+
+1. `citationId/documentId/snapshotId/setIds/publishedContentHash/urn/entity.snapshotId` **`===`** giá trị seed.
+2. Export qua UI ⇒ file **import lại được** (không Alert lỗi/không "phiên bản mới hơn").
+3. Text vẫn mask: `answer.conclusion`, `claims[].text`, `citedExcerpt`, `entities[].canonicalName`, `conflicts[].scopeProof.version|environment`, `citations[].setMemberships[].setName` đều chứa `411111••••••1111`.
+4. Không raw PAN ở bất kỳ đâu trong grounding (`JSON.stringify` không chứa `4111111111111111`).
+5. Card render được sau reload (`Alt+3`), không `pageerror` — bắt vỡ React key `${snapshotId}:${urn}`.
+6. `setId` giữ nguyên trong khi `setName` bị mask.
+
+Fixture dùng `documentId`/`snapshotId` UUID thật + `gsnap_` union + URN hợp regex, `conflicts[].scopeProof` theo đúng `ScopeProofSchema` (dimension Version, overrideRelation SUPERSEDES để không dính ràng buộc Unknown).
+
+### D-B2 bổ sung vào canary (bước 7/8)
+
+Đã thêm vào `uat/t14-grounding-dlp.mjs`:
+- `coverageWarnings[0]` dài **đúng 300** chứa PAN 13 số Luhn-valid `4111111111101` (mask ra `411111••••1101`, **14 ký tự** ⇒ vượt cap).
+- `citations[0].documentTitle` dài **đúng 400** chứa cùng PAN.
+- Seed cả hai qua `chatRepo.saveMessage` trên thread **`scopeType: 'game'`** với `aiTeams` row thật (`team-q5y-dlp`) — đúng điều kiện validator backup.
+- Assert: `saveMessage` không throw; warning ≤ 300; warning đã mask; không raw PAN; title ≤ 400; không raw PAN.
+- Bước 8 (âm) là **thông tin**: `warningKeepsSuffix` (`/1101$/`) — truncate được phép miễn cap+parse đúng.
+- Script giờ có danh sách pass **tường minh** (`PASS_KEYS`/`scalar`/`db2`), không dùng "mọi object đều true" nữa — trước đó field thông tin (`sample`, `widgetTextTail`) vô tình bị tính là fail.
+
+## Canary 12 bước trên `c8497be8` — chuẩn bị
+
+- Sửa **lỗi seed của chính tôi**: fixture dùng `team-q5y-dlp`/`emp-q5y-dlp` (không phải UUID) + `persona: ''` + team có `goal`/`memberIds` ⇒ `validateBackup` reject (`Must be a valid RFC 4122 v4 UUID`, `Persona is required`, `Unrecognized keys`). Đổi sang UUID v4 thật + `persona` khác rỗng + `budgetTokens: 0`, bỏ field lạ. **Đây là lỗi harness, không phải lỗi app.**
+- Thêm bước 9–12 (PAN retry). Verify fixture âm bằng Luhn thật: `14111111111111113` và `4111111111110000` **không có cửa sổ 13–19 số nào Luhn-valid** ⇒ dùng được; `14111111111111111` có cửa sổ 16 số (`4111111111111111`) và `4111111111111112` có cửa sổ 13 số ⇒ đúng như coordinator nói, không dùng.
+- Pass list tường minh gồm cả `panRetry.step{N}`.
+
+## Sự cố treo canary (2026-12-01)
+
+- Run `8d8b4b35` treo **30 phút ở 0% CPU**, không ra output ⇒ kill, bỏ kết quả.
+- Thêm log pha (`process.stderr` `[stage] boot|seed|db2|export/import|card|pan-retry|team|done`) để lần sau biết chết ở đâu thay vì treo im lặng.
+- Bước 2 giờ có 5 nhánh import (sạch / 999 / 5 / app sai / exportedAt rác) với assert chéo.
