@@ -168,12 +168,12 @@ Bản WIP/HEAD hiện tại chọn **ngược chuẩn**: `tabIndex={isActive ? 0
 | Mutation | Kết quả | Nghĩa |
 |---|---|---|
 | **M3** `AIChatDrawer` luôn truyền `checkpointIsLive = false` | **XANH 11/11** | Case "a marker owned by a live turn…" chỉ chứng minh `turnStatus === 'preparing'` che badge (early-return trong `tabStatusFor`), **không** chứng minh `isLive`. Nếu bỏ `liveTurnIdsRef` khỏi drawer, integration vẫn xanh. Unit case trong `ChatTabBar.test.tsx` (M2) mới là cái bắt được. |
-| **M4** dời `liveTurnIdsRef.current.add()` xuống **sau** `await markCheckpoint` (đúng là revert `c619939e`) | **XANH 11/11** | Cửa sổ flicker ~1 framework tick mà `c619939e` đóng lại **không có test nào bắt**. Comment trong code nói đúng lý do, nhưng không có gì chặn người sau đảo lại. |
+| **M4** dời `liveTurnIdsRef.current.add()` xuống **sau** `await markCheckpoint` (đúng là revert `c619939e`) | **ĐỎ** ở `tests/ai/aiOfficeGameChatSearch.test.ts` (`addsBeforeCheckpointWrite`) | **Tôi sai** ở bản trước: tôi chỉ chạy `ChatTabBar` + `chatTabCheckpoint` nên không thấy. Test source-order đã có sẵn trong `c619939e`, đúng lớp "khoá thứ tự". |
 | **M5** xoá mù (LOW-1) | **XANH 35/35** | `handleDismissInterrupted` dùng đúng helper, nhưng không có case "dismiss khi row đã mang requestId khác". |
 
-Không cái nào chặn release: code hiện tại đúng cả 3. Nhưng "đã sửa" khác "đã khoá" — nếu muốn khoá thì cần (a) integration case khẳng định `screen.queryByLabelText(/Bỏ dấu gián đoạn/)` là null **trong lúc turn đang chạy và checkpoint còn đó** (đã có) **cộng** assert `tabStatuses` không phải `interrupted` khi `isLive` — muốn vậy phải cho drawer lộ `liveTurnIdsRef` ra test, hoặc (b) chấp nhận và không tuyên bố "đã có test".
+Không cái nào chặn release: code hiện tại đúng cả 3. **Đính chính:** M4 **có** test bắt (`aiOfficeGameChatSearch.test.ts` → `addsBeforeCheckpointWrite`, source-order trong `c619939e`) — bản trước tôi chạy thiếu file, báo "xanh" là sai. Còn M3 (integration case không chứng minh `isLive`) và M5 (dismiss xoá mù) thật sự không có test nào bắt; nếu muốn khoá thì cần (a) test `tabStatusFor`/drawer mà `turnStatus` không che được, (b) test ownership: seed checkpoint của `turn-A`, row bị `turn-B` chiếm rồi dismiss ⇒ không được xoá.
 
-## 5. `tc`/`eslint` sau `c619939e`?
+## 5. `tsc`/`eslint` sau `c619939e`
 
-Chưa chạy lại (chỉ đảo thứ tự 1 dòng so với `fe2f478b` nơi tôi đã chạy `tsc rc=0` trước khi HEAD nhảy). Nếu cần chốt sạch, chạy `npx tsc --noEmit` trên export `c619939e`.
+Coordinator đã chạy `npx tsc --noEmit` trên export sạch `c619939e` ⇒ rc=0; tôi không chạy lại.
 
