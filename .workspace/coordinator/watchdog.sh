@@ -17,6 +17,10 @@ cleanup() {
   # Artifact phiên Claude cũ (giữ 24h gần nhất): subagents + tool-results.
   find "$HOME/.claude/projects" -mindepth 2 -maxdepth 3 -type d \
     \( -name subagents -o -name tool-results \) -mtime +1 -exec rm -rf {} + 2>/dev/null
+  # Transcript phiên cũ: file rất lớn đã nguội (>1 ngày, >50MB) và file >2 ngày.
+  # Đây là nguồn tụt đĩa chính; chi tiết .workspace/coordinator/disk-cleanup.md
+  find "$HOME/.claude/projects" -name '*.jsonl' -size +50M -mtime +0 -delete 2>/dev/null
+  find "$HOME/.claude/projects" -name '*.jsonl' -mtime +2 -delete 2>/dev/null
   # Cache tái tạo được.
   rm -rf "$HOME/.cache/chrome-devtools-mcp" 2>/dev/null
   # Export verify đã dùng xong.
