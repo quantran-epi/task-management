@@ -1,0 +1,396 @@
+# DESIGN — Phase 3: routing / history / seen-cursor / background lifecycle
+
+Ngày: 2026-12-01 · Branch `pre-v1.6-baseline` · HEAD khi viết: `3329ed9e`
+Owner: solution-architect · Coordinator: `task-management-67`
+Nguồn: `.planning/CHECKPOINT-UNIFIED-AI-ENGINE.md` §Phase 3 · `.workspace/solution-architect/INDEX.md` · `task4-design.md` (Rev 3, khoá `f49eb2f0`)
+
+**Phạm vi: design-only. Không sửa `src/` trong tài liệu này.** Mọi dòng `file:line` dưới đây là đo trên HEAD `3329ed9e`.
+
+Quy ước đọc: mỗi mục có **ĐÃ CÓ** (kèm `file:line`, không thiết kế lại) và **THIẾU** (kèm thiết kế tối thiểu + verify). P1 = rủi ro dữ liệu/hồi quy cao, P2 = tính năng, P3 = bề mặt UI.
+
+## Revision log
+
+| Rev | Nội dung |
+|---|---|
+| **2** | **Sửa lỗi do coordinator probe.** Rev 1 viết "cả 3 shell dùng chung `ChatMessageList` qua `AiChatWidget`" — **sai**: `AiChatWidget` chỉ có 2 user (`AIChatDrawer.tsx:2383`, `TeamWorkspace.tsx:1176`); game tự render per-channel tại `AIOfficeGame.tsx:2802-2816` từ state `chatHistory` (`:354`). ⇒ §1 ô #2, §3.2, §3.3, §8 Q1, §9 viết lại; thêm bảng 3 phương án cho game (chốt **(b) ô tìm riêng trong kênh đang chọn**, tách (c) refactor renderer thành task riêng). Phát sinh thêm: projection game **bỏ `id`** ⇒ thêm điều kiện tiên quyết 2 dòng ở §4.3 (cursor cần messageId). |
+| 1 | Bản đầu: 6 mục Phase 3, phân P1/P2/P3, câu hỏi sếp ở §8. |
+
+---
+
+## 1. Bảng tổng — 6 mục Phase 3 × trạng thái thật
+
+| # | Mục (theo CHECKPOINT §Phase 3) | Trạng thái thật ở HEAD | P | Ghi chú |
+|---|---|---|---|---|
+| 1 | Two-way routing test/UAT | **Team: một nửa**. Drawer/game: không tồn tại (đúng thiết kế) | **P2** | Thiếu test `employee → lead` và `employee → peer`; thiếu pin "không có route chéo shell" |
+| 2 | History view + search trên 3 shell | **Model tool: có, đầy đủ. UI: KHÔNG có.** Drawer+team dùng chung `ChatMessageList`; **game render riêng, per-channel** | **P1** (quyết định phạm vi) + P2 (code) | Rủi ro chính là *đọc toàn transcript lần thứ hai*, không phải BM25. Game không dùng chung được component (§3.2) |
+| 3 | Seen/cursor | **Team: xong**. Drawer: không cần (đồng bộ). Game: thiếu | **P1** (schema) + P3 (badge) | Chỉ nơi có tin *đến bất đồng bộ* mới cần cursor |
+| 4 | Background lifecycle | **Gần xong**. Thiếu: game không `releaseView`; `checkpoint` là field chết ⇒ restart không phân biệt được turn bị cắt | **P1** (durability) + P2 (leak) | — |
+| 5 | DLP gate trước `saveMessage` | **ĐÃ XONG** (Task 2 D + Task 3.1) | — | Chỉ còn 1 pin hồi quy, không thiết kế lại |
+| 6 | UAT automatic LLM thật + Oracle thật | **Harness có, ca two-way chưa có; Oracle chưa có nguồn credential** | **P2** | Chặn bởi câu hỏi Q3 (§8) |
+
+**Ba câu quyết định thay đổi khối lượng công việc — hỏi sếp trước khi code (§8):** Q1 (history view là gì), Q2 (badge ở đâu), Q3 (Oracle UAT).
+
+---
+
+## 2. P2 — Two-way routing
+
+### 2.1 ĐÃ CÓ (không thiết kế lại)
+
+| Cơ chế | Bằng chứng |
+|---|---|
+| `send_message` là **primitive duy nhất** agent tự khởi động turn; leader và employee dùng chung một impl | `teamRunCoordinator.ts:3470` `sendFromParticipant`, intercept `:1811-1813` |
+| Validate người nhận theo roster **trong DB**, không theo lời model; chặn tự gửi; `to[]` không rỗng | `teamTools.ts:942-973` (`sendMessage`) |
+| Employee được gọi `send_message`, không được `delegate_batch` | `teamTools.ts:547-558` (`LEAD_ONLY_TEAM_TOOLS`, `EMPLOYEE_ONLY_TEAM_TOOLS`); test `tests/services/ai/office/teamTools.test.ts:131` |
+| User → lead (composer team) | `TeamWorkspace.tsx:721` `coordinator.send`; test route `teamRunCoordinator.test.ts:472,493,517` |
+| Leader → employee idle ⇒ employee chạy turn, đọc được nội dung | `teamRunCoordinator.test.ts:5530` (R6) |
+| Employee → lead **tự động** qua report, có `replyToId` | `teamRunCoordinator.ts:1435-1460`; `tests/services/ai/office/reportReplyProjection.test.ts:141` |
+| `replyToId` normalize + từ chối cross-thread/cross-team/self | `teamTranscriptRepo.ts:48-88`; test `dualWriteTeamMessages.test.ts:45` |
+| Drawer/game: user ↔ assistant là **một chiều duy nhất đúng thiết kế**; `team` scope bị từ chối ở send path | `turnOwner.ts`; test `tests/ai/turnOwnerGuard.test.tsx` |
+
+### 2.2 THIẾU (3 test, không sửa `src`)
+
+**T1 — employee → lead khởi động lead turn (đường thật, không phải report).**
+Report path đã có test; đường `send_message` từ employee tới lead **chưa có**. Nó khác report: report là terminal của assignment, `send_message` là chat chủ động giữa hai lượt.
+Ca: harness `createHarness`, script `EMP_A_MODEL` gọi `executeToolFn('send_message', { to: [leadId], content }, ...)`, script `LEAD_MODEL` ghi lại `options.messages.at(-1)?.content`. Assert: log có row `from: empA, to: [lead]`, **chat row cùng id cùng nội dung** (post-condition Phase 1), lead chạy đúng 1 turn và đọc được câu đó.
+Đặt trong `tests/services/ai/office/teamRunCoordinator.test.ts`, cùng `describe` với R6 (`:5526`).
+
+**T2 — employee → peer (agent↔agent), peer idle.**
+Cùng khuôn, hai employee. Assert: peer chạy turn, `from` là empA, `to` là empB, và **lead không bị đánh thức**.
+
+**T3 — không có route chéo shell (pin cấu trúc).**
+Mở rộng `tests/ai/turnOwner.structure.test.ts`:
+- (e1) `src/services/ai/office/**` không import `conversationRuntimeRegistry` — **đã có** ở case (d2), không viết lại.
+- (e2) `AIOfficeGame.tsx` không chứa `coordinator.send` / `TeamRunCoordinator`; `TeamWorkspace.tsx` không chứa `registry.submit`. Hai shell không mượn owner của nhau.
+- (e3) `chatRepo`/`teamTranscriptRepo` không có writer nào đọc `scopeType` để định tuyến — routing chỉ theo owner (`turnOwner.ts`), không theo dữ liệu.
+
+**Verify**
+```
+npx vitest run tests/services/ai/office/teamRunCoordinator.test.ts -t "send_message"
+npx vitest run tests/ai/turnOwner.structure.test.ts tests/ai/turnOwner.test.ts tests/ai/turnOwnerGuard.test.tsx
+```
+Trần: T1/T2 cần harness LLM giả (script map có sẵn), **không** phải UAT LLM thật — đó là mục 6.
+
+---
+
+## 3. P1 (quyết định) + P2 (code) — History view + search
+
+### 3.1 ĐÃ CÓ (không thiết kế lại)
+
+| Thành phần | Bằng chứng |
+|---|---|
+| Định nghĩa tool `search_chat_history` / `read_chat_turn`, **không có tham số `threadId`** (dispatcher tiêm) | `chatHistoryTools.ts:29-68`; pin `chatHistoryTools.test.ts:46-57` |
+| Executor thread-scoped + refuse có mã (`THREAD_CONTEXT_MISSING`, `TURN_NOT_IN_THREAD`, `UNKNOWN_CHAT_HISTORY_TOOL`) | `chatHistoryTools.ts:70-114` |
+| BM25 + snippet dùng chung team | `utils/bm25.ts:52` (`rankBM25`), `:143` (`extractRelevantSnippet`); nguồn `teamTranscriptRepo.ts:616-628` |
+| Dispatch + quảng bá cho mọi shell (kể cả standalone, kể cả game) | `aiOrchestratorLoop.ts:64-65`; `chatTurnTools.ts:207`; test game `tests/ai/gameChatHistoryTools.test.ts` |
+| Bọc untrusted trước khi trả model | `chatHistoryTools.ts:91,108` (`wrapUntrusted`) |
+| Trần đã ghi: `buildTeamBm25Docs` đọc cả thread mỗi lần gọi | `chatHistoryTools.ts:86` (`ponytail: cap 2 000 rows`) |
+
+### 3.2 THIẾU — và đây là chỗ dễ thiết kế sai
+
+**Hai sự thật đo được, đừng trộn:**
+
+**(i) Drawer + team — một `ChatMessageList` chung, render TOÀN BỘ thread.**
+`AiChatWidget` chỉ có **2** user production: `AIChatDrawer.tsx:2383` và `TeamWorkspace.tsx:1176`. Cả hai đọc bằng `chatRepo.getMessagesByThreadId` (`chatRepo.ts:190-200`, không limit), `ChatMessageList.tsx:321` map mọi row. Drawer query ở `AIChatDrawer.tsx:1127-1131`, team ở `TeamWorkspace.tsx:317-320`.
+
+**(ii) Game — bề mặt RIÊNG, per-channel, render từ state trong RAM.**
+Game **không** import `AiChatWidget`, **không** render `ChatMessageList` (grep 0 hit). Nó tự map `chatHistory[chatChannel]` → `<MarkdownContentRenderer>` tại `AIOfficeGame.tsx:2802-2816`, đọc từ `useState` khai báo ở `:354`; `<select>` chọn kênh ở `:2795-2800` (`broadcast` hoặc một agent). `chatHistory` được dựng lại từ DB bởi `refreshGameHistory` (`:1018-1046`) nhưng **theo kênh**, và projection **mất `id` của row**: phần tử chỉ có `{ role, text, agentId }`, key React là `${channel}-${index}` (`:2806`).
+
+⇒ Hệ quả 1: **không có "lịch sử bị ẩn" để mở ra xem** ở cả hai bề mặt — dữ liệu đã hiển thị hết.
+⇒ Hệ quả 2: bất kỳ panel nào *đọc lại* thread lần thứ hai sẽ **nhân đôi RAM/thời gian mở** trên thread dài. Rủi ro chính, không phải BM25.
+⇒ Hệ quả 3: danh sách thread (thread browser) gần như vô nghĩa — drawer đã có `ChatTabBar` (`ChatTabBar.tsx:30-39`), team chỉ có **một** thread (`teamTranscriptRepo.ts:89-96`), game cũng chỉ **một** thread (`game:<teamId>`) chia kênh bằng attribution.
+
+**Khuyến nghị (Q1a): "history view" = ô tìm trên transcript đang hiển thị.**
+
+*Drawer + team (1 component dùng chung):*
+- Component mới `src/components/ai/TranscriptSearchBar.tsx` (~60–80 dòng) — input + đếm kết quả + ↑/↓ + "xoá lọc".
+- Đặt trong `ChatMessageList` (header của list) ⇒ tự phủ **cả hai** shell, không phải `ChatHeader` (shell-specific).
+- Lọc trên `messages` **đã có trong props** — **không** đọc DB. Thêm `O(1)` (một mảng index).
+- Cuộn/đánh dấu: tái dùng `targetMessageRef` + deeplink scroll đã có (`ChatMessageList.tsx:158-176`); không viết cơ chế cuộn mới.
+- Tái dùng thuật toán: `normalizeVietnamese` (`utils/bm25.ts:23`) + `includes` là đủ cho highlight; nếu cần xếp hạng thì import `rankBM25`/`extractRelevantSnippet` (`bm25.ts:52,143`). **Không** gọi `executeChatHistoryTool` — nó trả JSON string cho model (`chatHistoryTools.ts:82-114`), UI sẽ phải parse lại chính JSON của mình.
+
+*Game — chọn một trong ba, đề xuất (b):*
+
+| Phương án | Diff | Rủi ro | Kết luận |
+|---|---|---|---|
+| (a) Không search trong game | 0 | Người dùng game phải tự cuộn; tool `search_chat_history` vẫn chạy cho **model** nên ca "hỏi lại chi tiết cũ" vẫn được — chỉ thiếu affordance thủ công | Chấp nhận được; rẻ nhất |
+| **(b) Search riêng, trong kênh đang chọn** | ~50–70 dòng trong `AIOfficeGame` (input + `useMemo` filter trên `chatHistory[chatChannel]` đã có trong RAM) + vài dòng CSS | Thấp. Hợp ngữ nghĩa: kênh là đơn vị người dùng đang nhìn. **Không** nhảy kênh tự động — kết quả chỉ trong kênh hiện tại, và nói rõ bằng nhãn "trong kênh: <tên>" | **Đề xuất** |
+| (c) Refactor game sang `ChatMessageList` trước rồi dùng chung | **Lớn**: phải giữ per-channel projection, `chatAuthor` avatar/màu (`:2803`), `MarkdownContentRenderer` thay `ChatMessageBubble`, `role="log" aria-live` (không được để live region đọc lại cả transcript), và bỏ key theo index; cộng test `aiOfficeGameUx/V4/V5`, `aiOfficeGameChat`, `aiOfficeGameFlowV3` đang khoá DOM hiện tại | Cao cho Phase 3, và **không** cần để làm search | **Tách task riêng.** Không gộp: mục tiêu Phase 3 là hành vi, không phải hợp nhất renderer. Nếu refactor thì nó là điều kiện tiên quyết của "một renderer duy nhất", không phải của "có search" |
+
+*Vì sao (b) chứ không "search tất cả kênh":* nhảy kênh tự động khiến kết quả và màn hình lệch nhau, và kênh hiện tại là ngữ cảnh người dùng chọn. Nếu sau này cần tìm xuyên kênh thì đó là **ô tìm trong toàn thread** — nhưng lúc đó phải đọc lại DB (projection per-channel không đủ), tức đúng cái Q1b mô tả. Để backlog.
+
+**Nếu sếp chọn Q1b (panel lịch sử paged thật)** thì thiết kế tối thiểu, theo đúng thứ tự:
+1. Thêm `seq` vào `ChatMessage` (`types/models.ts:332-369`) + index `[threadId+seq]` (`schema.ts:65`) ⇒ `SCHEMA_V34` (`schema.ts:229-233`), **payload + index**, không upgrade hook.
+2. `seq` phải được cấp **trong cùng transaction** với insert, ở **mọi** writer: `chatRepo.saveMessage` (`chatRepo.ts:153`), `teamTranscriptRepo` 5 site (`:175, :250, :313, :441, :470`) và restore (`services/backup/restoreBackup.ts:206-234` — dựng lại seq khi import, cùng luật đã dùng cho `teamMessages`).
+3. Backup: `BackupChatMessageRecordSchema` là `z.object` thường (`backupSchemas.ts:311`) ⇒ key không khai báo bị **strip im lặng**; phải khai báo `seq` optional thì round-trip mới giữ. Không bump `BACKUP_SCHEMA_VERSION` (field optional, không đổi nghĩa — đúng luật ở `backupSchemas.ts:930-943`).
+4. Reader paged: `readChatPage(threadId, afterSeq, limit)` theo đúng khuôn `readMessagesAfter` (`teamEventLog.ts:242-256`).
+5. **Chỉ khi** 1–4 xong mới làm panel; và panel vẫn là "tìm + nhảy tới", không phải bản sao transcript.
+
+Chi phí so sánh: Q1a ~60 dòng, 0 schema, 0 writer; Q1b ~6 writer + 1 schema version + 1 backup schema + restore rebuild. **Đề xuất Q1a.**
+
+### 3.3 Verify
+
+Q1a:
+```
+npx vitest run src/components/ai/__tests__/ChatMessageList.test.tsx tests/ai/AiChatWidget.test.tsx
+npx tsc --noEmit
+```
+Test mới `src/components/ai/__tests__/TranscriptSearchBar.test.tsx` (jsdom):
+- gõ từ khoá ⇒ chỉ row khớp được đánh dấu, đếm đúng;
+- ↑/↓ di chuyển target, không scroll khi rỗng;
+- xoá lọc ⇒ mọi row hiện lại;
+- **không** gọi `getMessagesByThreadId` lần thứ hai: `vi.spyOn(chatRepo,'getMessagesByThreadId')` = 0 lần sau khi gõ.
+
+Game (phương án b) — `src/components/ai/__tests__/aiOfficeGameChatSearch.test.ts`:
+- gõ từ khoá ⇒ chỉ tin trong **kênh đang chọn** khớp; đổi kênh ⇒ kết quả tính lại, **không** tự đổi kênh;
+- 0 kết quả ⇒ nhãn rỗng đúng tiếng Việt, không crash;
+- kênh có 0 tin ⇒ không render ô tìm.
+
+Q1b (nếu chọn): `tests/db/schemaV34Migration.test.ts` (khuôn `schemaV33Migration.test.ts`) + `tests/services/ai/chatRepoSeq.test.ts` cho 6 writer + `tests/services/backup/validateBackup.test.ts` thêm ca round-trip `seq`.
+
+---
+
+## 4. P1 (schema) + P3 (badge) — Seen / cursor
+
+### 4.1 ĐÃ CÓ
+
+| Thành phần | Bằng chứng |
+|---|---|
+| Bảng cursor team: `'id, [teamId+participantId]'` | `schema.ts:165`; table decl `db/index.ts:122` |
+| Kiểu `TeamReadCursor` (`lastSeq`, `updatedAt` = seen-at) | `types/teamChat.ts:74-83`; `cursorId` `:92-95` |
+| Advance **một chiều** (replay không "un-read") | `teamEventLog.ts:286-312` |
+| `getCursor` mặc định `lastSeq: 0` | `teamEventLog.ts:265-282` |
+| `seenBy` = ai đã đọc (trừ tác giả) | `teamEventLog.ts:316-330` |
+| `deliveryStateFor` | `teamEventLog.ts:332-338` |
+| UI team: unread, firstUnread, lastRead, seenStates, addressedTo, `onMessageRead` | `TeamWorkspace.tsx:521-610, 666-695` |
+| `ChatMessageList` đã có sẵn toàn bộ prop read-tracking (messageId-based) | `ChatMessageList.tsx:56-72, 140, 218-235` |
+| Backup round-trip cursor team (clamp `lastSeq` khi restore) | `restoreBackup.ts:206-215`; validate `validateBackup.ts:282` |
+| SQLite flush cursor team | `localSqlitePersistence.ts:41` |
+
+### 4.2 Drawer: KHÔNG cần cursor (kết luận, ghi rõ để người sau không thêm)
+
+Drawer chỉ có user → assistant. Tin "đến" chỉ là phản hồi của chính lượt bạn vừa gửi; không có ai viết khi bạn không ở đó. `ChatMessageList` hỗ trợ `lastReadMessageId`/`onMessageRead` nhưng drawer **cố ý không truyền** (`AIChatDrawer.tsx:2482-2492` — `messageListExtensions` chỉ có scrollTrigger/grounded/clarify). Thêm cursor ở đây = thêm bảng, thêm cascade, thêm backup cho một badge không bao giờ hiện. **Không làm.**
+
+### 4.3 Game: THIẾU — thiết kế tối thiểu
+
+Giá trị thật: turn chạy nền khi modal đóng (`AIOfficeGame.tsx:712-720` — close chỉ `setChatOpen(false)`, turn tiếp tục), nên hàng mới có thể xuất hiện khi chat button đóng. Cần badge + "đọc tới đâu".
+
+**Schema (bảng mới, additive):**
+
+```ts
+// schema.ts — SCHEMA_V34
+export const SCHEMA_V34 = {
+  ...SCHEMA_V33,
+  // Cursor đọc cho thread chat KHÔNG thuộc team (hiện: game). Một row/thread.
+  chatReadCursors: 'id, threadId',
+} as const;
+export const LATEST_SCHEMA_VERSION = 34;
+```
+
+```ts
+// types/models.ts
+/**
+ * Vị trí đã đọc của một thread chat không-team. `id === threadId` (1 row/thread).
+ * Dùng messageId, không dùng seq: `ChatMessageList` đã nói bằng messageId
+ * (`lastReadMessageId`, `onMessageRead`) nên không cần thêm cột `seq` cho chatMessages.
+ */
+export interface ChatReadCursor {
+  id: string;          // = threadId
+  threadId: string;
+  lastReadMessageId: string | null;   // null = chưa đọc gì
+  updatedAt: string;
+}
+```
+
+- **Ai ghi:** chỉ `AIOfficeGame` qua một hàm repo mới `advanceChatReadCursor(threadId, messageId, db)` trong `chatRepo.ts` (monotonic: nếu `messageId` mới **nằm sau** `lastReadMessageId` trong thứ tự `getMessagesByThreadId` thì mới ghi; ngược lại no-op — cùng tính chất `advanceCursor` `teamEventLog.ts:286`). Gọi khi `chatOpen` **và** log đang ở đáy (cùng luật 48px như `ChatMessageList.tsx:178-181`; game hiện **chưa có** phép đo này — thêm ~10 dòng vào `AIOfficeGame`).
+- **Điều kiện tiên quyết nhỏ:** projection của game **đang bỏ `id`** (`AIOfficeGame.tsx:1020-1043` sinh `{ role, text, agentId }`, key React là `${channel}-${index}`). Phải thêm `id: row.id` vào cả nhánh user và agent. Không làm thì **không có** messageId để so cursor. Đây là 2 dòng, và cũng là thứ ô tìm của game (phương án Q1b) cần.
+- **Ai đọc:** `AIOfficeGame` — `useLiveQuery(db.chatReadCursors.get(threadId))`; badge đếm trên **`chatHistory.broadcast`** (kênh duy nhất chứa mọi row của thread; các kênh directed là bản sao lọc nên đếm trên chúng sẽ nhân đôi). Đếm = số row sau `lastReadMessageId` và `role === 'agent'`. Không đọc DB lần hai.
+- **Cascade:** `clearGameChatThread` (`aiOfficeGameFlow.ts:77`) xoá thread game ⇒ phải xoá cursor cùng transaction; `deleteTeam` cascade `['team:<id>', 'game:<id>']` (`aiTeamRepo.ts:551`) ⇒ xoá cursor của thread game đó.
+- **Backup:** thêm bảng optional vào type `BackupEnvelope['tables']` + `exportBackup.ts` (site `:234, :298, :334`) + `validateBackup.ts` (site `:282`, `:923`) + `restoreBackup.ts` (`:49, :276, :295, :377`) + schema `BackupChatReadCursorRecordSchema` (`{ id: uuid, threadId: uuid, lastReadMessageId: uuid.optional()|nullable, updatedAt: string }`). **Không bump `BACKUP_SCHEMA_VERSION`**: bảng optional, v16 cũ vẫn restore (cursor bị xoá trắng, đúng nghĩa "chưa đọc").
+- **SQLite:** thêm `'chatReadCursors'` vào `SQLITE_DOMAIN_TABLES` (`localSqlitePersistence.ts:14-41`) — nếu thiếu, Tauri reload mất cursor trong khi Dexie còn, hai nguồn lệch.
+
+**Không** đụng `chatMessages` (không thêm `seq`) trừ khi sếp chọn Q1b — hai việc độc lập, đừng gộp.
+
+### 4.4 P3 — badge UI
+
+Nút mở chat game (`AIOfficeGame.tsx` ~`:2736` `{chatOpen && (` mở modal; opener là nút chat). Thêm `Badge count` quanh nút mở (`antd` `Badge` đã dùng ở `ChatTabToolbox.tsx:2`). Aria: badge phải có `aria-label` kiểu "3 tin chưa đọc" — badge số trần không đọc được bằng screen reader.
+
+### 4.5 Verify
+
+```
+npx vitest run tests/db/schemaV34Migration.test.ts
+npx vitest run src/components/ai/__tests__/clearGameThread.test.ts src/components/ai/__tests__/aiOfficeGameFlowClear.test.ts
+npx vitest run tests/services/backup/validateBackup.test.ts tests/services/backup/restoreBackup.test.ts
+npx vitest run tests/services/localSqlitePersistence.test.ts
+npx tsc --noEmit
+```
+Test mới:
+- `tests/db/schemaV34Migration.test.ts` — mở DB mới ⇒ `db.verno === LATEST_SCHEMA_VERSION`; ghi/đọc `chatReadCursors` được; **không** assert literal 34 (bài học `schemaV33Migration.test.ts:1-10`).
+- `tests/services/ai/chatReadCursor.test.ts` — monotonic (advance lùi ⇒ no-op); `lastReadMessageId` không tồn tại trong thread ⇒ no-op; xoá thread ⇒ cursor mất (cascade).
+- `src/components/ai/__tests__/aiOfficeGameReadCursor.test.tsx` — projection game **giữ `id`** sau `refreshGameHistory` (điều kiện tiên quyết); badge đếm trên `broadcast` không nhân đôi khi có kênh directed.
+- `tests/services/backup/*` — export→import round-trip giữ cursor; payload v16 **không** có bảng này vẫn validate; restore xoá cursor local trước khi ghi.
+
+---
+
+## 5. P1 (durability) + P2 (leak) — Background lifecycle
+
+### 5.1 ĐÃ CÓ
+
+| Cơ chế | Bằng chứng |
+|---|---|
+| Turn sống qua unmount; `releaseView` **không** abort | `conversationRuntimeRegistry.ts:471-476` |
+| Drawer: unmount không abort (comment nói rõ) | `AIChatDrawer.tsx:1421-1425` |
+| Game: đóng modal chỉ `setChatOpen(false)`, turn tiếp tục | `AIOfficeGame.tsx:712-720` |
+| App exit: abort registry **rồi** dispose team, đúng thứ tự | `useTeamRunTeardown.ts:24-26`; pin cấu trúc `tests/ai/turnOwner.structure.test.ts` (c2) + hành vi `tests/ai/chatTurnTeardown.test.tsx:13`, `tests/hooks/useTeamRunTeardown.test.ts:44` |
+| Flush SQLite trước khi đóng cửa sổ | `useLocalSqlitePersistence.ts:38-46` |
+| Chỉ Stop/app-exit abort; `abortAll` cả hai tập | `ActiveAiTurnIndicator.tsx:317-318`, `conversationRuntimeRegistry.ts:481-484` |
+| Team: turn bị cắt được suy ra từ row đã persist | `teamTranscriptRepo.ts:567` (`listInterruptedAssignments`), UI `TeamWorkspace.tsx:334-345` |
+
+### 5.2 THIẾU-1 (P2) — game không bao giờ `releaseView`
+
+`AIOfficeGame.tsx:387` gọi `registry.subscribeUiSignal(gameKey, 'game-modal', cb)`; `subscribeUiSignal` gọi `ensure(key, viewId)` (`conversationRuntimeRegistry.ts:455-461`) ⇒ **thêm** `'game-modal'` vào `entry.views`. Grep `releaseView` trong `AIOfficeGame.tsx` = **0 hit**. Comment ở `closeChatModal` (`:713`) nói "releases the view only" nhưng code không release.
+
+Hệ quả: `viewsOf(key)` luôn chứa `game-modal` kể cả sau khi clear/xoá thread; mọi logic eviction tương lai dựa trên `views` sẽ sai. Hiện chưa có eviction (`:473-476` `ponytail`) nên là **LOW**, không phải rò rỉ bộ nhớ vô hạn (Set).
+
+Sửa tối thiểu: một `useEffect` trong `AIOfficeGame` release view khi `chatOpen` chuyển `false`, và khi unmount/release với `gameKey` hiện tại. **Không** abort (đúng lifecycle rule).
+
+### 5.3 THIẾU-2 (P1) — `checkpoint` là field chết ⇒ restart không phân biệt được turn bị cắt
+
+`ChatTab.checkpoint` tồn tại trong model (`types/models.ts:279-295`), trong backup (`backupSchemas.ts:251`, export `exportBackup.ts:171`) — nhưng **không ai ghi** (`updateChatTab` nhận `checkpoint` trong patch `chatTabRepo.ts:162`, 0 caller production). UI "turn bị gián đoạn" chỉ đọc trạng thái **runtime**: `AIChatDrawer.tsx:2500` `activeRuntime?.status === 'interrupted'`.
+
+⇒ Sau khi tắt app giữa turn (đúng đường `abortAllChatTurns('app-exit')` `useTeamRunTeardown.ts:25`): runtime biến mất, row user đã persist, **không có** row assistant, **không có** dấu vết nào ⇒ người dùng thấy hội thoại "lửng" như thể model không trả lời. Team đã giải quyết ca này (`listInterruptedAssignments`); drawer/game thì chưa.
+
+Thiết kế tối thiểu (không thêm bảng):
+- Ghi checkpoint ở **send path** của drawer: `updateChatTab(turnTabId, { checkpoint: { requestId: clientTurnId, step: 'streaming', startedAt, status: 'interrupted' } })` **trước** `registry.submit`, và **xoá** (`checkpoint: undefined`) khi outcome terminal.
+- Đọc: `tabStatuses` (`AIChatDrawer.tsx:1360-1371`) hiện lấy runtime trước, fallback `tabRuntimes.get(t.id)?.status ?? 'idle'`. Thêm nhánh fallback cuối: `tab.checkpoint?.status === 'interrupted' && !rt` ⇒ `'interrupted'`.
+- Game: **không** làm cùng lúc — game thread không có bảng tab. Nếu sếp muốn, cách rẻ là dùng `chatReadCursors` vừa thêm? Không — sai ngữ nghĩa. Để backlog, ghi trần.
+
+Trần ghi rõ: checkpoint chỉ phân biệt "có turn bị cắt", **không** resume được (không có nửa transcript của assistant để nối). Đừng hứa resume.
+
+### 5.4 Verify
+
+```
+npx vitest run tests/ai/conversationRuntimeRegistry.test.ts
+npx vitest run tests/ai/chatTurnTeardown.test.tsx tests/hooks/useTeamRunTeardown.test.ts
+npx vitest run tests/ai/AIChatDrawerAbortCommit.test.tsx tests/ai/AIChatDrawer.test.tsx
+npx vitest run src/components/ai/__tests__/aiOfficeGameChat.test.ts
+```
+Test mới:
+- `tests/components/ai/gameViewRelease.test.tsx` — mount game có thread, đóng chat modal, `registry.viewsOf(gameChatKey(threadId))` (**không** còn `game-modal`) và `peek(...).isRunning()` vẫn phản ánh turn đang chạy (không abort).
+- `tests/ai/chatTabCheckpoint.test.tsx` — gửi turn, kill bằng `abortAllChatTurns('app-exit')`, unmount drawer, remount ⇒ tab có badge `interrupted`; gửi turn hoàn tất ⇒ `checkpoint === undefined`; **không** row assistant nào bị tạo giả.
+
+---
+
+## 6. P0 — DLP gate trước `saveMessage`: ĐÃ XONG, chỉ pin
+
+Không thiết kế lại. Bằng chứng:
+
+| Điều | Bằng chứng |
+|---|---|
+| Gate chạy ở **repository boundary**, trước khi row tồn tại | `chatRepo.saveMessage` `chatRepo.ts:116-123` |
+| Gate phủ `content` + `generatedFiles[].content` + `grounding` | `sanitizeChatRow` `dlp/chatDlp.ts:184` |
+| Update grounding cũng gate | `chatRepo.ts:185` `sanitizeGrounding`; là cửa duy nhất (grep `chatMessages.update` ngoài repo: chỉ 2 chỗ metadata `teamRunCoordinator.ts:1451,1944`) |
+| Team log cũng gate, dùng **cùng chuỗi** cho chat row và log row | `teamTranscriptRepo.ts:433` (`maskChatText` tại `insertReportMessage`); test `tests/services/ai/teamDlpGate.test.ts:63` |
+| `supersedeTeamMessage` không mask lại (row đã mask) | `teamTranscriptRepo.ts:468-470` + comment |
+| Không ai viết thẳng ⇒ test cấu trúc allowlist | `tests/services/ai/chatDlp.structure.test.ts:17-35` |
+| Backup không mang secret khỏi settings | `exportBackup.ts:52-65` `isSafeBackupSetting` |
+
+**Việc duy nhất của Phase 3 ở mục này:** chạy lại `tests/services/ai/chatDlp.structure.test.ts` + `tests/services/ai/teamDlpGate.test.ts` sau **mỗi** commit Phase 3 (bảng mới `chatReadCursors` không chứa text nên không vào `TEXT_TABLES`; nếu ai thêm cột text vào đó thì test phải bắt — khi đó mới khai báo).
+
+---
+
+## 7. P2 — UAT automatic: LLM thật + Oracle thật
+
+### 7.1 ĐÃ CÓ
+
+- Harness: `.planning/quick/261130-q5y-…/uat/lib.mjs` — `launch/seed/sendDrawer`, `pageErrors` capture, comment policy model.
+- Gate model: `.workspace/automation-tester/scripts/gateway-check.mjs` — chỉ `cc-high` → `deepseek-v4.1-flash` được duyệt; alias khác **phải** fail.
+- Khuôn UAT cho history tool: `t13-tools-queue.mjs` (chạy `executeChatHistoryTool` **thật** trong page, hai thread cùng `entityId`).
+- Khuôn DLP: `t10-dlp-persist.mjs`, `t12-dlp-exact.mjs`.
+
+### 7.2 THIẾU
+
+**U1 — two-way routing với LLM thật (không kịch bản).**
+Kịch bản: gửi cho lead "hỏi An xem luồng đối soát có vấn đề gì"; assert trên **DB đã persist** (không phải text UI): có row `from: lead, to: [an]`, có row `from: an, to: [lead]` (report hoặc `send_message`), và **chat row cùng id** cho cả hai. Rồi assert câu trả lời cuối của lead nhắc nội dung An trả lời (đọc từ DB, không so khớp văn xuôi tuyệt đối).
+Đặt: `.planning/quick/261201-t2a-…/uat/p3-routing.mjs`, ghi `uat/p3-routing.json`.
+
+**U2 — history search trên cả 3 shell với LLM thật (mức TOOL, không phải UI).**
+Một thread dài (seed 3 000 ký tự), hỏi một chi tiết nằm sâu; assert model gọi `search_chat_history`/`read_chat_turn` (đọc `toolEvents` đã persist hoặc debug log) **và** trả đúng chi tiết. Lặp cho drawer / game / team (team dùng `search_team_history`). Mức này **đã** chạy được ở HEAD cho cả 3 (`chatTurnTools.ts:207`, `aiOrchestratorLoop.ts:64`); U2 là bằng chứng end-to-end, không phải chứng minh bề mặt UI.
+
+**U3 — Oracle thật.** Chặn bởi Q3 (§8). Script phải: đọc credential từ nguồn ngoài repo, **không** in ra log, và assert raw output Oracle **không** xuất hiện trong `chatMessages.content` hay backup (đúng DLP). Khuôn đã có (`t10-dlp-persist.mjs:18-19,123-129`).
+
+**Verify**
+```
+Q5Y_MODEL=cc-high Q5Y_EXPECT_MODEL=deepseek-v4.1-flash \
+  node .workspace/automation-tester/scripts/gateway-check.mjs
+node .planning/quick/261201-t2a-unified-engine-task2-adapter-tool-parity/uat/p3-routing.mjs
+```
+Điều kiện fail-fast: `pageErrors` khác rỗng ⇒ đỏ, không đọc tiếp kết quả.
+
+---
+
+## 8. Câu hỏi cần sếp quyết (chốt trước khi code P1)
+
+**Q1 — "History view" là gì?**
+(a) *Đề xuất:* ô tìm trên transcript đang hiển thị — **một** component cho drawer+team (đặt trong `ChatMessageList`), **một** ô riêng nhỏ cho game (per-channel). 0 schema, không đọc DB thêm ở cả hai. Tổng ~110–150 dòng cho cả hai bề mặt, không phải "60 dòng dùng chung 3 shell".
+(b) Panel lịch sử có phân trang thật (tìm xuyên kênh/thread): cần thêm `seq` + index + sửa 6 writer + restore rebuild + backup schema (~lớn hơn 10×).
+(c) Danh sách thread (thread browser): *không đề xuất* — drawer đã có tab bar, game/team chỉ 1 thread.
+(d) Refactor game sang `ChatMessageList` rồi dùng chung: **tách task riêng** (§3.2 bảng (c)) — không phải điều kiện của Phase 3.
+
+**Q2 — Badge "chưa đọc" ở đâu?**
+(a) *Đề xuất:* chỉ nút mở chat của game (nơi duy nhất có turn chạy nền khi bề mặt đóng).
+(b) Thêm cả badge trên nút AI chat toàn cục cho team.
+(c) Không làm badge, chỉ làm cursor (không có UI thì cursor vô dụng — không đề xuất).
+
+**Q3 — Oracle cho UAT.** `~/.taskmate/telegram-bridge/secrets.json` **không tồn tại** trên máy này, nên không có nguồn credential nào tôi được phép dùng. Cần: tên profile Oracle (id/name trong `oracleConnections`) + xác nhận đường SSH đó đang sống. **Không** paste connection string vào planning/commit.
+
+**Q4 — "two-way routing trên 3 shell" có bao gồm "click agent trong game → mở chat team trong drawer"?**
+Đây là §6.3 của `task4-design.md` (đã hoãn, `chatScopeForAgent` `aiOfficeGameModel.ts:398-404` có 0 caller). *Đề xuất:* vẫn hoãn — nó là feature mới (drawer phải render turn do coordinator sở hữu), không phải Phase 3.
+
+---
+
+## 9. Thứ tự thi công + điều kiện dừng
+
+**Thứ tự (chốt sau khi sếp trả lời §8):**
+
+1. **P2-routing** (§2.2 T1/T2/T3) — chỉ test, không sửa `src`, xanh trước để chứng minh nền đúng.
+2. **P2-leak** (§5.2 game `releaseView`) — 1 effect, kèm test.
+3. **P1-durability** (§5.3 `checkpoint`) — drawer only; game để backlog.
+4. **P1-cursor** (§4.3 `chatReadCursors`) — **trước hết** thêm `id` vào projection game (`AIOfficeGame.tsx:1020-1043`, 2 dòng) + test giữ `id`; rồi schema V34 + cascade + backup + SQLite, **một commit**, không bật badge trước khi có cursor.
+5. **P3-badge** (§4.4).
+6. **History view drawer+team** (`TranscriptSearchBar` trong `ChatMessageList`) — theo Q1a.
+7. **History view game** (ô tìm per-channel) — dùng `id` đã thêm ở bước 4.
+8. **UAT U1–U3** (§7) — sau cùng, trên archive sạch.
+
+**Điều kiện dừng — báo coordinator, không tự mở rộng:**
+
+- Nếu implement-worker thấy đường **hợp lệ** nào khiến drawer/game phải render turn do team coordinator sở hữu ⇒ dừng (mở lại `task4-design.md` §6.2/§6.3, đó là feature mới).
+- Nếu nhận ra game **cần** bề mặt chat dùng chung (thay vì ô tìm riêng) để Phase 3 đạt yêu cầu ⇒ dừng, đó là task refactor renderer (§3.2 bảng (c)), không gộp vào wave này.
+- Nếu vì Q1b mà phải sửa **quá 6 writer** `chatMessages` hoặc thấy writer thứ 10 ⇒ dừng, quay lại Q1a.
+- Nếu restore backup làm **mất** cursor/seq của dữ liệu cũ theo cách không suy ra được ⇒ dừng (data safety).
+- Nếu thêm consumer mới của `conversationRuntimeRegistry` ⇒ **phải** thêm vào `ALLOWED` (`tests/ai/turnOwner.structure.test.ts:38-48`) cùng commit, và ghi lý do — không nới allowlist im lặng.
+
+**Chạy trên archive sạch**, không trên working tree: `src/components/ui/form.tsx` vẫn là WIP của session khác (import `./native/classNames` + `./openidea/Input.module.css` không tồn tại). Recipe đo 92/92 ở `task4-design.md` §7.
+
+---
+
+## 10. Bảng verify gộp (chạy scoped, KHÔNG full suite)
+
+| Bước | Lệnh |
+|---|---|
+| Routing (test) | `npx vitest run tests/services/ai/office/teamRunCoordinator.test.ts -t "send_message"` |
+| Owner/structure | `npx vitest run tests/ai/turnOwner.structure.test.ts tests/ai/turnOwner.test.ts tests/ai/turnOwnerGuard.test.tsx` |
+| DLP pin | `npx vitest run tests/services/ai/chatDlp.structure.test.ts tests/services/ai/teamDlpGate.test.ts` |
+| Schema V34 | `npx vitest run tests/db/schemaV34Migration.test.ts` |
+| Cursor | `npx vitest run tests/services/ai/chatReadCursor.test.ts src/components/ai/__tests__/aiOfficeGameReadCursor.test.tsx` |
+| Cascade/clear game | `npx vitest run src/components/ai/__tests__/clearGameThread.test.ts src/components/ai/__tests__/aiOfficeGameFlowClear.test.ts` |
+| Backup | `npx vitest run tests/services/backup/validateBackup.test.ts tests/services/backup/restoreBackup.test.ts` |
+| SQLite | `npx vitest run tests/services/localSqlitePersistence.test.ts` |
+| Lifecycle | `npx vitest run tests/ai/conversationRuntimeRegistry.test.ts tests/ai/chatTurnTeardown.test.tsx tests/hooks/useTeamRunTeardown.test.ts` |
+| Lifecycle UI | `npx vitest run tests/components/ai/gameViewRelease.test.tsx tests/ai/chatTabCheckpoint.test.tsx` |
+| History UI (Q1a, drawer+team) | `npx vitest run src/components/ai/__tests__/TranscriptSearchBar.test.tsx src/components/ai/__tests__/ChatMessageList.test.tsx tests/ai/AiChatWidget.test.tsx` |
+| History UI (Q1a, game) | `npx vitest run src/components/ai/__tests__/aiOfficeGameChatSearch.test.ts` |
+| Kiểu | `npx tsc --noEmit` (lỗi `form.tsx` là foreign, bỏ qua) |
+| Lint | `npx eslint src/components/ai src/db/repositories src/services/ai` |
+| UAT | `gateway-check.mjs` rồi `uat/p3-routing.mjs` |
+
+Đỏ ở nhóm nào ⇒ dừng nhóm đó, **không** "sửa test cho xanh".
