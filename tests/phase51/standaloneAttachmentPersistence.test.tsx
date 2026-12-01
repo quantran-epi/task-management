@@ -76,7 +76,10 @@ describe("261126-rfx persistent attachment chips", () => {
     vi.clearAllMocks();
   });
 
-  it("standing browser gate: chỉ standalone có nút; dock/team source không render nút", () => {
+  it("standing browser gate: nút SSH có khi nhận attach, không có khi không; team không render nút", () => {
+    // 8f16826d made the SSH browser the ONLY attach path and dropped the `isStandaloneChat`
+    // gate: the button now depends on the composer being given an attach callback. Standalone
+    // still gets it (the drawer passes one); team chat never does.
     render(
       <ChatInputBar
         onSubmit={vi.fn()}
@@ -86,7 +89,7 @@ describe("261126-rfx persistent attachment chips", () => {
     );
     expect(screen.getByLabelText("Duyệt tệp SSH từ xa")).toBeInTheDocument();
     cleanup();
-    render(<ChatInputBar onSubmit={vi.fn()} onAttachFile={vi.fn()} />);
+    render(<ChatInputBar onSubmit={vi.fn()} />);
     expect(
       screen.queryByLabelText("Duyệt tệp SSH từ xa"),
     ).not.toBeInTheDocument();
@@ -248,13 +251,17 @@ describe("261126-rfx persistent attachment chips", () => {
     await waitFor(() => expect(screen.queryByText("ghost.pdf")).not.toBeInTheDocument());
   });
 
-  it("saveMessage ghi attachments trước khi lưu; team gửi kèm attachments", () => {
+  it("attachment set is resolved before the user row is written; team sends attachments", () => {
     const drawer = readSource("src/components/ai/AIChatDrawer.tsx");
+    // The turn's attachment set is computed once, before the row write, so the chip and the
+    // stored row cannot disagree. A2c moved the write into `userRowPromise`; the ordering
+    // invariant is unchanged, so it is asserted against the row write itself.
     expect(drawer).toMatch(/attachments: attachedPaths/);
-    const saveIdx = drawer.indexOf("const saved = await saveMessage(");
     const computedIdx = drawer.indexOf("const allFiles = Array.from");
+    const rowWriteIdx = drawer.indexOf("return saveMessage(\n");
     expect(computedIdx).toBeGreaterThan(0);
-    expect(computedIdx).toBeLessThan(saveIdx);
+    expect(rowWriteIdx).toBeGreaterThan(0);
+    expect(computedIdx).toBeLessThan(rowWriteIdx);
     const team = readSource("src/components/ai/office/TeamWorkspace.tsx");
     expect(team).toMatch(/coordinator\.send\(text, attachments\)/);
   });
