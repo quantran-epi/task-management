@@ -535,7 +535,11 @@ Dùng khi implement-worker báo xong từng bước. Mỗi mục: **(A) phải �
 2. `requestId` phải là UUID hợp lệ: backup schema `z.strictObject({ requestId: uuidSchema, … })` (`backupSchemas.ts:251-256`). Dùng `clientTurnId` (`AIChatDrawer.tsx:1711` `crypto.randomUUID()`) — **không** dùng `chatMessages.id` hay `tabId`.
 3. Xoá checkpoint khi outcome **terminal** — gồm cả `aborted`/`cancelled`, không chỉ `complete`. `.catch` hiện đã phân nhánh `RefusedSendError`/`isTurnAbortedError` (`:1866-1883`), checkpoint phải được xoá ở **mọi** nhánh, kể cả nhánh `return` sớm.
 4. `tabStatuses` thêm nhánh fallback **sau** runtime, **trước** `'idle'`: `rt ? … : tabRuntimes.get(t.id)?.status ?? (t.checkpoint?.status === 'interrupted' ? 'interrupted' : 'idle')`. Chỉ áp khi `!rt` — nếu áp cả khi có runtime, tab đang chạy sẽ hiện "gián đoạn".
-5. `updateChatTab` ghi kèm `updatedAt` + bắn `notifyAIChatSync('tab_updated')` (`chatTabRepo.ts:170-174`) — chấp nhận được, nhưng **biết** là nó cũng update `chatThreads.updatedAt` cùng transaction ⇒ thread nhảy lên đầu danh sách. Nếu không muốn, viết hàm ghi riêng thay vì mở rộng `updateChatTab`.
+5. `updateChatTab` ghi kèm `updatedAt` + bắn `notifyAIChatSync('tab_updated')` (`chatTabRepo.ts:170-174`) — và nó cũng update `chatThreads.updatedAt` cùng transaction (`:171`). **CHỐT (coordinator, 2026-12-01): dùng `updateChatTab`, không viết hàm ghi riêng.** Bằng chứng grep — không có hiệu ứng quan sát được:
+   - Consumer duy nhất của `chatThreads` là đọc-một-row: `AIChatDrawer.tsx:934-935` (`.get` / `.where(scopeKey).first`), `AIOfficeGame.tsx:1130` (`.get`), `turnAdapter.ts:188,391` (`.get`), `aiOfficeGameFlow.ts:85-103` (đếm/delete), `cascadeRepo.ts:50-51,156` (delete). Không chỗ nào đọc `updatedAt` để quyết định gì.
+   - Không UI nào sort theo `updatedAt`: `ChatTabBar` nhận `tabs` đã sắp bởi `listTabsByScope` → `.sortBy('order')` (`chatTabRepo.ts:73`) và `ordinaryTabs` → `a.order - b.order || createdAt` (`:20`).
+   - `grep "orderBy('updatedAt')"` trên toàn `src` = **0 hit**.
+   ⇒ Một đường ghi (`updateChatTab`) rẻ hơn hai. Trần ghi rõ: **nếu** sau này có thread browser sort theo `updatedAt`, chốt này phải xem lại.
 
 **(B) Mutation**
 
@@ -594,3 +598,10 @@ Dùng khi implement-worker báo xong từng bước. Mỗi mục: **(A) phải �
 - Ghi cả `checkpoint` lẫn `ChatTab.status` ⇒ trả lại (hai nguồn).
 - Search bar nằm trong root `ChatMessageList` ⇒ trả lại.
 - Thêm bảng Dexie mà không đụng `localSqlitePersistence.ts` + `sqlite_persistence.rs` ⇒ trả lại ngay (Dexie/Tauri lệch, và `tableListParity` sẽ đỏ).
+
+### 12.9 Revision log — Rev 4
+
+| Nội dung |
+|---|
+| §12.3 (A)5 **chốt**: dùng `updateChatTab`, không viết hàm ghi riêng. Coordinator probe: không consumer nào đọc `chatThreads.updatedAt`, không UI nào sort theo nó (`listTabsByScope` → `.sortBy('order')` `chatTabRepo.ts:73`; `ordinaryTabs` → `order \|\| createdAt` `:20`), `grep "orderBy('updatedAt')"` = 0 hit. Tôi verify lại cả 3 bằng grep trước khi ghi. Trần: nếu có thread browser sort theo `updatedAt` thì xem lại. |
+| §12.1 (C) report-vs-`send_message` được coordinator xác nhận là bẫy chính của bước 1 — giữ nguyên, không đổi. |
