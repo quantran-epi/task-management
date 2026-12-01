@@ -760,3 +760,12 @@ trong 3 đỏ pre-existing.
 **Quy ước chốt:** file nào chạm thì vá mock file đó, có chạy lại test thật để đối chiếu. KHÔNG sed hàng
 loạt, KHÔNG cấp task riêng. 41 landmine còn lại (nặng nhất: `nineRouterTokenService` 18 export,
 `graphitiRules` 13, `taskRepo` 7) là nợ dọn-dần.
+
+## QUY TẮC TEST (2026-12-02, từ 2 lỗi cùng kiểu trong một đêm)
+"Mutation đỏ" KHÔNG chứng minh test đi đúng nhánh mà production đi. Đã hai lần trong đêm 2026-12-01/02:
+1. Test race cursor viết theo thứ tự **tăng dần** ⇒ lần ghi cuối tình cờ là tin mới nhất ⇒ bỏ transaction vẫn xanh.
+2. Test app-exit chỉ abort khi turn đang **prepare** (reject) ⇒ nhánh `.catch`; production ca phổ biến là turn đang **stream** (resolve) ⇒ nhánh `.then`. Sửa `.catch` mà mutation vẫn đỏ — nhưng đỏ vì test đi nhánh khác.
+
+**Luật:** khi test một nhánh xử lý lỗi, assert **trạng thái trung gian** trước khi kích hoạt để test tự chứng minh nó đang ở đúng đoạn code. Ví dụ: `expect(registry.peek(key)?.isRunning()).toBe(true)` trước khi abort — chứng minh turn đã qua `start()`, không phải đang prepare. Không có assert đó thì mutation đỏ là bằng chứng yếu.
+
+Liên quan: [[probe-before-escalating]].
