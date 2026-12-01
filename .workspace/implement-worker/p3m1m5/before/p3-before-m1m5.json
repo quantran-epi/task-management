@@ -1,0 +1,128 @@
+{
+  "esc1280": {
+    "before": {
+      "modalOpen": true,
+      "value": "hoa don",
+      "activeTag": "INPUT"
+    },
+    "after1": {
+      "modalOpen": false,
+      "value": null,
+      "activeTag": "BODY"
+    },
+    "after2": {
+      "modalOpen": false,
+      "value": null,
+      "activeTag": "BODY"
+    }
+  },
+  "esc375": {
+    "before": {
+      "modalOpen": true,
+      "value": "hoa don",
+      "activeTag": "INPUT"
+    },
+    "after1": {
+      "modalOpen": false,
+      "value": null,
+      "activeTag": "BODY"
+    },
+    "after2": {
+      "modalOpen": false,
+      "value": null,
+      "activeTag": "BODY"
+    }
+  },
+  "bar375": {
+    "modal": [
+      130,
+      306,
+      176
+    ],
+    "bar": [
+      141,
+      295,
+      154,
+      64
+    ],
+    "barOverflowX": 61,
+    "rootOverflowX": 51,
+    "worstOverModalPx": 49.3,
+    "countLabel": "3 kết quả",
+    "countVisible": true,
+    "countAriaLabel": null,
+    "countAriaLive": "polite",
+    "clearVisibleText": "Xoá tìm",
+    "clearAriaLabel": "Xoá tìm kiếm",
+    "barRows": 2
+  },
+  "bar480": {
+    "modal": [
+      152,
+      412,
+      260
+    ],
+    "bar": [
+      163,
+      401,
+      238,
+      64
+    ],
+    "barOverflowX": 0,
+    "rootOverflowX": 0,
+    "worstOverModalPx": 0,
+    "countLabel": "3 kết quả",
+    "countVisible": true,
+    "countAriaLabel": null,
+    "countAriaLive": "polite",
+    "clearVisibleText": "Xoá tìm",
+    "clearAriaLabel": "Xoá tìm kiếm",
+    "barRows": 2
+  },
+  "bar900": {
+    "modal": [
+      263,
+      805,
+      542
+    ],
+    "bar": [
+      274,
+      794,
+      520,
+      40
+    ],
+    "barOverflowX": 0,
+    "rootOverflowX": 0,
+    "worstOverModalPx": 0,
+    "countLabel": "3 kết quả",
+    "countVisible": true,
+    "countAriaLabel": null,
+    "countAriaLive": "polite",
+    "clearVisibleText": "Xoá tìm",
+    "clearAriaLabel": "Xoá tìm kiếm",
+    "barRows": 2
+  },
+  "bar1280": {
+    "modal": [
+      491,
+      1033,
+      542
+    ],
+    "bar": [
+      502,
+      1022,
+      520,
+      40
+    ],
+    "barOverflowX": 0,
+    "rootOverflowX": 0,
+    "worstOverModalPx": 0,
+    "countLabel": "3 kết quả",
+    "countVisible": true,
+    "countAriaLabel": null,
+    "countAriaLive": "polite",
+    "clearVisibleText": "Xoá tìm",
+    "clearAriaLabel": "Xoá tìm kiếm",
+    "barRows": 2
+  }
+}
