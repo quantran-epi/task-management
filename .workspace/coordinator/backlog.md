@@ -716,3 +716,18 @@ một bản. Cái tốn thật chỉ là `src/` + `tests/` (~32MB).
 ⇒ Từ giờ ước lượng đĩa bằng `df`, không bằng `du` trên thư mục hardlink. Các quyết định "ngưỡng 2GB"
 dùng `df` đúng, nhưng con số chi phí export phải là ~32MB.
 Ghi chú: `/tmp` tổng chỉ 0B theo `du` (hardlink), nhưng thực tế có vài MB file lẻ của worker.
+
+## BUG THẬT phát hiện (pre-existing): send thứ hai rơi im lặng
+`src/components/ai/AIChatDrawer.tsx:1618`: `if (!threadId) return;` — nếu tab bền vững chưa kịp ghi
+`threadId`, lượt gửi **rơi hoàn toàn im lặng**: không toast, không log, không turn.
+Nằm ngay dưới comment `:1621` nói "Sends are QUEUED, never dropped (LOW-9)" ⇒ **tự mâu thuẫn**.
+Provenance: có y nguyên tại `44702411:1495`, từ `489b2a2d` (2026-11-02) ⇒ pre-existing, không do đêm nay.
+
+Tái lập được **không cần mock phase51**: mount drawer → gửi → cleanup → mount → gửi trên cùng một db;
+lượt 2 rơi. Worker probe được, tôi cũng tái lập qua test file (iteration 3 của `/overdue` loop).
+
+**Hậu quả người dùng**: mở drawer, gửi, đóng, mở lại nhanh, gõ tin, bấm Gửi ⇒ tin biến mất không dấu vết.
+Cùng họ với backlog "composer xoá text trước khi guard chạy" — cả hai là UX im lặng khi gửi thất bại.
+
+**Không sửa đêm nay** (quyết định sản phẩm: khi chưa có threadId thì nên ẩn composer, hay tạo thread ngay,
+hay toast lỗi?). Cần sếp quyết.
