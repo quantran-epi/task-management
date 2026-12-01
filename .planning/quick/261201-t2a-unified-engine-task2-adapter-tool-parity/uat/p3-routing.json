@@ -1,0 +1,74 @@
+{
+  "model": "cc-high",
+  "teamId": "team-p3-routing",
+  "sentQuestionRows": [
+    "Hỏi An giúp tôi: luồng đối soát hiện có vấn đề gì? Sau khi An trả lời, hãy báo lại cho tôi."
+  ],
+  "routing": {
+    "leadToAnRows": 1,
+    "leadToAnSample": [
+      {
+        "id": "916af46f-8e22-4677-a29b-aadde82e6473",
+        "kind": "chat",
+        "to": [
+          "emp-p3-an"
+        ],
+        "content": "Câu hỏi từ người dùng: luồng đối soát hiện có vấn đề gì? Trả lời ngắn gọn, nêu rõ vấn đề phát hiện được và căn cứ (itemId/tài liệu đã đọc). Không cần tạo tài li"
+      }
+    ],
+    "anToLeadRows": 1,
+    "anToLeadSample": [
+      {
+        "id": "2ff3cc7f-eb6c-4ddb-abc5-fec798ca09c0",
+        "kind": "chat",
+        "to": [
+          "lead-p3"
+        ],
+        "content": "Chưa có dữ kiện nào để nêu vấn đề. Đã kiểm tra:\n\n- `list_linked_items` → rỗng (nhóm chưa liên kết CR/task/hệ thống/tài liệu nào)\n- `search_knowledge_base` (\"đối"
+      }
+    ],
+    "leadAnswerRows": 1,
+    "leadFinal": "An trả lời: chưa có dữ kiện, không kết luận được vấn đề.\n\nNhững gì An đã kiểm tra (nguồn: tin nhắn An, lượt này):\n- `list_linked_items` → rỗng, nhóm chưa liên kết CR/task/hệ thống/tài liệu\n- `search_knowledge_base` (\"đối soát reconciliation luồng xử lý\") → 0 hit\n- `retrieve_knowledge` → lỗi, knowledge server chưa bật/chưa cấu hình base URL\n- `query_notes` (\"đối soát\") → 0 note\n- `query_tasks`, `qu"
+  },
+  "chatRowSameId": {
+    "leadToAnAllPresent": true,
+    "anToLeadAllPresent": true,
+    "leadToAnIds": [
+      "916af46f-8e22-4677-a29b-aadde82e6473"
+    ],
+    "anToLeadIds": [
+      "2ff3cc7f-eb6c-4ddb-abc5-fec798ca09c0"
+    ]
+  },
+  "answerMentionsAnContent": {
+    "sharedTokens": [
+      "list_linked_items",
+      "search_knowledge_base",
+      "reconciliation",
+      "luồng",
+      "retrieve_knowledge",
+      "knowledge",
+      "server",
+      "query_notes",
+      "query_tasks",
+      "query_change_requests",
+      "query_systems",
+      "search_team_history"
+    ],
+    "sharedCount": 23,
+    "distinctiveTokens": [
+      "list_linked_items",
+      "search_knowledge_base",
+      "reconciliation",
+      "retrieve_knowledge",
+      "knowledge",
+      "query_notes",
+      "query_tasks",
+      "query_change_requests"
+    ],
+    "distinctiveCount": 13,
+    "pass": true
+  },
+  "pageErrors": [],
+  "pass": true
+}

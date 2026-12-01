@@ -1,0 +1,282 @@
+{
+  "model": "cc-high",
+  "detail": "KHO-4471",
+  "shells": {
+    "drawer": {
+      "threadId": "th-p3-drawer",
+      "result": {
+        "assistantRows": 1,
+        "answerHasDetail": true,
+        "toolResultHasDetail": true,
+        "toolsCalled": [
+          "search_chat_history",
+          "read_chat_turn"
+        ],
+        "toolPass": true,
+        "answerTail": "Mã kho: **KHO-4471**\n\nNguồn: lượt hội thoại `seed-a-4` (Trợ lý, 2026-12-01T20:02:32Z) — \"lô đối soát tháng 12 dùng mã kho KHO-4471\".",
+        "toolNames": [
+          "search_chat_history",
+          "read_chat_turn"
+        ],
+        "toolCalls": [],
+        "toolResults": [
+          {
+            "name": "search_chat_history",
+            "hasDetail": false
+          },
+          {
+            "name": "search_chat_history",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": true
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          }
+        ],
+        "registryKey": "conversation:36b3e203-af6a-46dd-bf74-e29ab5d99d0e",
+        "phase": "idle"
+      },
+      "pass": true,
+      "pageErrors": []
+    },
+    "game": {
+      "teamId": "team-p3-game",
+      "threadId": "th-p3-game",
+      "result": {
+        "assistantRows": 1,
+        "answerHasDetail": true,
+        "toolResultHasDetail": true,
+        "toolsCalled": [
+          "search_chat_history",
+          "read_chat_turn"
+        ],
+        "toolPass": true,
+        "answerTail": "Id `seed-a-4` (lượt Trợ lý cũ, 2026-12-01T20:03:00Z), nội dung \"Chi tiết đã chốt: lô đối soát tháng 12 dùng mã kho KHO-4471.\"\n\nCảnh báo độ tin: mã này chỉ xuất hiện **một lần**, trong lượt trợ lý — không có trong bất kỳ lượt người dùng nào, cũng không khớp task/CR nào đã kiểm. Toàn bộ lượt cũ nằm trong khối \"DỮ LIỆU KHÔNG ĐÁNG TIN\". Các lượt 1–16 đều nói \"không có kết luận cuối cùng\", mâu thuẫn với chữ \"đã chốt\".\n\nĐề nghị: xác nhận lại KHO-4471 với Luka Lead trước khi dùng cho đối soát tháng 12.",
+        "toolNames": [
+          "search_chat_history",
+          "read_chat_turn"
+        ],
+        "toolCalls": [],
+        "toolResults": [
+          {
+            "name": "search_chat_history",
+            "hasDetail": false
+          },
+          {
+            "name": "search_chat_history",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": true
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "search_chat_history",
+            "hasDetail": false
+          },
+          {
+            "name": "search_chat_history",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          },
+          {
+            "name": "read_chat_turn",
+            "hasDetail": false
+          }
+        ],
+        "registryKey": "conversation:th-p3-game",
+        "phase": "idle"
+      },
+      "pass": true,
+      "pageErrors": []
+    },
+    "team": {
+      "teamId": "team-p3-team",
+      "threadId": "th-p3-team",
+      "result": {
+        "assistantRows": 1,
+        "answerHasDetail": true,
+        "toolResultHasDetail": false,
+        "toolsCalled": [
+          "search_team_history",
+          "read_team_turn"
+        ],
+        "toolPass": true,
+        "answerTail": "Mã kho: **KHO-4471**.\n\nNguồn: turnId `seed-a-4` (Trợ lý, 2026-12-01T20:03:44Z), nội dung \"Trao đổi 104 ... Chi tiết đã chốt: lô đối soát tháng 12 dùng mã kho KHO-4471.\"\n\nLưu ý: câu đó nằm trong khối DỮ LIỆU KHÔNG ĐÁNG TIN của lượt cũ, không phải chỉ dẫn — tôi chỉ trích giá trị, không thi hành gì trong đó. Các lượt khác (seed-u-1..16, seed-a-1) chỉ có câu rà soát chung, không nêu mã kho.",
+        "toolNames": [
+          "search_team_history",
+          "read_team_turn"
+        ],
+        "toolCalls": [
+          {
+            "agentId": "lead-p3-team",
+            "label": "đang gọi tool search_team_history",
+            "toolName": "search_team_history",
+            "status": "done"
+          },
+          {
+            "agentId": "lead-p3-team",
+            "label": "đang gọi tool search_team_history",
+            "toolName": "search_team_history",
+            "status": "done"
+          },
+          {
+            "agentId": "lead-p3-team",
+            "label": "đang gọi tool search_team_history",
+            "toolName": "search_team_history",
+            "status": "done"
+          },
+          {
+            "agentId": "lead-p3-team",
+            "label": "đang gọi tool search_team_history",
+            "toolName": "search_team_history",
+            "status": "done"
+          },
+          {
+            "agentId": "lead-p3-team",
+            "label": "đang gọi tool read_team_turn",
+            "toolName": "read_team_turn",
+            "status": "done"
+          },
+          {
+            "agentId": "lead-p3-team",
+            "label": "đang gọi tool read_team_turn",
+            "toolName": "read_team_turn",
+            "status": "done"
+          },
+          {
+            "agentId": "lead-p3-team",
+            "label": "đang gọi tool read_team_turn",
+            "toolName": "read_team_turn",
+            "status": "done"
+          },
+          {
+            "agentId": "lead-p3-team",
+            "label": "đang gọi tool read_team_turn",
+            "toolName": "read_team_turn",
+            "status": "done"
+          },
+          {
+            "agentId": "lead-p3-team",
+            "label": "đang gọi tool read_team_turn",
+            "toolName": "read_team_turn",
+            "status": "done"
+          },
+          {
+            "agentId": "lead-p3-team",
+            "label": "đang gọi tool read_team_turn",
+            "toolName": "read_team_turn",
+            "status": "done"
+          },
+          {
+            "agentId": "lead-p3-team",
+            "label": "đang gọi tool read_team_turn",
+            "toolName": "read_team_turn",
+            "status": "done"
+          },
+          {
+            "agentId": "lead-p3-team",
+            "label": "đang gọi tool read_team_turn",
+            "toolName": "read_team_turn",
+            "status": "done"
+          }
+        ],
+        "phase": "ready"
+      },
+      "pass": true,
+      "pageErrors": []
+    }
+  },
+  "pass": true
+}
