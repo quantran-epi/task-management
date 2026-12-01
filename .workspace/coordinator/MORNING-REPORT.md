@@ -185,7 +185,7 @@ Chi tiết: `.workspace/coordinator/backlog.md`, `.workspace/automation-tester/c
 | Cụm | Trước | Sau | Verify độc lập (archive sạch) |
 |---|---|---|---|
 | `tests/services/ai/office` + `sortByCreatedAt` | 19 fail | 0 | 696/696 |
-| `tests/db` + `backup` + `validation` | 1 fail | 0 | 504/505 → 0 (schemaV15 `fe842bd6`) |
+| `tests/db` + `backup` + `validation` | 1 fail (`schemaV15`) | 0 (`fe842bd6`) | 505/505 |
 | `tests/components/settings` | 11 fail | 0 | 95/95 |
 | `tests/services/ai/aiOrchestratorLoop` | 8 fail | 0 | 47/47 |
 | `tests/components` nhóm H (holder) | 10 fail | 0 | 39/39 |
