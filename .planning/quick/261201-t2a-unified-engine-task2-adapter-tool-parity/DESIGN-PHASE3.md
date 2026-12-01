@@ -394,3 +394,81 @@ node .planning/quick/261201-t2a-unified-engine-task2-adapter-tool-parity/uat/p3-
 | UAT | `gateway-check.mjs` rồi `uat/p3-routing.mjs` |
 
 Đỏ ở nhóm nào ⇒ dừng nhóm đó, **không** "sửa test cho xanh".
+
+---
+
+## 11. Rà trước thi công (Rev 2, implement-level)
+
+Đo trên HEAD `3329ed9e` bằng grep. Mỗi mục nêu **cái gì sẽ vỡ** và **phải sửa ở đâu**.
+
+### 11.1 `chatReadCursors` — khuôn `teamReadCursors` dùng được, nhưng **thiếu 4 dây** nếu chỉ thêm Dexie
+
+Tiền lệ team đã đủ dây (đây là danh sách phải copy, không phải chỉ bảng):
+
+| Dây | Team | Ghi chú cho game |
+|---|---|---|
+| Dexie schema | `schema.ts:165` | thêm `chatReadCursors` vào `SCHEMA_V34` |
+| Table decl | `db/index.ts:122` | — |
+| Model | `types/teamChat.ts:74-83` | mới `ChatReadCursor` |
+| Backup type | `types/backup.ts:84,120` | **`BackupTableData` không có index signature** ⇒ thêm field vào type, nếu không `tsc` đỏ |
+| Export/restore/validate | `exportBackup.ts:225,262,323,359` · `restoreBackup.ts:60,176,206,235,276,295,368` · `validateBackup.ts:282,566,580,923,958` | ~11 site |
+| **SQLite mirror** | `localSqlitePersistence.ts:39` | **không có trong `SQLITE_DOMAIN_TABLES` ⇒ Dexie có cursor, Tauri reload mất** |
+| **Rust allowlist** | `src-tauri/src/sqlite_persistence.rs:6-35` | thiếu `"chatReadCursors"` ⇒ native writer trả `SQLITE_INVALID_TABLE` (`:63-67`) **và** `tests/db/tableListParity.test.ts` đỏ (TS ⊆ Rust) |
+| Cascade | `aiTeamRepo.ts:530,568` · `aiOfficeGameFlow.ts:102-106` (`filter(row => row.teamId===teamId).delete()`) | game keyed theo thread ⇒ xoá theo `threadId`, phải tra thread trước |
+| Notification badge | `useTeamChatNotifications.ts:43` · `AiOfficeExplorer.tsx:44` | mirror cho game nếu muốn badge ngoài shell |
+
+**Khác chỗ nào:** cursor team là `lastSeq` (số) vì `teamMessages` có `seq` (`types/teamChat.ts:47`); `chatMessages` **không có `seq`** (`schema.ts:65`). Vì vậy kiểm tra monotonic bằng "messageId nằm sau" bắt buộc **đọc lại thread** mỗi lần ghi ⇒ đúng cái chi phí §3.2 muốn tránh. Sửa: lưu thêm `lastReadAt` (= `createdAt` của row, có sẵn) và so `(createdAt, id)` — không cần scan.
+
+**Đề nghị thẳng (rủi ro > giá trị):** nếu chỉ cần **badge**, không cần bảng mới. Dùng `settings` KV `game_chat_last_read:<threadId>` — `settings` **đã** trong `SQLITE_LOCAL_TABLES` (`localSqlitePersistence.ts:42`), **đã** round-trip backup tự động (`isSafeBackupSetting` `exportBackup.ts:52-65` cho qua), **không** đụng Rust, **không** bump schema. Đánh đổi: không index theo teamId ⇒ mồ côi khi `deleteTeam` (phải xoá tay ở `aiTeamRepo.ts:568` cạnh dòng team cursor) và không query được "mọi thread chưa đọc". Với 1 thread/team thì đánh đổi này rẻ hơn 9 dây trên. **Đề nghị: dùng settings KV; chỉ lên bảng riêng khi có >1 thread không-team cần cursor.**
+
+### 11.2 Thêm `id` vào projection game — **không test nào khoá shape**, nhưng có 3 producer khác
+
+Grep thật, kết quả:
+
+- **Không có test nào render `AIOfficeGame`**: `grep "<AIOfficeGame"` chỉ ra `EditorArea.tsx:756` (production). Không test file nào import component này.
+- `src/components/ai/__tests__/aiOfficeGameChat.test.ts:69` — `history: [] as Array<{role,text}>` là fixture của test khác, **không** phải projection; không assert `toEqual` trên row.
+- `aiOfficeGameUx.test.ts:91-92,133` — chỉ `result.map(m => m.agentId)` / `.map(m => m.text)`; thêm trường không đỏ.
+- **Không** có `toEqual`/`toStrictEqual` nào so cả row projection.
+
+⇒ "~2 dòng" đúng về mặt test, **sai về mặt type**, vì có 3 producer khác cùng shape:
+
+| Producer | Dòng | Có `id` không |
+|---|---|---|
+| `refreshGameHistory` (DB) | `AIOfficeGame.tsx:1020-1043` | thêm được |
+| `attributeBroadcastReply` | `aiOfficeGameModel.ts:463-467` | **không có**, và 0 caller production (chỉ test) |
+| `compactChatHistory` generic | `aiOfficeGameModel.ts:425` | ràng buộc `T extends {role,text,agentId?}` |
+
+⇒ Nên khai báo **`id?: string` optional** (không phải required). Khi đó `attributeBroadcastReply` không phải sửa, `compactChatHistory` vẫn nhận, và code cursor chỉ cần bỏ qua row thiếu `id`. Nếu để required thì phải sửa cả `attributeBroadcastReply` + type ở `:354`/`:1020`.
+
+Thêm: key React đang là `` `${channel}-${index}` `` (`:2806`) — đổi sang `message.id ?? index` là tuỳ chọn, giảm remount; không bắt buộc cho cursor.
+
+### 11.3 `TranscriptSearchBar` trong `ChatMessageList` — **không vỡ test**, nhưng vỡ **scroll math**
+
+Grep test khoá structure:
+
+- `ChatMessageList.test.tsx:107-108` chỉ pin `[data-chat-message-id]` ở row (`.closest`), không pin root.
+- `aiChatUiEnhancements.test.tsx:90` `container.firstChild` là **`ChatInputBar`** (một `it` riêng), không phải list.
+- `standaloneAttachmentPersistence.test.tsx:140` render list rồi `getByText` — không cấu trúc.
+- Không test nào pin `overflowY`/`scrollTop`/`scrollHeight` của list.
+
+⇒ Test: **an toàn**. Rủi ro thật nằm ở code:
+
+- **Root của `ChatMessageList` CHÍNH LÀ scroll container** (`:283-303`, `ref={containerRef}` + `overflowY:'auto'`), và `IntersectionObserver` dùng `root` đó để bắt `[data-chat-message-id]` (`:271`). Chèn input **vào trong** root ⇒ input thành "row" bị observe, `scrollTop` math lệch, và empty-state `margin:'auto'` (`:306`) căn giữa cả input.
+- Vì vậy phải render search bar **ngoài** root ⇒ cần thêm wrapper. Cách rẻ nhất và không đụng cấu trúc list: đặt ở `AiChatWidget.tsx` ngay trước `<ChatMessageList>` (chỗ `{headerSlot}` `:487` đã là khuôn), rồi truyền state xuống list qua prop `searchQuery` optional. Cả drawer và team tự có, **0 thay đổi** `ChatMessageList` root.
+
+### 11.4 Kết luận "nên hoãn gì"
+
+| Bước | Đề nghị | Lý do |
+|---|---|---|
+| 1–3 (đã giao) | giữ | test-only + 1 effect + 1 field; rủi ro thấp |
+| 4 cursor (bảng V34) | **hạ xuống settings KV** (§11.1) | 9 dây vs 0 dây cho cùng một badge; bảng riêng chỉ đáng khi >1 thread không-team |
+| 4b `id` optional (§11.2) | làm cùng lúc, không phụ thuộc bảng | 2 dòng + type optional |
+| 5 badge | giữ, sau 4b | — |
+| 6 search drawer+team qua `AiChatWidget` (§11.3) | giữ, **không** đặt trong `ChatMessageList` root | tránh đụng scroll math |
+| 7 search game | giữ | filter trên mảng đã có |
+
+### 11.5 Revision log — Rev 3
+
+| Nội dung |
+|---|
+| Thêm §11 rà implement-level sau khi deny/list Rev 2. Ba kết quả: (1) cursor game nên **hạ xuống settings KV** thay vì bảng V34 — `settings` đã round-trip backup + đã ở `SQLITE_LOCAL_TABLES`, tránh 9 dây gồm Rust allowlist; (2) thêm `id` vào projection game phải là **optional** vì `attributeBroadcastReply` (`aiOfficeGameModel.ts:463`) không có id và không nên sửa; không test nào khoá shape; (3) search bar **không** đặt trong root của `ChatMessageList` (root = scroll container + IntersectionObserver root, `:271`) ⇒ đặt ở `AiChatWidget` cạnh `{headerSlot}` `:487`. |
