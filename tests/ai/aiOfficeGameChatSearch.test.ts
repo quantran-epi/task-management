@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   channelChatMatches,
+  chatEscapeAction,
   chatRowMatchStyle,
   compactChatHistory,
   gameChatRowId,
@@ -138,5 +139,29 @@ describe('game chat search — what a hit may paint (P3-M2 / P3-L4)', () => {
     // dep kept the old query alive and tinted the new (possibly empty) thread's rows.
     const src = readFileSync('src/components/ai/AIOfficeGame.tsx', 'utf8');
     expect(sourceResetsSearchOnThreadChange(src), 'effect reset tìm kiếm phải phụ thuộc gameThreadId').toBe(true);
+  });
+});
+
+describe('Escape in the game chat — one press clears, the next closes (P3-M1)', () => {
+  it('swallows Escape while a query is live, so the FIRST press does not close the modal', () => {
+    // Measured at HEAD: Escape closed the modal with the query still in it. The game listens in
+    // CAPTURE, before the event ever reaches the input, so the input's `stopPropagation` is dead
+    // weight here — the decision has to be made at the capture listener.
+    expect(chatEscapeAction({ tagName: 'INPUT', id: '', value: 'hoa don' })).toBe('swallow');
+  });
+
+  it('closes on the second Escape, when the query is already empty', () => {
+    expect(chatEscapeAction({ tagName: 'INPUT', id: '', value: '' })).toBe('close');
+  });
+
+  it('closes when focus is not in a search input at all', () => {
+    expect(chatEscapeAction({ tagName: 'BODY', id: '', value: undefined })).toBe('close');
+    expect(chatEscapeAction({ tagName: 'TEXTAREA', id: '', value: 'draft' })).toBe('close');
+    expect(chatEscapeAction(null)).toBe('close');
+  });
+
+  it('keeps the NeedInput behaviour: blur the field, never close the modal', () => {
+    expect(chatEscapeAction({ tagName: 'INPUT', id: 'need-input-7', value: 'abc' })).toBe('blur-need-input');
+    expect(chatEscapeAction({ tagName: 'INPUT', id: 'need-input-7', value: '' })).toBe('blur-need-input');
   });
 });

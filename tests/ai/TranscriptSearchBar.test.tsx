@@ -4,7 +4,7 @@ import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 import { AiChatWidget, type AiChatWidgetProps, type AiChatToolboxProps } from '../../src/components/ai/AiChatWidget';
 import type { ChatMessage } from '../../src/types/models';
 import * as chatRepo from '../../src/db/repositories/chatRepo';
-import { TranscriptSearchBar } from '../../src/components/ai/TranscriptSearchBar';
+import { TranscriptSearchBar, searchCountLabel } from '../../src/components/ai/TranscriptSearchBar';
 
 /**
  * Q1a (DESIGN-PHASE3 §3.2): find-in-transcript is a HIGHLIGHT over rows already in props, never a
@@ -203,6 +203,46 @@ describe('TranscriptSearchBar — find in the transcript already on screen', () 
     fireEvent.change(searchBox(), { target: { value: 'hoa don' } });
     const clear = screen.getByRole('button', { name: 'Xoá tìm kiếm' });
     expect(clear.textContent).toBe('Xoá tìm');
+  });
+
+  it('keeps its full count sentence as the accessible name when the visible label is compact (P3-M5)', () => {
+    // At 375px the modal leaves the bar 154px; "2 kết quả" + "Xoá tìm" overflowed it by 49px.
+    // Under 200px the painted label is "2/2" and the clear button a ✕ — same numbers, no words —
+    // but a screen reader must still hear the sentence.
+    render(<AiChatWidget {...props()} />);
+    fireEvent.change(searchBox(), { target: { value: 'hoa don' } });
+    const count = screen.getByTestId('transcript-search-count');
+    expect(count.textContent).toBe('2 kết quả');
+    expect(count.getAttribute('aria-label'), 'tên đọc luôn đầy đủ').toBe('2 kết quả');
+    // Advancing updates both forms together, never one without the other.
+    fireEvent.click(screen.getByRole('button', { name: 'Kết quả sau' }));
+    expect(count.textContent).toBe('1/2 kết quả');
+    expect(count.getAttribute('aria-label')).toBe('Kết quả 1 trên 2');
+    expect(screen.getByRole('button', { name: 'Xoá tìm kiếm' }).getAttribute('aria-label')).toBe('Xoá tìm kiếm');
+  });
+
+  it('the control group may shrink and wrap instead of overflowing its host (P3-M5)', () => {
+    // Measured overflow 61px at 375px when the group was `0 0 auto` + nowrap. The values are the
+    // fix, not incidental styling: shrinking and wrapping is what keeps every control inside.
+    render(<AiChatWidget {...props()} />);
+    const bar = screen.getByTestId('transcript-search-bar');
+    const group = bar.children[1] as HTMLElement;
+    expect(group.style.flex).toBe('0 1 auto');
+    expect(group.style.minWidth).toBe('0px');
+    expect(group.style.flexWrap).toBe('wrap');
+  });
+
+  it('paints the compact count only when narrow, and never loses the spoken sentence (P3-M5)', () => {
+    // The branch that 375px actually takes. Testing the pure function is the only way to pin it
+    // here: jsdom reports every element 0px wide, so the ResizeObserver in the bar never fires.
+    expect(searchCountLabel(2, -1, true)).toEqual({ visible: '2/2', aria: '2 kết quả' });
+    expect(searchCountLabel(2, 0, true)).toEqual({ visible: '1/2', aria: 'Kết quả 1 trên 2' });
+    expect(searchCountLabel(10, 9, true)).toEqual({ visible: '10/10', aria: 'Kết quả 10 trên 10' });
+    expect(searchCountLabel(0, -1, true)).toEqual({ visible: '0', aria: 'Không tìm thấy kết quả' });
+    // Wide hosts keep the words, and the spoken form is identical in both modes.
+    expect(searchCountLabel(2, -1, false)).toEqual({ visible: '2 kết quả', aria: '2 kết quả' });
+    expect(searchCountLabel(2, 0, false)).toEqual({ visible: '1/2 kết quả', aria: 'Kết quả 1 trên 2' });
+    expect(searchCountLabel(0, -1, false)).toEqual({ visible: 'Không tìm thấy', aria: 'Không tìm thấy kết quả' });
   });
 
   it('the input keeps a usable width floor instead of collapsing (P3-H2)', () => {

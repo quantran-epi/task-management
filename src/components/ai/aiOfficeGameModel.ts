@@ -569,6 +569,28 @@ export function chatRowMatchStyle(
   };
 }
 
+/**
+ * P3-M1: what Escape should do while the chat modal is open.
+ *
+ * The search bar's own `stopPropagation` cannot stop this: the game listens on `document` in the
+ * CAPTURE phase, which runs before the event ever reaches the input. So the decision has to be
+ * made here, at the capture listener, from the focused element alone.
+ *
+ * - A live query swallows the first Escape so the INPUT's handler can clear it (second Escape
+ *   closes: by then the value is empty, so this returns `close`).
+ * - The NeedInput field keeps its old behaviour: blur, do not close.
+ */
+export type ChatEscapeAction = 'blur-need-input' | 'swallow' | 'close';
+
+export function chatEscapeAction(
+  active: { id?: string | null; tagName?: string | null; value?: unknown } | null | undefined
+): ChatEscapeAction {
+  if (!active) return 'close';
+  if (typeof active.id === 'string' && active.id.startsWith('need-input-')) return 'blur-need-input';
+  if (active.tagName === 'INPUT' && typeof active.value === 'string' && active.value !== '') return 'swallow';
+  return 'close';
+}
+
 /** Switch chat channel without dropping the unsent draft or any history. */
 export function switchChatChannel<T>(
   state: { draft: string; history: T; channel: string },

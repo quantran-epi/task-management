@@ -1,6 +1,32 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, useAntdToken } from '../ui';
 import { findMatchingIds } from '../../utils/bm25';
+
+/**
+ * The two forms of the result count.
+ *
+ * P3-M5: at 375px the game modal leaves this bar 154px and the full labels overflow it by 49px.
+ * Narrow hosts paint "2/2" instead of "2 kết quả"; the spoken form never shrinks, so a screen
+ * reader hears the same sentence at every width.
+ */
+export function searchCountLabel(
+  matchCount: number,
+  activeIndex: number,
+  narrow: boolean
+): { visible: string; aria: string } {
+  if (matchCount === 0) {
+    return { visible: narrow ? '0' : 'Không tìm thấy', aria: 'Không tìm thấy kết quả' };
+  }
+  const aria = activeIndex >= 0
+    ? `Kết quả ${activeIndex + 1} trên ${matchCount}`
+    : `${matchCount} kết quả`;
+  const visible = narrow
+    ? `${activeIndex >= 0 ? activeIndex + 1 : matchCount}/${matchCount}`
+    : activeIndex >= 0
+      ? `${activeIndex + 1}/${matchCount} kết quả`
+      : `${matchCount} kết quả`;
+  return { visible, aria };
+}
 
 export interface TranscriptSearchBarProps<T> {
   /** The rows already on screen. Never re-read from the DB: the host already loaded them. */
@@ -49,6 +75,23 @@ export function TranscriptSearchBar<T>({
 }: TranscriptSearchBarProps<T>): React.ReactElement {
   const { token } = useAntdToken();
 
+  // The bar sits in a 300px sidebar and in a 520px-max game modal. At 375px the modal leaves the
+  // bar 154px, where "2 kết quả" + "Xoá tìm" overflowed the modal by 49px (measured). Under that
+  // width the count drops to "2/2" and the clear button to a ✕; both keep their full accessible
+  // names, so the reading experience is unchanged for a screen reader.
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const node = barRef.current;
+    if (!node || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver((entries) => {
+      // 200px: the compact pair measures 0 overflow from 360px up; the full pair needs ~214px.
+      setNarrow((entries[0]?.contentRect.width ?? 0) < 200);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
   const matches = useMemo(
     () => findMatchingIds(rows, value, { getText, getId }),
     [rows, value, getText, getId]
@@ -72,16 +115,15 @@ export function TranscriptSearchBar<T>({
     onActiveMatchChange(matches[next] ?? null);
   };
 
-  const countLabel = value.trim() === ''
-    ? ''
-    : matches.length === 0
-      ? 'Không tìm thấy'
-      : active >= 0
-        ? `${active + 1}/${matches.length} kết quả`
-        : `${matches.length} kết quả`;
+  // "2 kết quả" / "1/2 kết quả" when there is room, "2/2" when there is not: same numbers, no
+  // word. `aria-label` on the count carries the full sentence either way.
+  const count = value.trim() === ''
+    ? { visible: '', aria: '' }
+    : searchCountLabel(matches.length, active, narrow);
 
   return (
     <div
+      ref={barRef}
       data-testid="transcript-search-bar"
       style={{
         display: 'flex',
@@ -143,20 +185,31 @@ export function TranscriptSearchBar<T>({
           // squeezed it below its content width and it wrapped INTERNALLY (measured at 375px:
           // ↑↓ on one line, Xoá on the next). As a unit it either sits beside the input or drops
           // to the next line whole.
-          flex: '0 0 auto',
-          flexWrap: 'nowrap',
+          //
+          // P3-M5: it may now shrink AND wrap, as a safety net for widths narrower than anything
+          // measured (360px still had a 3px scrollWidth with the compact labels). With room, this
+          // behaves exactly as before; when there is none, the group breaks onto its own lines
+          // instead of overflowing the modal.
+          flex: '0 1 auto',
+          minWidth: 0,
+          flexWrap: 'wrap',
+          rowGap: 'var(--gap-2)',
         }}
       >
         <span
           data-testid="transcript-search-count"
           aria-live="polite"
+          aria-label={count.aria}
           style={{ color: token.colorTextSecondary, whiteSpace: 'nowrap' }}
         >
-          {countLabel}
+          {count.visible}
         </span>
         <Button size="small" disabled={matches.length === 0} onClick={() => step(-1)} aria-label="Kết quả trước">↑</Button>
         <Button size="small" disabled={matches.length === 0} onClick={() => step(1)} aria-label="Kết quả sau">↓</Button>
-        <Button size="small" disabled={value === ''} onClick={() => change('')} aria-label="Xoá tìm kiếm">Xoá tìm</Button>
+        {/* ✕ only when the labels would not fit; the accessible name never changes. */}
+        <Button size="small" disabled={value === ''} onClick={() => change('')} aria-label="Xoá tìm kiếm">
+          {narrow ? '✕' : 'Xoá tìm'}
+        </Button>
       </span>
     </div>
   );

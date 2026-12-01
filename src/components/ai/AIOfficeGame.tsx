@@ -30,7 +30,7 @@ import type { TeamRunSnapshot } from '../../services/ai/office/teamRunCoordinato
 import { Alert, Badge, Button, Tooltip } from '../ui';
 import { useGameChatUnread } from './useGameChatUnread';
 import { TranscriptSearchBar } from './TranscriptSearchBar';
-import { channelChatMatches, chatRowMatchStyle, gameChatRowId, gameChatRowText } from './aiOfficeGameModel';
+import { channelChatMatches, chatEscapeAction, chatRowMatchStyle, gameChatRowId, gameChatRowText } from './aiOfficeGameModel';
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
   NOTIFICATION_SETTINGS_KEY,
@@ -564,9 +564,12 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       if (event.key === 'Escape') {
         if (ceoPaletteOpen) setCeoPaletteOpen(false);
         else if (chatOpen) {
-          const active = document.activeElement;
-          if (active instanceof HTMLElement && active.id.startsWith('need-input-')) active.blur();
-          else closeChatModalRef.current();
+          // The modal's listener runs in CAPTURE, so the search input's `stopPropagation` is too
+          // late to matter. Decide here: a live query swallows this Escape (the input clears
+          // itself), the next one closes.
+          const action = chatEscapeAction(document.activeElement);
+          if (action === 'blur-need-input') (document.activeElement as HTMLElement | null)?.blur();
+          else if (action === 'close') closeChatModalRef.current();
         }
         else if (detailAgentId && !typingInForm(document.activeElement)) closeDetail();
         else if (detailAgentId) (document.activeElement as HTMLElement | null)?.blur();
