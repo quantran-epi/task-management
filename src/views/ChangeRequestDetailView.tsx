@@ -741,7 +741,7 @@ export const ChangeRequestDetailView: React.FC<ChangeRequestDetailViewProps> = (
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: 6,
+                gap: 'var(--gap-6)',
                 padding: '2px 8px',
                 borderRadius: 'var(--radius-control)',
                 border: '1px solid var(--border)',
@@ -847,7 +847,7 @@ export const ChangeRequestDetailView: React.FC<ChangeRequestDetailViewProps> = (
         ] as const).map(([label, value], index) => (
           <React.Fragment key={label}>
             {index > 0 && <span style={{ width: 1, height: 20, background: 'var(--border)' }} />}
-            <span style={{ display: 'inline-flex', flexDirection: 'column', gap: 2 }}>
+            <span style={{ display: 'inline-flex', flexDirection: 'column', gap: 'var(--gap-2)' }}>
               <span style={mutedStyle}>{label}</span>
               <span style={{ fontFamily: 'monospace', fontSize: 'var(--font-size-small)', color: 'var(--fg)' }}>{value}</span>
             </span>
@@ -949,7 +949,7 @@ export const ChangeRequestDetailView: React.FC<ChangeRequestDetailViewProps> = (
                 key: 'name',
                 render: (name: string, record: Task) => (
                   <span
-                    style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, cursor: 'pointer' }}
+                    style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap-2)', minWidth: 0, cursor: 'pointer' }}
                     title={name}
                     onClick={() => openTaskDrawer(record.id)}
                   >

@@ -817,7 +817,7 @@ function DevFooter({ children }: { children: React.ReactNode }) {
 
 /** Visible label for a toolbar control — aria-label already covers assistive tech. */
 function DevField({ label, children }: { label: string; children: React.ReactNode }) {
-  return <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+  return <label style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--gap-4)' }}>
     <span style={{ fontSize: 'var(--font-size-xs, 11px)', color: 'var(--fg-muted, #6c707e)', whiteSpace: 'nowrap' }}>{label}</span>
     {children}
   </label>;

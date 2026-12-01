@@ -160,14 +160,14 @@ const DocumentRowView = memo(function DocumentRowView({
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: 8,
+          gap: 'var(--gap-8)',
           height: DOC_ROW_HEIGHT,
           padding: '0 12px',
           cursor: 'pointer',
           boxSizing: 'border-box',
           borderBottom: '1px solid var(--ant-color-border, #f0f0f0)',
           background: selected ? 'var(--ant-color-primary-bg, #e6f4ff)' : undefined,
-          fontSize: 12,
+          fontSize: 'var(--font-size-small)',
         }}
       >
         <Text type="secondary" style={{ width: 28, flexShrink: 0 }}>{row.no}</Text>
@@ -919,10 +919,10 @@ export function DocumentSetDetail({
       )}
       {reconciliationError && <Alert type="error" showIcon message={reconciliationError} />}
       {state === 'Publishing' && activeAttemptId && (
-        <div style={{ flexShrink: 0, border: '1px solid var(--ant-color-border, #f0f0f0)', borderLeft: '3px solid var(--ant-color-primary, #2f62d8)', padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ flexShrink: 0, border: '1px solid var(--ant-color-border, #f0f0f0)', borderLeft: '3px solid var(--ant-color-primary, #2f62d8)', padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 'var(--gap-12)' }}>
           <LoadingOutlined />
-          <Text strong style={{ fontSize: 12 }}>Đang kiểm tra trạng thái xuất bản</Text>
-          <Text type="secondary" style={{ fontSize: 12 }}>Đã gửi {publishingDocIds.size} tài liệu · đang chờ Knowledge Server xác nhận</Text>
+          <Text strong style={{ fontSize: 'var(--font-size-small)' }}>Đang kiểm tra trạng thái xuất bản</Text>
+          <Text type="secondary" style={{ fontSize: 'var(--font-size-small)' }}>Đã gửi {publishingDocIds.size} tài liệu · đang chờ Knowledge Server xác nhận</Text>
           <Button
             size="small"
             loading={reconcilingAttemptId === activeAttemptId}
@@ -935,9 +935,9 @@ export function DocumentSetDetail({
       )}
 
       {/* Docs list owns the viewport: graph/history fold into a compact pane below. */}
-      <div data-testid="doc-set-documents" style={{ display: 'flex', flex: '1 1 auto', minHeight: 160, minWidth: 0, gap: 12 }}>
+      <div data-testid="doc-set-documents" style={{ display: 'flex', flex: '1 1 auto', minHeight: 160, minWidth: 0, gap: 'var(--gap-12)' }}>
         <div className="doc-set-docs-list" style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 'var(--gap-8)' }}>
-          <div className="doc-set-docs-toolbar" style={{ position: 'sticky', top: 0, zIndex: 5, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 12px', borderBottom: '1px solid var(--border, var(--ant-color-border))', background: 'var(--bg-elev)' }}>
+          <div className="doc-set-docs-toolbar" style={{ position: 'sticky', top: 0, zIndex: 5, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--gap-8)', padding: '8px 12px', borderBottom: '1px solid var(--border, var(--ant-color-border))', background: 'var(--bg-elev)' }}>
             <SearchInput
               aria-label="Tìm tài liệu trong bộ"
               placeholder="Tên hoặc đường dẫn"
@@ -961,7 +961,7 @@ export function DocumentSetDetail({
               style={{ flex: '1 1 90px', minWidth: 80, width: detailWidth >= 560 ? 120 : 'auto' }}
               options={[{ value: 'updated', label: 'Mới nhất' }, { value: 'name', label: 'Tên' }]}
             />
-            <Text type="secondary" style={{ fontSize: 12 }} data-testid="doc-set-filter-count">{filteredRows.length} / {rows.length}</Text>
+            <Text type="secondary" style={{ fontSize: 'var(--font-size-small)' }} data-testid="doc-set-filter-count">{filteredRows.length} / {rows.length}</Text>
             <Button
               size="small"
               data-testid="doc-set-add-documents"
@@ -973,8 +973,8 @@ export function DocumentSetDetail({
           </div>
           {detailWidth < 560 && selectedDoc ? (
             <div style={{ padding: '6px 12px', borderBottom: '1px solid var(--ant-color-border, #f0f0f0)', overflow: 'hidden' }}>
-              <Text strong ellipsis style={{ fontSize: 12 }}>{selectedDoc.title}</Text>
-              <Text type="secondary" ellipsis style={{ fontSize: 11, display: 'block' }}>{selectedDoc.path || '—'}</Text>
+              <Text strong ellipsis style={{ fontSize: 'var(--font-size-small)' }}>{selectedDoc.title}</Text>
+              <Text type="secondary" ellipsis style={{ fontSize: 'var(--font-size-xs)', display: 'block' }}>{selectedDoc.path || '—'}</Text>
             </div>
           ) : null}
           {rows.length === 0 ? (
@@ -1012,7 +1012,7 @@ export function DocumentSetDetail({
                     <dt>Cập nhật</dt><dd>{selectedDoc.updatedAt.slice(0, 10)}</dd>
                     <dt>Trạng thái</dt><dd><Tag color={STATE_UI[selectedDoc.status].color}>{STATUS_SHORT[selectedDoc.status]}</Tag></dd>
                     <dt>Bộ chứa</dt><dd>{set.name}</dd>
-                    <dt>ID</dt><dd><Text copyable={{ text: selectedDoc.id }} style={{ fontSize: 11, wordBreak: 'break-all' }}>{selectedDoc.id}</Text></dd>
+                    <dt>ID</dt><dd><Text copyable={{ text: selectedDoc.id }} style={{ fontSize: 'var(--font-size-xs)', wordBreak: 'break-all' }}>{selectedDoc.id}</Text></dd>
                   </dl>
                   <div className="doc-set-inspector__actions">
                     <Button size="small" icon={<EyeOutlined />} onClick={() => handleQuickEdit(selectedDoc)}>Mở tài liệu</Button>

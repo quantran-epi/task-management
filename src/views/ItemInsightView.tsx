@@ -479,7 +479,7 @@ export const ItemInsightView: React.FC<ItemInsightViewProps> = ({
                 <Title level={3} style={{ margin: 0, overflowWrap: 'anywhere' }}>
                   {currentTask.name}
                 </Title>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '2px 8px', borderRadius: 'var(--radius-control)', border: '1px solid var(--border)', fontSize: 'var(--font-size-small)', whiteSpace: 'nowrap' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--gap-6)', padding: '2px 8px', borderRadius: 'var(--radius-control)', border: '1px solid var(--border)', fontSize: 'var(--font-size-small)', whiteSpace: 'nowrap' }}>
                   <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', background: currentTask.status === 'Done' ? 'var(--success, #52c41a)' : currentTask.status === 'Cancelled' || taskAnalysis.metrics.isOverdue ? 'var(--danger, #c54e58)' : currentTask.status === 'In Progress' ? 'var(--accent)' : 'var(--warning, #faad14)' }} />
                   {STATUS_LABELS[currentTask.status] ?? currentTask.status}
                 </span>
@@ -506,7 +506,7 @@ export const ItemInsightView: React.FC<ItemInsightViewProps> = ({
           </div>
 
           {/* Mission rail: one compact line plus progress, from data already loaded */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 24, flexWrap: 'wrap', marginTop: 16, padding: '10px 12px', border: '1px solid var(--border)', borderRadius: 'var(--radius-control)', background: 'var(--surface)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap-24)', flexWrap: 'wrap', marginTop: 16, padding: '10px 12px', border: '1px solid var(--border)', borderRadius: 'var(--radius-control)', background: 'var(--surface)' }}>
             <div>
               <Text strong style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: 22, display: 'block', lineHeight: 1.1 }}>{formatMinutes(taskAnalysis.metrics.estimateMinutes)}</Text>
               <Text type="secondary" style={{ fontSize: 'var(--font-size-small, 12px)' }}>Ước tính</Text>

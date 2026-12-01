@@ -648,11 +648,19 @@ Assert của cả hai đều đúng; chỉ lý do bịa. Loại lỗi này nguy 
 precedent không có thật. Quy tắc: comment giải thích phải kiểm được — không nêu file/test chưa grep,
 không "chắc là", không "same approach X".
 
-## Sweep D-10: wave-06 còn 11 vi phạm pre-existing (không sửa đêm nay)
+## Sweep D-10: wave-06 (12) + wave-07 (5) — ĐÃ XỬ LÝ
 Sau khi `eedf45d2` sửa `ChatMessageBubble.tsx:1310` (`gap: 6` → `var(--gap-6)`), wave-05 sạch nhưng
-wave-06 còn **11 vi phạm** ở 2 file: `src/workbench/DocumentSetDetail.tsx` (gap/fontSize literals) và
-`src/workbench/toolwindows/UtilityToolPanel.tsx`. Provenance: lần chạm cuối `aed6444d` là ancestor của
-`44702411` ⇒ pre-existing. Ngoài phạm vi Task 3.18 (chỉ 1 dòng); mở task riêng khi có thời gian.
+wave-06 còn **12 vi phạm** (backlog cũ ghi 11 — regex thật trên HEAD cho 12) ở 2 file:
+`src/workbench/DocumentSetDetail.tsx` (11: 7 `fontSize`, 4 `gap`) và
+`src/workbench/toolwindows/UtilityToolPanel.tsx` (1 `gap: 4`). Provenance: lần chạm cuối `aed6444d` là
+ancestor của `44702411` ⇒ pre-existing.
+
+Quét sau khi wave-06 sạch lộ thêm **wave-07: 5 vi phạm** ở `src/views/ChangeRequestDetailView.tsx`
+(744 `gap:6`, 850 `gap:2`, 952 `gap:2`) và `src/views/ItemInsightView.tsx` (482 `gap:6`, 509 `gap:24`).
+Provenance `c20d21d6` / `95ffef2a`, cả hai trước `aed6444d` ⇒ pre-existing.
+
+Cả 17 vi phạm quy về token sẵn có (`--gap-2/4/6/8/12/24`, `--font-size-small/xs`), **0 token mới**.
+`inlineStyleSweep` giờ bằng `[]` cho mọi manifest.
 
 ## TaskDrawer timeout — chẩn đoán thật, không phải app treo
 `getAllByRole('button')` trong jsdom với drawer 595 node tốn **~270s** (tính accessible name cho từng
