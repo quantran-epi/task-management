@@ -9,10 +9,9 @@
   background: var(--bg-island, #fff);
   color: var(--fg-strong, #1d2430);
   font-size: var(--font-size-ui, 13px);
-  /* Width of `.ai-office-game__side` (320px + 1px border-left). Absolutely positioned children of
-     this flex container are placed against the CONTAINER's right edge, so they must clear this
-     number. It used to be hand-copied as `right: 312px` and drifted: measured 9px of the camera bar
-     and minimap sitting on top of the side rail at 1280/1440/1680. */
+  /* `.ai-office-game__side` is content-box (the global reset stops at #root), so its real width is
+     320px + 1px border-left = 321px. That is the number absolute children of the flex container
+     must clear — 312px used to be hand-copied here and put 9px of the camera bar over the rail. */
   --ai-office-side-w: 321px;
 }
 .ai-office-game[data-theme='dark'] {

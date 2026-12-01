@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { ChatTabBar, type ChatTabItem } from '../ChatTabBar';
+import { ChatTabBar, tabStatusFor, type ChatTabItem } from '../ChatTabBar';
 import type { TabRuntimeStatus } from '../runtime/tabTypes';
 
 // jsdom cannot activate dnd-kit's pointer/keyboard sensors (no layout rects), so the
@@ -218,6 +218,115 @@ describe('ChatTabBar', () => {
     // Tab chat thường: Backspace gọi onCloseTab
     fireEvent.keyDown(tabs[1]!, { key: 'Backspace' });
     expect(handleClose).toHaveBeenCalledWith('chat-2');
+  });
+
+  describe('what the badge reports (MEDIUM-2)', () => {
+    const cp = { status: 'interrupted', requestId: 'r1' };
+
+    it('a marker owned by a live turn is NOT an interruption yet', () => {
+      // The window between "checkpoint written" and "runtime publishes preparing". Showing the
+      // badge here drew a dismiss button that erased the running turn's only trace.
+      expect(tabStatusFor(undefined, cp, true)).toBe('idle');
+      expect(tabStatusFor('idle', cp, true)).toBe('idle');
+    });
+
+    it('a marker nobody owns — the app-exit case — is an interruption', () => {
+      expect(tabStatusFor(undefined, cp, false)).toBe('interrupted');
+      expect(tabStatusFor('idle', cp, false)).toBe('interrupted');
+    });
+
+    it('real turn state always outranks the marker', () => {
+      expect(tabStatusFor('processing', cp, false)).toBe('processing');
+      expect(tabStatusFor('error', cp, true)).toBe('error');
+      expect(tabStatusFor(undefined, undefined, false)).toBe('idle');
+      // A checkpoint that is not an interruption never paints the badge.
+      expect(tabStatusFor(undefined, { status: 'streaming', requestId: 'r1' }, false)).toBe('idle');
+    });
+  });
+
+  describe('interrupted marker dismiss (P3-M3 / BLOCKER + MEDIUM-1)', () => {
+    const renderInterrupted = (overrides: Partial<React.ComponentProps<typeof ChatTabBar>> = {}) => {
+      const handlers = {
+        onSelectTab: vi.fn(),
+        onCloseTab: vi.fn(),
+        onDismissInterrupted: vi.fn(),
+      };
+      render(
+        <ChatTabBar
+          tabs={dummyTabs}
+          activeTabId="chat-1"
+          onAddTab={vi.fn()}
+          tabStatuses={{ 'chat-1': 'interrupted' }}
+          {...handlers}
+          {...overrides}
+        />
+      );
+      return handlers;
+    };
+
+    const dismissButton = () => screen.getByLabelText('Bỏ dấu gián đoạn của tab 💬 Tra cứu Oracle');
+
+    it('Enter and Space on the dismiss button are not swallowed by the tab', () => {
+      // The tab's own keydown used to run for ANY descendant: it called `preventDefault()`, which
+      // kills the button's native click, so the marker had no keyboard way out — P3-M3 reborn.
+      // jsdom has no native click synthesis, so the thing to pin is the CAUSE: nothing may call
+      // preventDefault on a key pressed inside the button, and the click itself must dismiss.
+      const { onDismissInterrupted, onSelectTab } = renderInterrupted();
+      const btn = dismissButton();
+
+      for (const key of ['Enter', ' ']) {
+        expect(fireEvent.keyDown(btn, { key }), `${key} không được bị preventDefault`).toBe(true);
+      }
+      expect(onSelectTab, 'phím trên nút không được chọn tab').not.toHaveBeenCalled();
+
+      fireEvent.click(btn);
+      expect(onDismissInterrupted, 'click trên nút phải bỏ dấu').toHaveBeenCalledWith('chat-1');
+      expect(onSelectTab).not.toHaveBeenCalled();
+    });
+
+    it('the marker is ONE control at ≥24×24, not a 9px ✕ beside a badge (WCAG 2.5.8)', () => {
+      // Measured 9×9px before: below the 24×24 minimum, and it put a second ✕ next to the tab's
+      // own close ✕. The whole cluster (badge + icon) is the button now.
+      renderInterrupted();
+      const btn = dismissButton();
+      expect(btn).toHaveStyle({ minWidth: '24px', minHeight: '24px' });
+      // Badge and icon live INSIDE the button, so there is only one ✕ per tab besides "Đóng tab".
+      expect(btn.querySelector('.ant-badge')).not.toBeNull();
+      expect(screen.getAllByLabelText(/Bỏ dấu gián đoạn/)).toHaveLength(1);
+    });
+
+    it('Delete/Backspace on the dismiss button must not close the tab', () => {
+      const { onCloseTab, onDismissInterrupted } = renderInterrupted();
+      const btn = dismissButton();
+
+      fireEvent.keyDown(btn, { key: 'Delete' });
+      fireEvent.keyDown(btn, { key: 'Backspace' });
+      expect(onCloseTab, 'Delete trên nút không được đóng tab').not.toHaveBeenCalled();
+      expect(onDismissInterrupted).not.toHaveBeenCalled();
+    });
+
+    it('the dismiss button follows the roving tabindex: reachable only on the active tab', () => {
+      // Keyboard users must be able to Tab TO the marker; `-1` on every tab would strand it.
+      // Roving tabindex keeps exactly one stop per tablist, like the tab itself.
+      renderInterrupted({
+        tabs: [{ ...dummyTabs[0]!, id: 'chat-1' }, { ...dummyTabs[1]!, id: 'chat-2' }],
+        tabStatuses: { 'chat-1': 'interrupted', 'chat-2': 'interrupted' },
+      });
+      const buttons = screen.getAllByLabelText(/Bỏ dấu gián đoạn/);
+      expect(buttons[0], 'tab active: Tab tới được').toHaveAttribute('tabIndex', '0');
+      expect(buttons[1], 'tab không active: theo roving tabindex').toHaveAttribute('tabIndex', '-1');
+    });
+
+    it('Arrow keys still navigate when focus is ON the tab itself', () => {
+      // The guard must not swallow the tablist's own keys.
+      const { onSelectTab } = renderInterrupted();
+      const tabs = screen.getAllByRole('tab');
+      tabs[0]!.focus();
+      fireEvent.keyDown(tabs[0]!, { key: 'ArrowRight' });
+      expect(document.activeElement).toBe(tabs[1]);
+      fireEvent.keyDown(tabs[1]!, { key: 'Enter' });
+      expect(onSelectTab).toHaveBeenCalledWith('chat-2');
+    });
   });
 
   describe('inline rename (D-03/SC-1)', () => {

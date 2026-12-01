@@ -238,6 +238,31 @@ describe('chat tab checkpoint (app exit mid-turn)', () => {
     }
   });
 
+  it('a turn in flight does not paint "Bị gián đoạn", and its marker cannot be dismissed (MEDIUM-2)', async () => {
+    // The marker is written BEFORE the turn is queued, but `processing` only appears once the
+    // runtime publishes `preparing`. In that window the tab used to read "Bị gián đoạn" and offer
+    // a dismiss button that erased the marker of the turn that was about to run.
+    const loop = hangForever();
+    try {
+      await getOrCreateActiveChatTab({ scopeKey: SCOPE_KEY, scopeType: 'global' }, db);
+      render(<AIChatDrawer open onClose={vi.fn()} db={db} activeScope={{ type: 'global' }} />);
+      await screen.findByTestId('ai-chat-widget');
+      await send('Lượt đang chạy');
+
+      // The marker really exists while the turn is alive — that is what makes this window real.
+      await waitFor(async () => expect((await onlyTab()).checkpoint?.status).toBe('interrupted'));
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 250)); });
+
+      const tab = await screen.findByRole('tab');
+      expect(tab.getAttribute('aria-label'), 'lượt đang chạy không phải gián đoạn').not.toContain('Bị gián đoạn');
+      // And there is no dismiss control to erase a live turn's marker with.
+      expect(screen.queryByLabelText(/Bỏ dấu gián đoạn/)).toBeNull();
+      expect((await onlyTab()).checkpoint?.status, 'marker vẫn còn của lượt đang chạy').toBe('interrupted');
+    } finally {
+      loop.mockRestore();
+    }
+  });
+
   it('leaves no checkpoint when registry.submit throws before any turn runs (LOW-5)', async () => {
     // `materialize` can throw synchronously (deps unresolvable). Nothing starts, so no terminal
     // callback fires — the marker written before `submit` would outlive the attempt and the tab

@@ -48,6 +48,23 @@ const STATUS_TEXT: Record<Exclude<TabRuntimeStatus, 'idle'>, string> = {
   complete: 'Hoàn tất',
 };
 
+/**
+ * What a tab's badge should say (MEDIUM-2).
+ *
+ * The checkpoint is written before the turn is queued, so between that write and the runtime
+ * publishing `preparing` the row says "interrupted" while a turn is very much alive. Only a turn
+ * that is NOT live may surface the marker — and because the live set is in memory, an app exit
+ * (which kills the process with it) leaves the marker showing again, which is the point.
+ */
+export function tabStatusFor(
+  turnStatus: TabRuntimeStatus | undefined,
+  checkpoint: { status?: string | undefined; requestId: string } | undefined,
+  isLive: boolean
+): TabRuntimeStatus {
+  if (turnStatus && turnStatus !== 'idle') return turnStatus;
+  return checkpoint?.status === 'interrupted' && !isLive ? 'interrupted' : 'idle';
+}
+
 interface SortableChatTabItemProps {
   tab: ChatTabItem;
   index: number;
@@ -111,46 +128,60 @@ function SortableChatTabItem({
       // The tooltip is the visible half, and it says what actually happened (no silent promise
       // of resuming — there is no half transcript to resume from).
       //
-      // P3-M3: the marker used to have no way out except "send another turn on this tab". It now
-      // carries its own dismiss — the click must not fall through to the tab (that would switch
-      // tabs while the user is trying to clear a badge).
-      return (
-        <span
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--gap-2)', flexShrink: 0 }}
-          title="Lượt trước bị cắt khi ứng dụng đóng — không tự chạy lại"
-        >
+      // P3-M3: the marker needed its own way out. The WHOLE cluster is the button, not a 9×9 ✕
+      // beside the badge: that removes the second ✕ sitting next to "Đóng tab" (two identical
+      // glyphs meaning different things on one tab), and it makes the target the whole marker —
+      // ≥24×24 per WCAG 2.5.8 instead of a 9px dot.
+      const marker = (
+        <>
           <Badge status="warning" />
-          {onDismissInterrupted ? (
-            <button
-              type="button"
-              aria-label={`Bỏ dấu gián đoạn của tab ${tab.title}`}
-              title="Bỏ dấu gián đoạn"
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                e.preventDefault();
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                onDismissInterrupted(tab.id);
-              }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                border: 'none',
-                background: 'transparent',
-                padding: 0,
-                margin: 0,
-                cursor: 'pointer',
-                color: token.colorWarning,
-                lineHeight: 1,
-              }}
-            >
-              <CloseOutlined style={{ fontSize: 9 }} />
-            </button>
-          ) : (
-            <ReloadOutlined style={{ fontSize: 9, color: token.colorWarning }} />
-          )}
+          <CloseOutlined style={{ fontSize: 10, color: token.colorWarning }} />
+        </>
+      );
+      const clusterStyle: React.CSSProperties = {
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 'var(--gap-2)',
+        flexShrink: 0,
+        padding: 0,
+        margin: 0,
+        lineHeight: 1,
+      };
+      return onDismissInterrupted ? (
+        <button
+          type="button"
+          // Roving tabindex keeps exactly one tab in the tab order; the marker follows the same
+          // rule, so only the ACTIVE tab's marker is Tab-reachable. `-1` for every tab would
+          // leave it with no keyboard route out at all (P3-M3 again).
+          tabIndex={isActive ? 0 : -1}
+          aria-label={`Bỏ dấu gián đoạn của tab ${tab.title}`}
+          title="Lượt trước bị cắt khi ứng dụng đóng — không tự chạy lại. Bấm để bỏ dấu."
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            onDismissInterrupted(tab.id);
+          }}
+          style={{
+            ...clusterStyle,
+            // 24×24 minimum (WCAG 2.5.8). The tab is 32px tall, so this fits without stretching it.
+            minWidth: 24,
+            minHeight: 24,
+            border: 'none',
+            background: 'transparent',
+            cursor: 'pointer',
+            color: token.colorWarning,
+          }}
+        >
+          {marker}
+        </button>
+      ) : (
+        <span style={clusterStyle} title="Lượt trước bị cắt khi ứng dụng đóng — không tự chạy lại">
+          <Badge status="warning" />
+          <ReloadOutlined style={{ fontSize: 10, color: token.colorWarning }} />
         </span>
       );
     }
@@ -514,6 +545,11 @@ export const ChatTabBar: React.FC<ChatTabBarProps> = ({
 
               const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
                 if (editingTabId === tab.id) return;
+                // The tab owns arrows/F2/Delete for the tablist, but a focusable child (the
+                // dismiss button) must keep its own Enter/Space/Delete. Without this guard the
+                // `preventDefault()` below kills the button's native click, so the interrupted
+                // marker has no keyboard way out — the exact P3-M3 bug, back again.
+                if (e.target !== e.currentTarget) return;
                 if (e.key === 'F2') {
                   if (onRenameTab) {
                     e.preventDefault();

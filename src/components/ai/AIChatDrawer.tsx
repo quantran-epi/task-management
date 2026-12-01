@@ -97,7 +97,7 @@ import {
 } from '../../services/ai/knowledgeOutcome';
 import { ScopeChipsBar, hasMeaningfulRoutedScope } from './grounded/ScopeChipsBar';
 import type { GroundedAnswerCardCallbacks } from './ChatMessageBubble';
-import { ChatTabBar, type ChatTabItem } from './ChatTabBar';
+import { ChatTabBar, tabStatusFor, type ChatTabItem } from './ChatTabBar';
 import { useTabRuntimes } from './runtime/useTabRuntimes';
 import { createHostAbortController, conversationKeyForTab } from './runtime/tabRuntimes';
 import {
@@ -703,6 +703,14 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
   const drawerViewIdsRef = useRef(new Set<string>());
   /** The tab whose runtime owns the on-screen card; set after the hydration fallback. */
   const activeRuntimeTabIdRef = useRef('');
+  /**
+   * Turn ids that are alive RIGHT NOW (MEDIUM-2). The checkpoint is written before the turn is
+   * queued, so between that write and the runtime publishing `preparing` the tab would read
+   * "Bị gián đoạn" and offer a dismiss button that erases the marker of the turn that is about to
+   * run. In-memory on purpose: an app exit kills the process with the set, so a marker left on the
+   * row after a restart is reported again — which is exactly what it means.
+   */
+  const liveTurnIdsRef = useRef(new Set<string>());
 
   // ---------------------------------------------------------------------------
   // Shared turn runtime (D-01). One conversation-keyed registry per db, acquired
@@ -1374,10 +1382,10 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       const turnStatus = rt
         ? TURN_STATUS_TO_TAB[rt.getStatus()]
         : tabRuntimes.get(t.id)?.status;
-      statuses[t.id] =
-        turnStatus && turnStatus !== 'idle'
-          ? turnStatus
-          : (t.checkpoint?.status === 'interrupted' ? 'interrupted' : 'idle');
+      // A marker written by a turn that is still going is not an interruption yet — it is a turn
+      // in flight. `tabStatusFor` is where that rule lives (and is tested).
+      const checkpointIsLive = t.checkpoint ? liveTurnIdsRef.current.has(t.checkpoint.requestId) : false;
+      statuses[t.id] = tabStatusFor(turnStatus, t.checkpoint, checkpointIsLive);
     }
     return statuses;
   }, [durableTabs, tabRuntimes, registry, turnRevision]);
@@ -1396,10 +1404,20 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
    * P3-M3: the interrupted marker had no way out but "send another turn on this tab", which is
    * also a destructive ask (it starts an LLM call). Clearing the checkpoint is a pure row write;
    * `updateChatTab` already has a transaction, so no new repo function.
+   *
+   * LOW-1: clear only the marker this tab actually shows. A tab slot changes hand between turns,
+   * so a blind `{ checkpoint: undefined }` could erase a newer turn's marker that landed between
+   * the render and the click.
    */
   const handleDismissInterrupted = useCallback(
     (tabId: string) => {
-      void updateChatTab(tabId, { checkpoint: undefined }, db)
+      void db.chatTabs
+        .get(tabId)
+        .then((tab) =>
+          tab?.checkpoint
+            ? clearChatTabCheckpointIfOwned(tabId, tab.checkpoint.requestId, db)
+            : false
+        )
         .then(() => setTurnRevision((prev) => prev + 1))
         .catch((error) => logAiChatError('Dismiss interrupted marker failed', error));
     },
@@ -1905,6 +1923,9 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       startedAt: new Date().toISOString(),
       status: 'interrupted',
     });
+    // Registered SYNCHRONOUSLY right after the marker exists, so `tabStatuses` never sees a
+    // checkpoint without knowing whether a live turn owns it. Removed on every terminal path.
+    liveTurnIdsRef.current.add(clientTurnId);
 
     // `registry.submit` can THROW synchronously: `materialize` rejects a turn it cannot build deps
     // for. Nothing has run, so no terminal callback will fire — the checkpoint written above would
@@ -1920,6 +1941,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
         clientTurnId,
       });
     } catch (error) {
+      liveTurnIdsRef.current.delete(clientTurnId);
       resolveAdmission(false);
       finishDebugTurn(turnTabId, 'aborted');
       void clearOwnCheckpoint();
@@ -1930,6 +1952,8 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     // survive to the next mount. A user Stop is not an interruption and does clear it.
     void turnDone
       .then((outcome) => {
+        // The turn is over: whatever happens to the marker below, no live turn owns it any more.
+        liveTurnIdsRef.current.delete(clientTurnId);
         // Defensive: the preparer already settled this on success. Settling again is a no-op.
         resolveAdmission(true);
         finishDebugTurn(turnTabId, outcome.phase, outcome.content);
@@ -1945,6 +1969,8 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
         void clearOwnCheckpoint();
       })
       .catch((err) => {
+        // Same as `.then`: nothing is running any more, so the marker is no longer "in flight".
+        liveTurnIdsRef.current.delete(clientTurnId);
         // Anything that ends the turn before the preparer ran (aborted while queued, unknown
         // failure) must still settle admission, or the composer would hold the draft forever.
         resolveAdmission(false);
