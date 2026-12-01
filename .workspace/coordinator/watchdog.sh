@@ -23,6 +23,10 @@ cleanup() {
   find "$HOME/.claude/projects" -name '*.jsonl' -mtime +2 -delete 2>/dev/null
   # Cache tái tạo được.
   rm -rf "$HOME/.cache/chrome-devtools-mcp" 2>/dev/null
+  # Bản Claude Code cũ (>2 bản gần nhất). Mỗi bản ~380MB — nguồn lớn thứ hai sau transcript.
+  ls -1t "$HOME/.local/share/claude/versions" 2>/dev/null | tail -n +3 | while read -r v; do
+    rm -f "$HOME/.local/share/claude/versions/$v" 2>/dev/null
+  done
   # Export verify đã dùng xong.
   find /tmp -maxdepth 1 -type d -name 'x[0-9]*' -mtime +1 -exec rm -rf {} + 2>/dev/null
   # Rác build trong repo (đều gitignored).
