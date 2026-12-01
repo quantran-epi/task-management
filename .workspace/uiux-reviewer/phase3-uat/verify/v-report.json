@@ -1,0 +1,452 @@
+{
+  "badge_light": {
+    "rect": {
+      "x": 663.90625,
+      "y": 256.5,
+      "w": 13,
+      "h": 13
+    },
+    "text": "2",
+    "cssBg": "rgb(176, 42, 51)",
+    "cssColor": "rgb(255, 255, 255)",
+    "fontSize": "10px",
+    "insideStage": true,
+    "stageRight": 892,
+    "badgeRight": 677,
+    "pixelBg": [
+      176,
+      42,
+      51
+    ],
+    "pixelInk": [
+      176,
+      42,
+      51
+    ],
+    "pixelContrast": 1,
+    "cssContrast": 6.51,
+    "distinctColors": [
+      [
+        "176,42,51",
+        403
+      ],
+      [
+        "255,255,255",
+        372
+      ],
+      [
+        "247,248,250",
+        179
+      ],
+      [
+        "233,234,238",
+        28
+      ],
+      [
+        "195,94,101",
+        24
+      ],
+      [
+        "254,255,255",
+        11
+      ]
+    ],
+    "errors": []
+  },
+  "badge_dark": {
+    "rect": {
+      "x": 663.90625,
+      "y": 256.5,
+      "w": 13,
+      "h": 13
+    },
+    "text": "2",
+    "cssBg": "rgb(255, 130, 137)",
+    "cssColor": "rgb(29, 36, 48)",
+    "fontSize": "10px",
+    "insideStage": true,
+    "stageRight": 892,
+    "badgeRight": 677,
+    "pixelBg": [
+      255,
+      130,
+      137
+    ],
+    "pixelInk": [
+      255,
+      130,
+      137
+    ],
+    "pixelContrast": 1,
+    "cssContrast": 6.54,
+    "distinctColors": [
+      [
+        "255,130,137",
+        403
+      ],
+      [
+        "23,29,39",
+        309
+      ],
+      [
+        "28,35,48",
+        201
+      ],
+      [
+        "29,36,48",
+        32
+      ],
+      [
+        "44,54,70",
+        28
+      ],
+      [
+        "198,105,113",
+        24
+      ]
+    ],
+    "errors": []
+  },
+  "drawer1280_light": {
+    "empty": {
+      "inputW": 136,
+      "inputX": 956,
+      "barW": 293,
+      "barH": 40,
+      "barRows": 2,
+      "countText": "",
+      "countW": 0,
+      "buttons": [
+        {
+          "label": "Kết quả trước",
+          "x": 1098,
+          "w": 33,
+          "y": 202
+        },
+        {
+          "label": "Kết quả sau",
+          "x": 1134,
+          "w": 33,
+          "y": 202
+        },
+        {
+          "label": "Xoá tìm kiếm",
+          "x": 1171,
+          "w": 46,
+          "y": 202
+        }
+      ],
+      "overflowX": 0,
+      "inputCharsVisible": {
+        "fits": 20,
+        "total": 20,
+        "text": "Tìm trong hội thoại…"
+      }
+    },
+    "typed": {
+      "inputW": 261,
+      "inputX": 956,
+      "barW": 293,
+      "barH": 64,
+      "barRows": 3,
+      "countText": "2 kết quả",
+      "countW": 53,
+      "buttons": [
+        {
+          "label": "Kết quả trước",
+          "x": 1013,
+          "w": 33,
+          "y": 226
+        },
+        {
+          "label": "Kết quả sau",
+          "x": 1050,
+          "w": 33,
+          "y": 226
+        },
+        {
+          "label": "Xoá tìm kiếm",
+          "x": 1086,
+          "w": 46,
+          "y": 226
+        }
+      ],
+      "overflowX": 0,
+      "inputCharsVisible": {
+        "fits": 20,
+        "total": 20,
+        "text": "Tìm trong hội thoại…"
+      }
+    },
+    "errors": []
+  },
+  "drawer900_light": {
+    "empty": {
+      "inputW": 166,
+      "inputX": 671,
+      "barW": 198,
+      "barH": 64,
+      "barRows": 2,
+      "countText": "",
+      "countW": 0,
+      "buttons": [
+        {
+          "label": "Kết quả trước",
+          "x": 675,
+          "w": 33,
+          "y": 226
+        },
+        {
+          "label": "Kết quả sau",
+          "x": 712,
+          "w": 33,
+          "y": 226
+        },
+        {
+          "label": "Xoá tìm kiếm",
+          "x": 749,
+          "w": 46,
+          "y": 226
+        }
+      ],
+      "overflowX": 0,
+      "inputCharsVisible": {
+        "fits": 20,
+        "total": 20,
+        "text": "Tìm trong hội thoại…"
+      }
+    },
+    "typed": {
+      "inputW": 166,
+      "inputX": 671,
+      "barW": 198,
+      "barH": 64,
+      "barRows": 3,
+      "countText": "2 kết quả",
+      "countW": 53,
+      "buttons": [
+        {
+          "label": "Kết quả trước",
+          "x": 728,
+          "w": 33,
+          "y": 226
+        },
+        {
+          "label": "Kết quả sau",
+          "x": 765,
+          "w": 33,
+          "y": 226
+        },
+        {
+          "label": "Xoá tìm kiếm",
+          "x": 801,
+          "w": 46,
+          "y": 226
+        }
+      ],
+      "overflowX": 0,
+      "inputCharsVisible": {
+        "fits": 20,
+        "total": 20,
+        "text": "Tìm trong hội thoại…"
+      }
+    },
+    "errors": []
+  },
+  "game375": {
+    "empty": {
+      "inputW": 122,
+      "inputX": 157,
+      "barW": 154,
+      "barH": 64,
+      "barRows": 2,
+      "countText": "",
+      "countW": 0,
+      "buttons": [
+        {
+          "label": "Kết quả trước",
+          "x": 161,
+          "w": 33,
+          "y": 352
+        },
+        {
+          "label": "Kết quả sau",
+          "x": 197,
+          "w": 33,
+          "y": 352
+        },
+        {
+          "label": "Xoá tìm kiếm",
+          "x": 234,
+          "w": 46,
+          "y": 352
+        }
+      ],
+      "overflowX": 0,
+      "inputCharsVisible": {
+        "fits": 18,
+        "total": 19,
+        "text": "Tìm trong kênh này…"
+      }
+    },
+    "typed": {
+      "inputW": 122,
+      "inputX": 157,
+      "barW": 154,
+      "barH": 64,
+      "barRows": 3,
+      "countText": "2 kết quả",
+      "countW": 53,
+      "buttons": [
+        {
+          "label": "Kết quả trước",
+          "x": 213,
+          "w": 33,
+          "y": 352
+        },
+        {
+          "label": "Kết quả sau",
+          "x": 250,
+          "w": 33,
+          "y": 352
+        },
+        {
+          "label": "Xoá tìm kiếm",
+          "x": 287,
+          "w": 46,
+          "y": 352
+        }
+      ],
+      "overflowX": 38,
+      "inputCharsVisible": {
+        "fits": 18,
+        "total": 19,
+        "text": "Tìm trong kênh này…"
+      }
+    },
+    "errors": []
+  },
+  "gameEsc": {
+    "before": {
+      "modal": true,
+      "value": "hoa don",
+      "tinted": 2
+    },
+    "after": {
+      "modal": false,
+      "value": null,
+      "tinted": 0
+    },
+    "errors": []
+  },
+  "camera1280": {
+    "stage": {
+      "right": 892,
+      "bottom": 851
+    },
+    "button": {
+      "x": 614,
+      "right": 670,
+      "bottom": 283,
+      "insideStage": true
+    },
+    "badge": {
+      "x": 664,
+      "right": 677,
+      "bottom": 270,
+      "insideStage": true,
+      "clippedRightPx": 0
+    },
+    "errors": []
+  },
+  "camera900": {
+    "stage": {
+      "right": 833,
+      "bottom": 625
+    },
+    "button": {
+      "x": 391,
+      "right": 440,
+      "bottom": 313,
+      "insideStage": true
+    },
+    "badge": {
+      "x": 433,
+      "right": 446,
+      "bottom": 301,
+      "insideStage": true,
+      "clippedRightPx": 0
+    },
+    "errors": []
+  },
+  "camera480": {
+    "stage": {
+      "right": 413,
+      "bottom": 535
+    },
+    "button": {
+      "x": 307,
+      "right": 356,
+      "bottom": 439,
+      "insideStage": true
+    },
+    "badge": {
+      "x": 349,
+      "right": 362,
+      "bottom": 426,
+      "insideStage": true,
+      "clippedRightPx": 0
+    },
+    "errors": []
+  },
+  "camera375": {
+    "stage": {
+      "right": 307,
+      "bottom": 472
+    },
+    "button": {
+      "x": 143,
+      "right": 192,
+      "bottom": 535,
+      "insideStage": false
+    },
+    "badge": {
+      "x": 185,
+      "right": 198,
+      "bottom": 523,
+      "insideStage": false,
+      "clippedRightPx": 0
+    },
+    "errors": []
+  },
+  "userRowMatch": {
+    "before": "rgb(228, 236, 255)",
+    "after": [
+      {
+        "cls": "ai-office-game__chat-msg user",
+        "bg": "rgb(247, 248, 250)",
+        "shadow": "rgb(47, 98, 216) 3px 0px 0px 0px inset"
+      },
+      {
+        "cls": "ai-office-game__chat-msg agent",
+        "bg": "rgb(247, 248, 250)",
+        "shadow": "rgb(47, 98, 216) 3px 0px 0px 0px inset"
+      },
+      {
+        "cls": "ai-office-game__chat-msg agent",
+        "bg": "rgb(247, 248, 250)",
+        "shadow": "none"
+      }
+    ],
+    "errors": []
+  },
+  "interruptedTab": {
+    "ariaLabel": "Hội thoại chung — Bị gián đoạn",
+    "visibleText": "Hội thoại chungBị gián đoạn",
+    "titleAttr": null,
+    "alertCount": 0,
+    "hasTiepTuc": false,
+    "hasDaHieu": false,
+    "errors": []
+  }
+}

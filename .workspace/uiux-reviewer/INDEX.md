@@ -4,6 +4,15 @@ Cập nhật: 2026-12-01 · Branch `pre-v1.6-baseline` · Coordinator: `task-man
 Vai trò: rà UI/UX, **không sửa code**.
 Rev cuối đã rà: **`329fe9fe`** (Phase 3, 2 HIGH). Rev ZERO gần nhất: `a5424a6d`.
 
+## ▶ VÒNG CHỐT (2026-12-02) — `666c245e` → [phase3-verify.md](phase3-verify.md)
+
+- **P3-H1 ĐẠT**: pixel thật, fill `#b02a33`/glyph `#ffffff` = **6.51:1**; dark `#ff8289`/`#1d2430` = **6.54:1**. Badge `insideStage` ở 1280/900/480.
+- **P3-H2 ĐẠT về bề rộng** (122/166/136px, overflowX 0) **nhưng sinh P3-M5**: ở game 375 gõ xong, cụm nút `flex:0 0 auto` không co ⇒ **Xoá tràn 24px ngoài modal** (`v-game375-typed.png`).
+- **P3-M1 CHƯA ĐÓNG**: `stopPropagation` ở input không thắng capture-phase listener của game (`AIOfficeGame.tsx:581`). Click thật + Esc ⇒ modal vẫn đóng, 3/3 lượt. Test mới pass giả vì host là bubble, không phải capture.
+- **P3-L1 ĐÓNG** (`overlap.x = 0`). Dời nút Chat **ĐẠT** (badge in-stage 1280/900/480; 375 là P3-L2 có sẵn).
+- **Vẫn mở ở HEAD**: P3-M2 (row user mất nền), P3-L4 (nền tint 1.06:1), P3-M3 thiếu lối thoát (đã có tooltip nhưng chưa dismiss được). P3-M4 đóng phần copy.
+- **WIP trên cây chưa commit** (không tính vào HEAD): `chatRowMatchStyle` (M2/L4), `type="text" role="searchbox"` + "Xoá tìm" (L3/L5), reset query theo `gameThreadId`.
+
 ## ▶ PHASE 3 UIUX (2026-12-02) — `329fe9fe`
 
 **2 HIGH / 4 MEDIUM / 5 LOW**, chỉ 4 bề mặt mới của Phase 3 → [phase3-uiux.md](phase3-uiux.md)

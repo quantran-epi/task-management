@@ -1,0 +1,20 @@
+{
+  "escByUserClick": {
+    "before": {
+      "modal": true,
+      "value": "báo cáo",
+      "count": "2 kết quả",
+      "focused": "INPUT"
+    },
+    "after": {
+      "modal": false,
+      "value": null,
+      "count": null,
+      "tinted": 0
+    }
+  },
+  "escSecond": {
+    "modal": false
+  },
+  "errors": []
+}

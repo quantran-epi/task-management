@@ -1,0 +1,55 @@
+{
+  "badgeVsLabel": {
+    "text": {
+      "text": "💬 Chat",
+      "x": 622.109375,
+      "right": 662.40625,
+      "y": 265,
+      "bottom": 277
+    },
+    "badge": {
+      "x": 663.90625,
+      "right": 676.90625,
+      "y": 256.5,
+      "bottom": 269.5
+    },
+    "overlap": {
+      "x": 0,
+      "y": 4.5
+    },
+    "errors": []
+  },
+  "clip375": {
+    "bar": {
+      "x": 141,
+      "right": 295
+    },
+    "modal": {
+      "x": 130,
+      "right": 306
+    },
+    "clear": {
+      "x": 285,
+      "right": 330
+    },
+    "clearBeyondBar": 35,
+    "clearBeyondModal": 24,
+    "barOverflowX": 36,
+    "barH": 64,
+    "errors": []
+  },
+  "darkUserRow": {
+    "before": "rgb(30, 49, 86)",
+    "after": [
+      {
+        "cls": "ai-office-game__chat-msg user",
+        "bg": "rgb(23, 29, 39)"
+      },
+      {
+        "cls": "ai-office-game__chat-msg agent",
+        "bg": "rgb(23, 29, 39)"
+      }
+    ],
+    "errors": []
+  }
+}

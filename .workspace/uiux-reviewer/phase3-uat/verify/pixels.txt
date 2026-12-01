@@ -1,0 +1,2 @@
+light {"crop":[34,34],"radius":11.9,"fill":"#b02a33","glyph":[{"hex":"#ffffff","c":32,"ratio":6.51}],"worstGlyphContrast":6.51}
+dark {"crop":[34,34],"radius":11.9,"fill":"#ff8289","glyph":[{"hex":"#1d2430","c":32,"ratio":6.54}],"worstGlyphContrast":6.54}
