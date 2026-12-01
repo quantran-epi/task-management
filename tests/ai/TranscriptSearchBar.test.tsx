@@ -174,7 +174,7 @@ describe('TranscriptSearchBar — find in the transcript already on screen', () 
     // narrow host wrap the buttons below the input.
     render(<AiChatWidget {...props()} />);
     const input = searchBox();
-    expect(input.style.minWidth).toBe('120px');
+    expect(input.style.minWidth).toBe('84px');
     expect(input.style.flexGrow === '' || input.style.flexGrow === '1').toBe(true);
   });
 

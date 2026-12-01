@@ -2696,13 +2696,6 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
       <div className="ai-office-game__camera" role="group" aria-label="Điều khiển camera">
         <button type="button" onClick={cycleTime} title="Chuyển giờ: sáng → hoàng hôn → tối">🌗 Giờ</button>
         <span className={`ai-office-game__time-pill ${timePhase(envHour) === 'night' ? 'night' : ''}`} aria-label="Giờ và ánh sáng phòng">🕘 {clockLabel(envHour)} · {timeLabel(envHour)}</span>
-        <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('reset')} title="Overview">OV</button>
-        <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('left')} title="Xoay trái">↶</button>
-        <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('right')} title="Xoay phải">↷</button>
-        <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('zoom')} title="Zoom">+</button>
-        <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('kpi')} title="Bảng KPI">KPI</button>
-        <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('top')} title="Nhìn từ trên">Top</button>
-        <button type="button" onClick={() => { const id = hoverAgentId; if (id) window.__aiOfficeGame?.focusAgent(id); }} title="Focus agent (F)">F</button>
         {/* Cửa vào kênh chung. Badge đếm tin agent đến khi modal đóng. */}
         {/* D-12 tokens are ACCENTS: white digits on --info measure 1.81:1. The count badge uses
             the dedicated fill/ink pair that clears AA in both themes (pinned by tokens.test). */}
@@ -2710,7 +2703,7 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
           count={chatUnread}
           size="small"
           offset={[0, 6]}
-          style={{ backgroundColor: 'var(--badge-count-bg)', color: 'var(--badge-count-fg)' }}
+          countColors={{ background: 'var(--badge-count-bg)', color: 'var(--badge-count-fg)' }}
         >
           <button
             type="button"
@@ -2723,6 +2716,13 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
             }}
           >💬 Chat</button>
         </Badge>
+        <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('reset')} title="Overview">OV</button>
+        <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('left')} title="Xoay trái">↶</button>
+        <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('right')} title="Xoay phải">↷</button>
+        <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('zoom')} title="Zoom">+</button>
+        <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('kpi')} title="Bảng KPI">KPI</button>
+        <button type="button" onClick={() => window.__aiOfficeGame?.setCamera('top')} title="Nhìn từ trên">Top</button>
+        <button type="button" onClick={() => { const id = hoverAgentId; if (id) window.__aiOfficeGame?.focusAgent(id); }} title="Focus agent (F)">F</button>
         <span className="ai-office-game__hint">A/D · ←/→ xoay · kéo giữa/Shift+←→↑↓ pan · F focus · ⌘K lệnh CEO</span>
         {kpiCameraActive && (
           <span className="ai-office-game__camera-note" data-testid="kpi-camera-note" role="status">

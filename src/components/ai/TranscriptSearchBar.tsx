@@ -86,7 +86,7 @@ export function TranscriptSearchBar<T>({
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: 'var(--gap-4)',
+        gap: 'var(--gap-2)',
         // The bar lives in a 300px sidebar and in the game modal at 375px. Without wrapping,
         // the three buttons eat the row first and the input collapses to ~14px (measured).
         flexWrap: 'wrap',
@@ -116,8 +116,10 @@ export function TranscriptSearchBar<T>({
         style={{
           // A floor, so a narrow host wraps the buttons BELOW the input instead of shrinking the
           // input to unusable width. `minWidth: 0` was the bug: it let flex collapse to 14px.
-          flex: '1 1 160px',
-          minWidth: 120,
+          // The basis is 120px, not the floor: at 160px the buttons wrapped to a second line even
+          // in a 293px drawer, making the bar 72px tall where one row used to do (measured).
+          flex: '1 1 84px',
+          minWidth: 84,
           padding: '2px 6px',
           fontSize: 'var(--font-size-small)',
           border: `1px solid ${token.colorBorderSecondary}`,
@@ -126,16 +128,33 @@ export function TranscriptSearchBar<T>({
           color: token.colorText,
         }}
       />
+      {/* The count and the three buttons wrap as ONE unit. Left loose in the flex row, a narrow
+          host gave each of them its own line (measured: the bar grew to 96px tall) and the input
+          was still only ~122px — the affordances cost four rows and bought nothing. */}
       <span
-        data-testid="transcript-search-count"
-        aria-live="polite"
-        style={{ color: token.colorTextSecondary, whiteSpace: 'nowrap' }}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 'var(--gap-4)',
+          // `flex: 0 0 auto` + nowrap: the group is ONE flex item. Left shrinkable, a narrow host
+          // squeezed it below its content width and it wrapped INTERNALLY (measured at 375px:
+          // ↑↓ on one line, Xoá on the next). As a unit it either sits beside the input or drops
+          // to the next line whole.
+          flex: '0 0 auto',
+          flexWrap: 'nowrap',
+        }}
       >
-        {countLabel}
+        <span
+          data-testid="transcript-search-count"
+          aria-live="polite"
+          style={{ color: token.colorTextSecondary, whiteSpace: 'nowrap' }}
+        >
+          {countLabel}
+        </span>
+        <Button size="small" disabled={matches.length === 0} onClick={() => step(-1)} aria-label="Kết quả trước">↑</Button>
+        <Button size="small" disabled={matches.length === 0} onClick={() => step(1)} aria-label="Kết quả sau">↓</Button>
+        <Button size="small" disabled={value === ''} onClick={() => change('')} aria-label="Xoá tìm kiếm">Xoá</Button>
       </span>
-      <Button size="small" disabled={matches.length === 0} onClick={() => step(-1)} aria-label="Kết quả trước">↑</Button>
-      <Button size="small" disabled={matches.length === 0} onClick={() => step(1)} aria-label="Kết quả sau">↓</Button>
-      <Button size="small" disabled={value === ''} onClick={() => change('')} aria-label="Xoá tìm kiếm">Xoá</Button>
     </div>
   );
 }

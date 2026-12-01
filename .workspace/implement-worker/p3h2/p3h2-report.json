@@ -1,0 +1,49 @@
+{
+  "game375": {
+    "inputWidth": 122,
+    "inputHeight": 20,
+    "countWidth": 0,
+    "barWidth": 154,
+    "barHeight": 64,
+    "parentWidth": 176,
+    "overflowX": 0,
+    "barRows": 1,
+    "buttonsSameRowAsInput": false,
+    "errors": []
+  },
+  "drawer900": {
+    "inputWidth": 166,
+    "inputHeight": 20,
+    "countWidth": 0,
+    "barWidth": 198,
+    "barHeight": 64,
+    "parentWidth": 198,
+    "overflowX": 0,
+    "barRows": 1,
+    "buttonsSameRowAsInput": false
+  },
+  "drawer900Typed": {
+    "inputWidth": 166,
+    "inputHeight": 20,
+    "countWidth": 53,
+    "barWidth": 198,
+    "barHeight": 64,
+    "parentWidth": 198,
+    "overflowX": 0,
+    "barRows": 1,
+    "buttonsSameRowAsInput": false,
+    "countText": "2 kết quả",
+    "errors": []
+  },
+  "drawer1280": {
+    "inputWidth": 136,
+    "inputHeight": 20,
+    "countWidth": 0,
+    "barWidth": 293,
+    "barHeight": 40,
+    "parentWidth": 293,
+    "overflowX": 0,
+    "barRows": 1,
+    "buttonsSameRowAsInput": true
+  }
+}
