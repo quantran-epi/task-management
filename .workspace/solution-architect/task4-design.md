@@ -1,6 +1,14 @@
 # Task 4 — Design thi công: bọc scheduler (zero behavior change)
 
-## Rev 2 — sau review `3f544009`
+## Rev 3 — sau kiểm §4 (gate theo send path)
+
+| Finding | Sửa |
+|---|---|
+| §4 liệt kê theo trục owner ⇒ bỏ sót suite bấm Gửi | Thêm **§4.4** — 8 file đường dẫn thật (`tests/ai/AIChatDrawer*`, `tests/components/ai/…`, `tests/phase51/AIPopoutView.standalone`), 92/92 trên archive sạch |
+| 2 file phase51 có đỏ pre-existing | Ghi rõ loại trừ + rev đo `44702411` (§4.4) |
+| Số case trong bảng sẽ trôi | Bỏ hết số đếm, chỉ giữ file:line (§4.2, §4.3) |
+
+### Rev 2 — sau review `3f544009`
 
 | Finding | Sửa |
 |---|---|
@@ -181,8 +189,8 @@ export function assertConversationScope(type: ChatScopeType): void {
 | `one message primitive (37.1 §1.1)` | `teamRunCoordinator.test.ts:4987` |
 | `amend race (WR-04)` | `teamRunCoordinator.test.ts:6013` |
 | `Dispose — a live run ends in bounded time (D-11, D-18)` | `teamRunCoordinator.test.ts:4471` |
-| toàn bộ `tests/services/ai/office/scheduler.test.ts` (26 case) | `:13,39,61,86,108,136` + 20 |
-| toàn bộ `tests/services/ai/office/teamRunRegistry.test.ts` (7), `teamRunManager.test.ts` (9) | — |
+| toàn bộ `tests/services/ai/office/scheduler.test.ts` | `:13,39,61,86,108,136` |
+| toàn bộ `tests/services/ai/office/teamRunRegistry.test.ts`, `teamRunManager.test.ts` | — |
 | `drains every turn and writes nothing after the delete resolves` | `disposeMidRunDelete.test.ts:71` |
 | `stopAgent clears card, phase, and stops the attempt` | `approvalCardLifecycle.test.ts:89` |
 
@@ -190,15 +198,47 @@ export function assertConversationScope(type: ChatScopeType): void {
 
 | Test | File:line |
 |---|---|
-| toàn bộ `tests/ai/conversationRuntimeRegistry.test.ts` (52 case; trọng yếu `:90` FIFO, `:123` Stop khi prepare, `:332` releaseView giữ turn) | — |
+| toàn bộ `tests/ai/conversationRuntimeRegistry.test.ts` (trọng yếu `:90` FIFO, `:123` Stop khi prepare, `:332` releaseView giữ turn) | — |
 | `pagehide aborts every conversation with app-exit, then disposes team runs` | `tests/ai/chatTurnTeardown.test.tsx:13` |
 | `disposes every retained run with the app-exit cause on pagehide` | `tests/hooks/useTeamRunTeardown.test.ts:44` |
 | `renders a team capsule with the team icon and a confirmed global stop` | `tests/ai/ActiveAiTurnIndicator.test.tsx:82` |
 | `abortTab aborts only the named tab` + 3 case | `tests/ai/tabTurnRegistry.test.ts:36-74` |
-| toàn bộ `tests/ai/useChatTurn.test.tsx` (10 case) | — |
+| toàn bộ `tests/ai/useChatTurn.test.tsx` | — |
 
-**Gate:** implement-worker chạy đúng danh sách này (scoped, không `npm test` full). Đỏ ở nhóm nào ⇒
-dừng, không "sửa test cho xanh".
+### 4.4 Suite bấm Gửi qua `handleSendTurn` (guard đặt ở đây) — Rev 3
+
+Guard ở `AIChatDrawer.tsx:1591` nằm trong `handleSendTurn`, nên gate thật phải là **mọi suite render
+drawer rồi bấm nút "Gửi tin nhắn"**. Đo trên archive sạch tại HEAD: **92/92 xanh**.
+
+| File |
+|---|
+| `tests/ai/AIChatDrawer.test.tsx` |
+| `tests/ai/AIChatDrawerGroundedWiring.test.tsx` |
+| `tests/ai/AIChatDrawerIsolation.test.tsx` |
+| `tests/ai/AIChatDrawerRetry.test.tsx` |
+| `tests/ai/AIChatDrawerConventions.test.tsx` |
+| `tests/components/ai/AIChatDrawerNotification.test.ts` |
+| `tests/ai/__fixtures__/drawerPromptHarness.test.tsx` |
+| `tests/phase51/AIPopoutView.standalone.test.tsx` |
+
+**Vì sao có `AIPopoutView.standalone.test.tsx`:** `:73` set `scopeType=task` qua hash rồi `:222` bấm
+gửi — chính là nguồn unvalidated của MEDIUM-1. Nó là suite duy nhất chứng minh guard không chặn
+scope hợp lệ đến từ hash.
+
+**Loại trừ khỏi gate — 4 test đỏ pre-existing (Rev 3):**
+
+| File | Lý do |
+|---|---|
+| `tests/phase51/groundingSuppression.test.tsx` | 4 test đỏ **giống hệt** tại `44702411` (trước Task 2) và tại HEAD ⇒ không do wave. Đưa vào gate = worker thấy 4 đỏ và tưởng guard hỏng. |
+| `tests/phase51/standaloneAffordances.test.tsx` | cùng lý do, cùng rev đo. |
+
+Worker **không được sửa** 2 file này trong Task 4 (đó là việc riêng, chưa có chủ).
+
+**`AiChatWidget.test.tsx` không cần:** `AiChatWidget` nhận `onSubmit` prop (`src/components/ai/AiChatWidget.tsx:626`)
+và không import `AIChatDrawer` — nó không đi qua `handleSendTurn`, nên guard không ảnh hưởng.
+
+**Gate:** implement-worker chạy đúng danh sách này trên archive sạch (scoped, không `npm test` full).
+Đỏ ở nhóm nào ⇒ dừng, không "sửa test cho xanh".
 
 ---
 
@@ -334,6 +374,15 @@ sai). Ghi backlog; làm cùng lúc với validator thì mở task riêng.
 1. `turnOwner.ts` + `tests/ai/turnOwner.test.ts` → xanh.
 2. `tests/ai/turnOwner.structure.test.ts` (d1–d4, c1–c2) → **phải xanh trước khi sửa `src`** để
    chứng minh trạng thái hiện tại đã đúng bất biến.
-3. Guard ở `AIChatDrawer.tsx:1591` (send path) + `scopeType?` ở `useChatTurn.ts` → chạy lại §4.
+3. Guard ở `AIChatDrawer.tsx:1591` (send path) + `scopeType?` ở `useChatTurn.ts` → chạy lại §4,
+   **đặc biệt §4.4** (92/92 trên archive sạch).
 4. Comment pin ở `ActiveAiTurnIndicator.tsx:310` (§5.3).
 5. `npx tsc --noEmit` + eslint scoped + danh sách §4 (scoped, KHÔNG full suite).
+
+**Chạy trên archive sạch, không trên working tree.** Working tree có `src/components/ui/form.tsx`
+WIP của session khác (import `./native/classNames` + `./openidea/Input.module.css` không tồn tại) ⇒
+mọi suite render drawer fail ở transform và trông như guard hỏng. Recipe đã dùng để đo 92/92:
+`git archive HEAD` (src, tests, public, index.html, package.json, vite.config.ts, tsconfig.json,
+eslint.config.mjs, src-tauri, **`.github`**) + `cp -al node_modules` + symlink `knowledge-server`.
+Thiếu `.github` ⇒ `guardConfig.test.ts` ENOENT; dùng symlink `node_modules` thay `cp -al` ⇒ thiếu
+`pdf.worker`.
