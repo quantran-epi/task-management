@@ -113,6 +113,12 @@ export interface ChatTurnOutcome {
   content?: string;
   cancellationResult?: string;
   error?: ChatTurnErrorInfo;
+  /**
+   * Why an `aborted` outcome aborted. An abort RESOLVES this outcome (it does not throw), so the
+   * host's `.then` is the only place an app exit can be seen — and without this field it could
+   * not tell an app exit (an interruption worth reporting) from the user pressing Stop.
+   */
+  reason?: 'user-stop' | 'app-exit' | undefined;
 }
 
 export const POLICY_BLOCKED_TURN_ERROR: ChatTurnErrorInfo = {
@@ -155,7 +161,11 @@ export interface ChatTurnRuntimeDeps {
 export interface ChatTurnRuntime {
   start(request: ChatTurnRequest): Promise<ChatTurnOutcome>;
   retry(): Promise<ChatTurnOutcome>;
-  abort(): void;
+  /**
+   * Stop the turn. `reason` rides through to the `aborted` OUTCOME (which resolves rather than
+   * throws), so a host can tell an app exit from a user Stop. Defaults to `'user-stop'`.
+   */
+  abort(reason?: 'user-stop' | 'app-exit'): void;
   resolveApproval(approved: boolean): void;
   getStatus(): ChatTurnStatus;
   getToolLimitRounds(): number | null;
@@ -307,8 +317,12 @@ export function createChatTurnRuntime(deps: ChatTurnRuntimeDeps): ChatTurnRuntim
     resolver?.(approved);
   };
 
-  const abort = () => {
+  /** Why the CURRENT turn was aborted; read by every `phase: 'aborted'` return. */
+  let abortReason: 'user-stop' | 'app-exit' = 'user-stop';
+
+  const abort = (reason: 'user-stop' | 'app-exit' = 'user-stop') => {
     if (!running) return;
+    abortReason = reason;
     // Registry-first: every live tool task for this tab is cancelled by its real call id
     // before the local loop is aborted. Guard against re-entry so repeated Stop clicks do
     // not re-cancel tasks already settled.
@@ -386,7 +400,7 @@ export function createChatTurnRuntime(deps: ChatTurnRuntimeDeps): ChatTurnRuntim
         }
       }
       if (!isCurrent(turnId, turnController)) {
-        return { phase: 'aborted', requestId: turnId, userMessageId };
+        return { phase: 'aborted', requestId: turnId, userMessageId, reason: abortReason };
       }
       if (!userMessageId && request.persistUserMessage !== false) {
         const saved = await (pendingSave = deps.saveMessage(
@@ -399,7 +413,7 @@ export function createChatTurnRuntime(deps: ChatTurnRuntimeDeps): ChatTurnRuntim
 
       if (!isCurrent(turnId, turnController)) {
         publish('aborted');
-        return { phase: 'aborted', requestId: turnId, userMessageId };
+        return { phase: 'aborted', requestId: turnId, userMessageId, reason: abortReason };
       }
 
       let fullResponse = '';
@@ -638,7 +652,7 @@ export function createChatTurnRuntime(deps: ChatTurnRuntimeDeps): ChatTurnRuntim
 
       if (!isCurrent(turnId, turnController)) {
         publish('aborted');
-        return { phase: 'aborted', requestId: turnId, userMessageId };
+        return { phase: 'aborted', requestId: turnId, userMessageId, reason: abortReason };
       }
 
       if (declined) {
@@ -707,7 +721,7 @@ export function createChatTurnRuntime(deps: ChatTurnRuntimeDeps): ChatTurnRuntim
         deps.db
       ));
       if (!isCurrent(turnId, turnController)) {
-        return { phase: 'aborted', requestId: turnId, userMessageId };
+        return { phase: 'aborted', requestId: turnId, userMessageId, reason: abortReason };
       }
 
       publish('complete');
@@ -722,7 +736,7 @@ export function createChatTurnRuntime(deps: ChatTurnRuntimeDeps): ChatTurnRuntim
           deps.onAbort?.();
         }
         publish('aborted');
-        return { phase: 'aborted', requestId: turnId, userMessageId };
+        return { phase: 'aborted', requestId: turnId, userMessageId, reason: abortReason };
       }
       const error = classifyTurnError(err);
       publish('error');

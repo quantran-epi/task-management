@@ -1911,6 +1911,10 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
           tabRuntimesRef.current.patch(turnTabId, { retryUserMessageId: null });
         }
         setTurnRevision((prev) => prev + 1);
+        // An abort RESOLVES `{ phase: 'aborted' }` — it does not throw — so the common case
+        // (app exit while the turn is streaming) lands HERE, not in `.catch`. Keep the marker
+        // for an app exit; a user Stop is not an interruption and does clear it.
+        if (outcome.phase === 'aborted' && outcome.reason === 'app-exit') return;
         void clearOwnCheckpoint();
       })
       .catch((err) => {

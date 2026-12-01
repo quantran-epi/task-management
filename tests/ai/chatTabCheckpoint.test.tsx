@@ -7,6 +7,7 @@ import * as nineRouterTokenService from '../../src/services/ai/nineRouterTokenSe
 import * as orchestrator from '../../src/services/ai/aiOrchestratorLoop';
 import * as mcpClient from '../../src/services/ai/mcpClient';
 import * as graphitiMcpClient from '../../src/services/ai/graphitiMcpClient';
+import { conversationKeyForTab } from '../../src/components/ai/runtime/tabRuntimes';
 import {
   abortAllChatTurns,
   acquireSharedRegistry,
@@ -111,6 +112,41 @@ describe('chat tab checkpoint (app exit mid-turn)', () => {
       // Reporting only: no assistant row was fabricated to make the transcript look finished.
       const rows = await db.chatMessages.toArray();
       expect(rows.filter((row) => row.role === 'assistant')).toHaveLength(0);
+    } finally {
+      loop.mockRestore();
+    }
+  });
+
+  it('app exit while the turn is STREAMING (started, not preparing) still reports the cut', async () => {
+    // The path that matters most, and the one the older test could not reach: an abort of a turn
+    // already inside `start()` RESOLVES `{ phase: 'aborted' }` — it does not throw — so the host
+    // sees it in `.then`, not in `.catch`. An implementation that only guards the rejection path
+    // looks correct and still erases the marker in the common case.
+    const loop = hangForever();
+    try {
+      await getOrCreateActiveChatTab({ scopeKey: SCOPE_KEY, scopeType: 'global' }, db);
+      render(<AIChatDrawer open onClose={vi.fn()} db={db} activeScope={{ type: 'global' }} />);
+      await screen.findByTestId('ai-chat-widget');
+      await send('Việc đang stream thì app tắt');
+
+      // PROOF the turn really started: the runtime reports running. Aborting before this point
+      // would take the queue/prepare path (rejection) and prove nothing about the streaming path.
+      const registry = acquireSharedRegistry(db);
+      const key = conversationKeyForTab((await onlyTab()).id);
+      await waitFor(() => expect(registry.peek(key)?.isRunning()).toBe(true));
+
+      abortAllChatTurns('app-exit');
+      await awaitRetiredRegistries();
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
+
+      expect((await onlyTab()).checkpoint?.status, 'app-exit khi đang stream vẫn phải giữ marker').toBe('interrupted');
+
+      cleanup();
+      resetSharedRegistry('app-exit');
+      await awaitRetiredRegistries();
+      render(<AIChatDrawer open onClose={vi.fn()} db={db} activeScope={{ type: 'global' }} />);
+      const tab = await screen.findByRole('tab');
+      await waitFor(() => expect(tab.getAttribute('aria-label')).toContain('Bị gián đoạn'));
     } finally {
       loop.mockRestore();
     }

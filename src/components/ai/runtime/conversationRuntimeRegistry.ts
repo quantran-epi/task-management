@@ -433,7 +433,10 @@ export function createConversationRuntimeRegistry(
     }
     entry.dedupe.clear();
     entry.retryInFlight = null;
-    entry.runtime?.abort();
+    // The reason reaches the OUTCOME, not only the queue's rejection: an abort of a RUNNING turn
+    // resolves `{ phase: 'aborted' }` (it does not throw), so this is the only way the host can
+    // tell an app exit from a user Stop.
+    entry.runtime?.abort(reason);
     notify(entry);
   };
 
