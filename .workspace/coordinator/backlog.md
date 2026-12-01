@@ -647,3 +647,17 @@ Trong cùng một đợt sửa cluster 2, worker viết 2 comment **dẫn chứn
 Assert của cả hai đều đúng; chỉ lý do bịa. Loại lỗi này nguy hiểm vì nó làm người đọc sau tin một
 precedent không có thật. Quy tắc: comment giải thích phải kiểm được — không nêu file/test chưa grep,
 không "chắc là", không "same approach X".
+
+## Sweep D-10: wave-06 còn 11 vi phạm pre-existing (không sửa đêm nay)
+Sau khi `eedf45d2` sửa `ChatMessageBubble.tsx:1310` (`gap: 6` → `var(--gap-6)`), wave-05 sạch nhưng
+wave-06 còn **11 vi phạm** ở 2 file: `src/workbench/DocumentSetDetail.tsx` (gap/fontSize literals) và
+`src/workbench/toolwindows/UtilityToolPanel.tsx`. Provenance: lần chạm cuối `aed6444d` là ancestor của
+`44702411` ⇒ pre-existing. Ngoài phạm vi Task 3.18 (chỉ 1 dòng); mở task riêng khi có thời gian.
+
+## TaskDrawer timeout — chẩn đoán thật, không phải app treo
+`getAllByRole('button')` trong jsdom với drawer 595 node tốn **~270s** (tính accessible name cho từng
+node ⇒ `getComputedStyle` cascade nổ), trong khi `getAllByText` tốn 5ms. Đây là giới hạn jsdom, không
+phải component chậm. Fix `d5bf477c`: `querySelectorAll('button')` + filter theo `textContent` và
+`!aria-label`, assert `toHaveLength(1)` trước click; timeout 90000→20000. Đo sau fix: **3.4s, 11 pass +
+1 skip**. Bẫy phụ: `TaskDrawerPlanning` có preset trùng nhãn `2h`/`+30m` nhưng mang aria-label `Plan …`
+⇒ lọc theo aria-label là bắt buộc.
