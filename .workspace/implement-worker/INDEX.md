@@ -22,11 +22,11 @@ Chi tiết + bài học: [`session-2026-12-01.md`](session-2026-12-01.md).
 
 ## Việc còn mở (ưu tiên từ trên xuống)
 
-1. **Composer clear-text trước guard** — `ChatInputBar.handleSend` clear **rồi** mới `onSubmit` ⇒
-   mọi lần bị từ chối là mất text. Chưa quyết cách sửa (ảnh hưởng toàn drawer).
-2. ~107 factory object-literal `vi.mock` (lớp 3, `test-cleanup-round.md`) — chưa sửa.
-3. Case bị xoá trong `test-cleanup-round.md` chờ coordinator chốt.
-4. Các commit trên **chưa push**.
+1. ~107 factory object-literal `vi.mock` (lớp 3, `test-cleanup-round.md`) — chưa sửa.
+2. Case bị xoá trong `test-cleanup-round.md` chờ coordinator chốt.
+3. RefusedSendError race trong `AIChatDrawer` chưa có test trực tiếp (đã chặn code, chi tiết §6
+   session file). Muốn pin phải mock `buildTurn` song song với user gõ mới.
+4. Chờ coordinator giao `DESIGN-PHASE3.md`.
 
 
 ## Trạng thái
