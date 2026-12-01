@@ -849,3 +849,18 @@ nó không thể đạt được bằng từ vựng chung của câu hỏi.
 375/900/1280: 💬 Chat + badge vẫn `insideStage`, 0 control ngoài stage. tsc 0, eslint 0, flowV3 6/6.
 
 Side effect worker báo: 1680 gọn hơn (4→3 hàng nút). Không hồi quy.
+
+
+## ĐĨA: nguyên nhân thật là Chrome shard trong $TMPDIR (2026-12-02, `45259b0f`)
+`du -shx "$TMPDIR"` = 21GB; `find $TMPDIR -maxdepth 2 -type d -name client` = **1 528 thư mục / 20.6GB**.
+Mỗi lần Chrome headless tạo một `<random>/client` ~12MB. Dọn xong: 1.34GB → **22.7GB** free.
+
+**Vì sao mọi lần dò trước trượt:** `$TMPDIR` trên macOS là `/private/var/folders/.../T`, KHÔNG phải
+`/tmp`; watchdog chỉ quét `/tmp -name 'x[0-9]*'`. Ba lần reviewer báo "/tmp bị xoá giữa lúc chạy" nhiều
+khả năng là hệ quả: đĩa cạn ⇒ Chrome tự dọn cache vùng tạm.
+
+**Đã sửa:** watchdog dọn `find "${TMPDIR:-/tmp}" -maxdepth 2 -type d -name client -mtime +1`, chỉ khi
+đĩa > 4GB. Ghi vào `scripts/TELEGRAM_BRIDGE.md` mục Chính sách đĩa.
+
+**Luật:** trước khi kết luận "đĩa thấp do repo/export", luôn chạy `du -shx "$TMPDIR"` trước. Đo bằng
+`df -k /`, không `du` trên hardlink.
