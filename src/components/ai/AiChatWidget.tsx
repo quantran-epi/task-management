@@ -500,6 +500,8 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
           rows={messages}
           getText={transcriptRowText}
           getId={transcriptRowId}
+          value={searchQuery}
+          activeMatchId={searchMatchId}
           onQueryChange={(next) => { setSearchQuery(next); setSearchMatchId(null); }}
           onActiveMatchChange={setSearchMatchId}
         />

@@ -387,9 +387,11 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
   });
 
   // A match belongs to the channel that produced it; switching channels must not leave a stale
-  // target behind (its row may not even exist there).
+  // target behind (its row may not even exist there). The query clears too: the bar unmounts on
+  // an empty channel, so leaving the query set would tint rows with no box on screen showing it.
   useEffect(() => {
     setChatSearchMatchId(null);
+    setChatSearchQuery('');
   }, [chatChannel]);
 
   // A search jump is a one-shot viewport action: it does not touch `followingRef`-style state,
@@ -2834,6 +2836,8 @@ export function AIOfficeGame({ db = defaultDb }: AIOfficeGameProps) {
               rows={chatHistory[chatChannel] ?? []}
               getText={gameChatRowText}
               getId={gameChatRowId}
+              value={chatSearchQuery}
+              activeMatchId={chatSearchMatchId}
               onQueryChange={(next) => { setChatSearchQuery(next); setChatSearchMatchId(null); }}
               onActiveMatchChange={setChatSearchMatchId}
               placeholder="Tìm trong kênh này…"

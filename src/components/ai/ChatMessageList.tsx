@@ -11,7 +11,7 @@ import type { AgentRunStatus } from '../../types/aiOffice';
 import type { MessageSeenEntry } from '../../types/teamChat';
 import { InlineApiErrorCard } from './InlineApiErrorCard';
 import { IntentRoutingPrompt } from './grounded/IntentRoutingPrompt';
-import { normalizeVietnamese } from '../../utils/bm25';
+import { findMatchingIds } from '../../utils/bm25';
 
 export interface PendingConfirmationInfo {
   toolName: string;
@@ -136,15 +136,11 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = React.memo(({
 
   // Q1a: which rows match the search. `null` = no search. Used only for tinting — the rendered
   // list stays the full `messages`, so nothing above (scroll pinning, IntersectionObserver,
-  // read cursor) can change behaviour because a search is active.
+  // read cursor) can change behaviour because a search is active. The matcher is the same one
+  // the game chat uses, so the two surfaces cannot disagree about what counts as a match.
   const searchMatches = useMemo(() => {
-    const needle = searchQuery ? normalizeVietnamese(searchQuery) : '';
-    if (!needle) return null;
-    const ids = new Set<string>();
-    for (const msg of messages) {
-      if (msg.content && normalizeVietnamese(msg.content).includes(needle)) ids.add(msg.id);
-    }
-    return ids;
+    if (!searchQuery?.trim()) return null;
+    return new Set(findMatchingIds(messages, searchQuery, { getText: (msg) => msg.content, getId: (msg) => msg.id }));
   }, [messages, searchQuery]);
 
   /**

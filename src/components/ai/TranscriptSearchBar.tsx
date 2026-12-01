@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Button, useAntdToken } from '../ui';
 import { findMatchingIds } from '../../utils/bm25';
 
@@ -7,6 +7,10 @@ export interface TranscriptSearchBarProps<T> {
   rows: readonly T[];
   getText: (row: T) => string | undefined;
   getId: (row: T) => string | undefined;
+  /** Controlled: the host owns the text, because it also owns the highlight it drives. */
+  value: string;
+  /** Controlled: the host owns which match is active, for the same reason. */
+  activeMatchId: string | null;
   /** `''` when cleared. The list only highlights — it never filters the rows. */
   onQueryChange: (query: string) => void;
   /** The row to scroll to, or null when nothing is selected. */
@@ -24,6 +28,11 @@ export interface TranscriptSearchBarProps<T> {
  * read cursor keep working. Generic over the row shape because the three surfaces have three
  * different row types (`ChatMessage` vs the game's projected `GameChatMessage`).
  *
+ * Fully controlled (query AND active match) on purpose: an uncontrolled query would be a second
+ * source of truth beside the host's highlight, and the two drift the moment the host resets the
+ * search — e.g. when the game switches channel under an empty transcript, where this bar unmounts
+ * while the host's state survives.
+ *
  * Sits above the list, never inside it: the list root is both the scroll container and the
  * IntersectionObserver root, and growing it would change what counts as visible.
  */
@@ -31,24 +40,24 @@ export function TranscriptSearchBar<T>({
   rows,
   getText,
   getId,
+  value,
+  activeMatchId,
   onQueryChange,
   onActiveMatchChange,
   placeholder = 'Tìm trong hội thoại…',
   ariaLabel = 'Tìm trong hội thoại',
 }: TranscriptSearchBarProps<T>): React.ReactElement {
   const { token } = useAntdToken();
-  const [query, setQuery] = useState('');
-  // Index into `matches`; -1 = nothing selected yet.
-  const [active, setActive] = useState(-1);
 
   const matches = useMemo(
-    () => findMatchingIds(rows, query, { getText, getId }),
-    [rows, query, getText, getId]
+    () => findMatchingIds(rows, value, { getText, getId }),
+    [rows, value, getText, getId]
   );
 
+  // Derived, never stored: the host's id is the only answer to "which match am I on".
+  const active = activeMatchId ? matches.indexOf(activeMatchId) : -1;
+
   const change = (next: string) => {
-    setQuery(next);
-    setActive(-1);
     onQueryChange(next);
     onActiveMatchChange(null);
   };
@@ -60,11 +69,10 @@ export function TranscriptSearchBar<T>({
       active < 0
         ? delta === 1 ? 0 : matches.length - 1
         : (active + delta + matches.length) % matches.length;
-    setActive(next);
     onActiveMatchChange(matches[next] ?? null);
   };
 
-  const countLabel = query.trim() === ''
+  const countLabel = value.trim() === ''
     ? ''
     : matches.length === 0
       ? 'Không tìm thấy'
@@ -87,7 +95,7 @@ export function TranscriptSearchBar<T>({
         type="search"
         aria-label={ariaLabel}
         placeholder={placeholder}
-        value={query}
+        value={value}
         onChange={(event) => change(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
@@ -117,7 +125,7 @@ export function TranscriptSearchBar<T>({
       </span>
       <Button size="small" disabled={matches.length === 0} onClick={() => step(-1)} aria-label="Kết quả trước">↑</Button>
       <Button size="small" disabled={matches.length === 0} onClick={() => step(1)} aria-label="Kết quả sau">↓</Button>
-      <Button size="small" disabled={query === ''} onClick={() => change('')} aria-label="Xoá tìm kiếm">Xoá</Button>
+      <Button size="small" disabled={value === ''} onClick={() => change('')} aria-label="Xoá tìm kiếm">Xoá</Button>
     </div>
   );
 }

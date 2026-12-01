@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import React from 'react';
 import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 import { AiChatWidget, type AiChatWidgetProps, type AiChatToolboxProps } from '../../src/components/ai/AiChatWidget';
 import type { ChatMessage } from '../../src/types/models';
 import * as chatRepo from '../../src/db/repositories/chatRepo';
+import { TranscriptSearchBar } from '../../src/components/ai/TranscriptSearchBar';
 
 /**
  * Q1a (DESIGN-PHASE3 §3.2): find-in-transcript is a HIGHLIGHT over rows already in props, never a
@@ -148,5 +150,40 @@ describe('TranscriptSearchBar — find in the transcript already on screen', () 
   it('renders no search bar for an empty transcript', () => {
     render(<AiChatWidget {...props({ messages: [] })} />);
     expect(screen.queryByTestId('transcript-search-bar')).toBeNull();
+  });
+
+  it('the host owns the text — it is a controlled input, not a second source of truth', () => {
+    // The bar must show exactly what the host says. An uncontrolled input would keep its own
+    // copy, and the host resetting the search (game channel switch) would leave the two apart.
+    function Host() {
+      const [value, setValue] = React.useState('hoa don');
+      return (
+        <>
+          <button type="button" onClick={() => setValue('')}>host-reset</button>
+          <span data-testid="host-value">{value}</span>
+          <TranscriptSearchBar
+            rows={MESSAGES}
+            getText={(msg) => msg.content}
+            getId={(msg) => msg.id}
+            value={value}
+            activeMatchId={null}
+            onQueryChange={setValue}
+            onActiveMatchChange={() => {}}
+          />
+        </>
+      );
+    }
+    render(<Host />);
+    expect(searchBox().value).toBe('hoa don');
+    expect(count()).toBe('2 kết quả');
+
+    // Host resets: the input follows, without the user touching it.
+    fireEvent.click(screen.getByRole('button', { name: 'host-reset' }));
+    expect(searchBox().value).toBe('');
+    expect(count()).toBe('');
+
+    // And the user's typing flows back to the host.
+    fireEvent.change(searchBox(), { target: { value: 'báo cáo' } });
+    expect(screen.getByTestId('host-value').textContent).toBe('báo cáo');
   });
 });
