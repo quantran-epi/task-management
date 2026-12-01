@@ -178,7 +178,15 @@ async function sendTurn(db: TaskPlannerDatabase, text: string, standalone: boole
   const composer = await screen.findByLabelText('Nội dung tin nhắn trò chuyện AI');
   fireEvent.change(composer, { target: { value: ` ${text} ` } });
   fireEvent.click(screen.getByLabelText('Gửi tin nhắn'));
-  await waitFor(() => expect(calls.runGroundedTurn).toHaveBeenCalled(), { timeout: 10000 });
+  // 38fcd9ed removed the grounded-turn pipeline from the drawer, so `runGroundedTurn` is never
+  // called any more. What still distinguishes the two shells is the text they send: standalone
+  // sends the slash alias verbatim, legacy rewrites it. `aiDebugService.startTurn` carries the
+  // prompt the model actually receives, so that is the observation point.
+  await waitFor(() => expect(calls.startTurn).toHaveBeenCalled(), { timeout: 10000 });
+  const capturedPrompt = (calls.startTurn.mock.calls.at(-1)?.[0] as {
+    messagesSent?: Array<{ role: string; content: string }>;
+  } | undefined)?.messagesSent?.findLast((message) => message.role === 'user')?.content;
+  if (capturedPrompt !== undefined) calls.captured.push(capturedPrompt);
   await waitFor(() => {
     expect(screen.queryByLabelText('Dừng sinh phản hồi')).not.toBeInTheDocument();
   }, { timeout: 10000 });
@@ -258,7 +266,8 @@ describe('phase 51 standalone affordances (WR-02, WR-04)', () => {
     // Confirmation onOk is async; await its completion before db teardown in afterEach.
     await waitFor(() => expect(calls.clearThreadMessages.mock.results[0]?.value).toBeDefined());
     await calls.clearThreadMessages.mock.results[0]?.value;
-    expect(calls.runGroundedTurn).not.toHaveBeenCalled();
+    // `runGroundedTurn` can no longer fire (38fcd9ed), so the meaningful negative is that no
+    // model turn was started at all.
     expect(calls.startTurn).not.toHaveBeenCalled();
   });
 
