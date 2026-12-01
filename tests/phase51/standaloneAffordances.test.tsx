@@ -175,11 +175,11 @@ async function sendTurn(db: TaskPlannerDatabase, text: string, standalone: boole
       isStandaloneChat={standalone}
     />
   );
-  // Prefer `sendOnFreshDb` below in loop cases: reusing one database across drawer mounts is a
-  // race, not a contract of this suite. The remounted drawer hydrates its durable tabs
-  // asynchronously; a send fired before that settles returns early at `if (!threadId) return;`
-  // in `AIChatDrawer.tsx`. Once the drawer has hydrated, the same send succeeds (measured), so
-  // this is a harness timing hazard rather than a lost-message bug.
+  // Prefer `sendOnFreshDb` below in loop cases. A second mount over the same database opens with
+  // the durable runtime's empty draft, so the send button is `disabled` and a click in that
+  // window is a no-op — see the reseed pin at the bottom of this file for the measured trace.
+  // This helper only needs one send that lands, not the remount behaviour, so it stays on a
+  // database that has never been mounted before.
   const composer = await screen.findByLabelText('Nội dung tin nhắn trò chuyện AI');
   fireEvent.change(composer, { target: { value: ` ${text} ` } });
   fireEvent.click(screen.getByLabelText('Gửi tin nhắn'));
@@ -236,9 +236,10 @@ describe('phase 51 standalone affordances (WR-02, WR-04)', () => {
 
   /**
    * One send on its own database. This case is about alias rewriting, not about how many sends
-   * one database survives: reusing a single db across drawer mounts hits the pre-existing
-   * `if (!threadId) return;` dead end in `AIChatDrawer.tsx` (see the pin below) and the send
-   * silently disappears. Giving each send a fresh db keeps that unrelated bug out of the assert.
+   * one database survives: each loop turn mounts the drawer again, and a remount over a database
+   * whose runtime the module-global tab registry still holds is a separate situation in which the
+   * send button is briefly `disabled` (pinned at the bottom of this file). A database that has
+   * never been mounted keeps that situation out of the assert.
    */
   const sendOnFreshDb = async (text: string, standalone: boolean): Promise<string | undefined> => {
     const name = `standaloneAlias_${generateId()}`;
@@ -289,6 +290,85 @@ describe('phase 51 standalone affordances (WR-02, WR-04)', () => {
     // model turn was started at all.
     expect(calls.startTurn).not.toHaveBeenCalled();
   });
+
+  /**
+   * Pin: a click in the post-remount window sends nothing. Measured mechanism (probe log, this
+   * suite's harness): mounting over a database that already has a durable tab renders first under
+   * the provisional `default` tab id, so `onDraftChange` stores the typed text in
+   * `unseededDraft`. Once the durable tab list resolves, the seed effect at
+   * `AIChatDrawer.tsx:959-986` adopts the real tab id and patches that draft into the runtime —
+   * but the composer is fed `activeRuntime.draft`, which is still `''` on the render right after
+   * adoption. The textarea blanks, the send button goes `disabled`, and a click in that window is
+   * a no-op. The typed text is not lost: the patch restores it a render later (recorded below as
+   * `recovered`), so this is a dropped click, not a lost draft.
+   *
+   * Current behaviour, not a contract. Asserting the drop keeps it visible: closing the window
+   * turns this case red, which is the signal to re-record rather than silently inherit it.
+   */
+  const composerEl = () =>
+    document.querySelector('[aria-label="Nội dung tin nhắn trò chuyện AI"]') as HTMLTextAreaElement | null;
+
+  it('drops a send clicked during the post-remount draft reseed on the same db', async () => {
+    const cycles: Array<{
+      typed: string;
+      disabled: boolean;
+      sent: boolean;
+      recovered: string;
+      wrote: number;
+    }> = [];
+
+    for (let i = 0; i < 6; i++) {
+      render(
+        <AIChatDrawer
+          open
+          onClose={vi.fn()}
+          db={db}
+          activeScope={{ type: 'global' }}
+          isStandaloneChat
+        />
+      );
+      const composer = await screen.findByLabelText('Nội dung tin nhắn trò chuyện AI');
+      const before = await db.chatMessages.count();
+      const typed = ` /plan${i} `;
+      fireEvent.change(composer, { target: { value: typed } });
+      // Click in the same tick as the typing: any await here lets the seed effect land first and
+      // closes the window. The button is queried fresh because React can replace it mid-render.
+      const send = document.querySelector('[aria-label="Gửi tin nhắn"]') as HTMLButtonElement | null;
+      const disabled = send?.disabled ?? true;
+      if (send) fireEvent.click(send);
+
+      await waitFor(
+        () => {
+          expect(calls.startTurn.mock.calls.length > 0 || (composerEl()?.value ?? '') !== '').toBe(true);
+        },
+        { timeout: 10000 }
+      );
+      cycles.push({
+        typed,
+        disabled,
+        sent: calls.startTurn.mock.calls.length > 0,
+        recovered: composerEl()?.value ?? '',
+        wrote: (await db.chatMessages.count()) - before,
+      });
+      calls.startTurn.mockClear();
+      await waitFor(() => expect(screen.queryByLabelText('Dừng sinh phản hồi')).not.toBeInTheDocument(), {
+        timeout: 10000,
+      });
+      cleanup();
+    }
+
+    const dropped = cycles.filter((cycle) => !cycle.sent);
+    expect(dropped.length).toBeGreaterThan(0);
+    expect(cycles.filter((cycle) => cycle.sent).length).toBeGreaterThan(0);
+    for (const cycle of dropped) {
+      // The click landed on a disabled button: nothing was submitted…
+      expect(cycle.disabled).toBe(true);
+      // …no transcript row was written for it…
+      expect(cycle.wrote).toBe(0);
+      // …and the typed text comes back, so the cost is a dropped click, not lost input.
+      expect(cycle.recovered).toBe(cycle.typed);
+    }
+  }, 60000);
 
   it('ScopeChipsBar readOnly=false giữ chip tương tác và edit icon', async () => {
     const onEditScope = vi.fn();
