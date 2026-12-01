@@ -147,6 +147,19 @@ alias: mount(closed) → open → close → open  ⇒ viewsOf = ['surface'] su�
 - Structure pin: 0 writer `chatMessages`/`teamMessages` mới, 0 consumer registry mới (`turnOwner.structure`, `chatDlp.structure`, `tableListParity` 20/20).
 - `tsc` sạch trên export (không còn lỗi `form.tsx` vì export lấy từ HEAD), eslint sạch trên 10 file thay đổi.
 
+## Phân loại 4 MEDIUM — bug thật vs chỉ là hiệu quả
+
+Đo lại 2026-12-02 trên cây có đợt sửa `62397364..e6d16d0c`. Tiêu chí "bug thật": có đường người dùng đi tới, và hệ quả nằm trong dữ liệu hoặc thông tin người dùng nhìn thấy. "Hiệu quả": chỉ tốn CPU/round-trip, không đổi kết quả.
+
+| MEDIUM | Loại | Bằng chứng | Bắt buộc trước production? |
+|---|---|---|---|
+| **M-1 cursor thiếu transaction** | **BUG THẬT** (đã có code sửa `f563629d`, nhưng **test chưa chứng minh**) | Đua thật: 2 advance đối nghịch thứ tự ⇒ **20/20** lượt cursor lùi; badge đếm lại tin đã đọc. Mutation bỏ `db.transaction` ⇒ test hiện tại **vẫn xanh 3/3** (case advance tuần tự tăng dần không tạo được đua) | **CÓ** — bắt buộc viết lại test theo hình dạng đua; xem [phase3-fix-checklist.md](phase3-fix-checklist.md) M4/M4′ |
+| **M-2 alias game-modal không re-add** | **BUG THẬT nhưng hệ quả chưa tới người dùng** | `viewsOf` rỗng ở mọi bước (đo mount→open→close→open). Hôm nay 0 consumer eviction theo `viewsOf`; `AIChatDrawer.tsx:1588` chỉ đọc `viewsOf` để patch card đang park — không dính game | Đã sửa (`e6d16d0c`) + mutation M5 đỏ. Nếu hoãn thì phải ghi trần: mọi logic eviction tương lai sẽ sai. **Nên giữ trong đợt** vì 6 dòng |
+| **M-3 refusal để user row mồ côi** | **BUG THẬT (mức dữ liệu), pre-existing** | Đo: gửi khi thiếu key ⇒ 1 user row; thêm key rồi gửi lại ⇒ **2 row trùng** + 1 assistant row (`RR1..RR3`). Row mồ côi vào cả backup | **KHÔNG chặn** (không mất dữ liệu, chỉ thừa). Nhưng đây là "spam dữ liệu người dùng thấy" — sửa rẻ: chỉ tạo eager row sau khi prelude admit, hoặc xoá row khi `RefusedSendError`. Đề nghị đưa vào backlog gần, không phải release-blocker |
+| **M-4 retry không ghi checkpoint** | **BUG THẬT (thiếu tính năng), cùng họ BLOCKER** | Đo: turn 1 lỗi, bấm "Thử lại", app-exit giữa retry ⇒ checkpoint `undefined`, remount label `— Lỗi`, không có "Bị gián đoạn" (`RT1..RT3`). Label còn hiện `— Lỗi` **suốt lúc retry đang chạy** (`RL2`) vì `.then` clear `error` chỉ ở send path, `handleRetry` không clear | **KHÔNG chặn** nhưng phải sửa **cùng đợt BLOCKER**: bản sửa dùng helper chung `markCheckpoint`/`clearOwnCheckpoint`; retry bỏ qua đúng chỗ đó thì lỗ hổng còn nguyên hình dạng cũ. Đề nghị: đưa retry qua cùng helper, 1 case "app-exit giữa retry ⇒ badge" |
+
+**Tóm lại để coordinator chốt:** bắt buộc sửa trước production = **M-1 (test), M-4 (code, cùng đợt)**. M-2 đã xong. M-3 = backlog gần, không chặn.
+
 ## Điều kiện trả lại (đề nghị)
 
 1. BLOCKER-1 phải sửa **trước khi** coi bước 3 "XONG"; kèm 1 assert "sau app-exit + 300ms, checkpoint vẫn còn" (mutation: bỏ `reason` check ⇒ đỏ).

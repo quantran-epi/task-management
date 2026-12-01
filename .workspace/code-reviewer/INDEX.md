@@ -11,6 +11,8 @@ Cập nhật: 2026-12-01 · Branch `pre-v1.6-baseline` · Coordinator: `task-man
 - **MEDIUM**: cursor `advanceGameChatCursor` read-modify-write không transaction ⇒ lùi được (40/40 lượt đua); alias `game-modal` không được thêm lại sau close (close→reopen ⇒ `viewsOf` rỗng); refusal để lại user row mồ côi + gửi lại sinh row trùng; retry không ghi checkpoint.
 - **Trả lời 5 điểm worker nêu**: #1 (logRef null) **không tái hiện** — ref có ngay commit mở modal, đo 0 scroll event vẫn ghi đúng; #2 chi phí thật 18.47ms/2000 row và **chỉ khi có query**, đáng sửa là tính trùng 2 lần (LOW-2); #3 `isAfter` đúng, bug nằm ở concurrency; #4 cascade **đúng, cả hai trong transaction**; #5 admission **không nhánh nào giữ draft vĩnh viễn**.
 - Số đo: 49/49 (8 suite Phase 3 ×2), 50/50 game, 27/27 list/widget, 20/20 structure; `tsc` rc=0, eslint rc=0 trên export HEAD.
+- **Phân loại 4 MEDIUM** (mục mới trong doc): bắt buộc sửa = M-1 cursor (viết lại test đua — case hiện tại **xanh kể cả khi bỏ transaction**, đo 3/3) và M-4 retry (cùng đợt vì dùng chung helper checkpoint). M-2 đã sửa `e6d16d0c`. M-3 refusal row mồ côi = backlog gần.
+- **Checklist nghiệm thu đợt sửa**: [phase3-fix-checklist.md](phase3-fix-checklist.md) — đo trên cây sửa `62397364..e6d16d0c`: 61/61 + `tsc` rc=0; mutation M1/M2/M3/M5 **đỏ đúng**; **M4 xanh ⇒ test MEDIUM-1 không có răng** (probe đua đúng hình dạng: 20/20 lùi).
 
 ---
 
