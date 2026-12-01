@@ -3,7 +3,6 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import { AIChatDrawer } from '../../src/components/ai/AIChatDrawer';
 import { TaskPlannerDatabase } from '../../src/db';
 import { getOrCreateActiveChatTab } from '../../src/db/repositories/chatTabRepo';
-import * as nineRouterClient from '../../src/services/ai/nineRouterClient';
 import * as nineRouterTokenService from '../../src/services/ai/nineRouterTokenService';
 import * as orchestrator from '../../src/services/ai/aiOrchestratorLoop';
 import * as mcpClient from '../../src/services/ai/mcpClient';
@@ -122,7 +121,7 @@ describe('chat tab checkpoint (app exit mid-turn)', () => {
       await getOrCreateActiveChatTab({ scopeKey: SCOPE_KEY, scopeType: 'global' }, db);
       render(<AIChatDrawer open onClose={vi.fn()} db={db} activeScope={{ type: 'global' }} />);
       await screen.findByTestId('ai-chat-widget');
-      submitSpy.mockImplementationOnce(((...args) => {
+      submitSpy.mockImplementationOnce((() => {
         // Read the durable row the instant the turn is admitted.
         return db.chatTabs.toArray().then((tabs) => {
           checkpointAtSubmit = tabs[0]?.checkpoint?.status;
