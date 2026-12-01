@@ -3,8 +3,51 @@
 > **Mở lại session → đọc file này trước.** Nhật ký chi tiết phiên gần nhất:
 > [`session-2026-12-01.md`](session-2026-12-01.md) — commit, việc còn mở, bài học, bước tiếp theo.
 
-Cập nhật: 2026-12-01 · Branch `pre-v1.6-baseline` · Coordinator: `task-management-67`
-HEAD lúc đóng session: `34741d7d` · Thay đổi mới nhất của tôi: `b9cd4448`
+Cập nhật: 2026-12-02 · Branch `pre-v1.6-baseline` · Coordinator: `task-management-67`
+HEAD lúc đóng session: `61ee65f9` · Phase 3 code xong, chờ reviewer độc lập
+
+## Phase 3 (routing · lifecycle · cursor · badge · search) — CODE XONG 2026-12-02
+
+DESIGN: `.planning/quick/261201-t2a-…/DESIGN-PHASE3.md` — trạng thái từng bước ghi ở **§9.1**.
+
+| # | Bước | Commit | Số đo trên export sạch |
+|---|---|---|---|
+| 1 | P2-routing T1/T2/T3 (test-only) | `2c8e0619` | 213/213 (structure + coordinator) |
+| 2 | P2-leak — game `releaseView` | `111222d8` | `gameViewRelease` 5/5 |
+| 3 | P1-durability — `ChatTab.checkpoint` | `15b7e635` (+`2cc963cb`) | `chatTabCheckpoint` 5/5 |
+| 4a | `id?` vào projection game | `540ab882` | projection 4/4 |
+| 4b | Cursor trong `settings` KV (không phải bảng V34 — §11.1) | `deae3f34` | `gameChatCursor` 7/7 |
+| 5 | Badge + ghi vị trí đọc (`useGameChatUnread`) | `c0895a53` | cursor+unread+projection 21/21 |
+| 6 | `TranscriptSearchBar` drawer+team (Q1a) | `16e7fb14` | search 7/7, +list/widget 54/54 |
+| 7 | Ô tìm per-channel trong game (Q1b) | `6bc31fd3` | 80/80 |
+| — | Tự rà diff: 3 lỗi + unhandled rejection | `6a0b4d0b` `d717e8f0` `97ac3458` | 113/113 |
+| — | Comment deps cố ý | `61ee65f9` | tsc/eslint 0 |
+| 8 | **UAT U1–U3** | — | **CHƯA LÀM** |
+
+**Bốn lỗi tôi tự tìm khi rà diff (đừng để reviewer phải tìm lại):**
+1. `ChatMessageList` chép logic so khớp thay vì dùng chung `findMatchingIds` ⇒ hai định nghĩa "khớp".
+2. `TranscriptSearchBar` vừa controlled vừa giữ state nội bộ ⇒ **bug thật**: game đổi kênh làm bar
+   unmount/remount mang giá trị cũ. Giờ fully controlled (`value` + `activeMatchId`).
+3. `AIOfficeGame` reset match khi đổi kênh nhưng không reset query ⇒ tô row không có ô tìm nào hiện.
+4. `useGameChatUnread`: promise không `.catch` ⇒ `unhandledrejection` khi unmount đóng DB.
+
+**Vì sao 4b dùng `settings` KV:** đã round-trip backup + đã mirror SQLite ⇒ 0 schema, 0 Rust
+allowlist. Giá: không cascade tự động ⇒ 2 chỗ xoá tường minh (`clearGameChatThread`, `deleteTeam`),
+cả hai có test.
+
+**8 ca đỏ pre-existing** (đo trên export `git archive HEAD` thuần, đúng tên + đúng số; coordinator
+đã kiểm độc lập 4/8 ở baseline):
+`AIChatDrawerGroundedWiring > repeated clicks while the follow-up turn is pending` ·
+`AIChatDrawerIsolation > queues a send behind a parked approval` ·
+`knowledgeLinkTools` ×3 · `aiOfficeGameAssignment > 768: phase board chiếm side` ·
+`aiOfficeGameReviewFix > result card dùng class đúng` · `referencedFilesPrompt > carries the SVG fallback`.
+
+**Còn mở sau Phase 3:**
+- UAT U1–U3 (§7) — cần export sạch; đĩa còn ~2.4 GiB nên phải dọn trước.
+- Effect mở modal trong `useGameChatUnread` cố ý bỏ `commit` khỏi deps (`react-hooks/exhaustive-deps`
+  không bật trong repo) — đã có comment tại chỗ; nếu bật rule toàn cục thì chỗ đó cần disable kèm lý do.
+- Game trước đây không có nút mở kênh `broadcast`; bước 5 thêm nút "💬 Chat" (Q2a không chỉ định nút
+  nào sẵn có). Đổi chỗ khác ~10 dòng nếu sếp muốn.
 
 ## Phiên 2026-12-01 — đã xong
 
@@ -26,8 +69,7 @@ Chi tiết + bài học: [`session-2026-12-01.md`](session-2026-12-01.md).
    loạt**. Probe: vá mechanical 77 factory ⇒ 661/664 → 660/664 (spread kéo `pdfjs-dist` vào graph,
    làm đỏ thêm 1 ca vốn xanh). Không cấp task riêng.
 2. Case bị xoá trong `test-cleanup-round.md` chờ coordinator chốt.
-3. Phase 3: bước 4a (`id?: string` optional trong projection game) → 4b (cursor settings KV) →
-   5 badge → 6 search drawer+team → 7 search game.
+3. ~~Phase 3: bước 4a → 4b → 5 → 6 → 7~~ — **xong**, xem §Phase 3 đầu file. Còn UAT U1–U3.
 
 
 ## Trạng thái

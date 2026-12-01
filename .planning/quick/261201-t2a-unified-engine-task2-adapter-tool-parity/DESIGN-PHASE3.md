@@ -362,12 +362,44 @@ node .planning/quick/261201-t2a-unified-engine-task2-adapter-tool-parity/uat/p3-
 8. **UAT U1–U3** (§7) — sau cùng, trên archive sạch.
 
 **Điều kiện dừng — báo coordinator, không tự mở rộng:**
-
 - Nếu implement-worker thấy đường **hợp lệ** nào khiến drawer/game phải render turn do team coordinator sở hữu ⇒ dừng (mở lại `task4-design.md` §6.2/§6.3, đó là feature mới).
 - Nếu nhận ra game **cần** bề mặt chat dùng chung (thay vì ô tìm riêng) để Phase 3 đạt yêu cầu ⇒ dừng, đó là task refactor renderer (§3.2 bảng (c)), không gộp vào wave này.
 - Nếu vì Q1b mà phải sửa **quá 6 writer** `chatMessages` hoặc thấy writer thứ 10 ⇒ dừng, quay lại Q1a.
 - Nếu restore backup làm **mất** cursor/seq của dữ liệu cũ theo cách không suy ra được ⇒ dừng (data safety).
 - Nếu thêm consumer mới của `conversationRuntimeRegistry` ⇒ **phải** thêm vào `ALLOWED` (`tests/ai/turnOwner.structure.test.ts:38-48`) cùng commit, và ghi lý do — không nới allowlist im lặng.
+
+### 9.1 Trạng thái thi công (cập nhật 2026-12-01)
+
+Mốc: `111222d8..61ee65f9` trên nhánh `pre-v1.6-baseline` (bước 2 → bước 7 + vá). Các commit trước `111222d8` ghi riêng trong bảng.
+
+| # | Bước | Trạng thái | Commit |
+|---|---|---|---|
+| 1 | P2-routing (chỉ test T1/T2/T3) | **XONG** (test-only, không sửa `src`) | `2c8e0619` |
+| 2 | P2-leak — game `releaseView` | **XONG** (`gameModalViewAlias` + 5 case) | `111222d8` |
+| 3 | P1-durability — `ChatTab.checkpoint` | **XONG** (`AIChatDrawer` + `tabStatuses`) | `15b7e635`, dọn ở `2cc963cb` |
+| 4a | `id?` vào projection game | **XONG** | `540ab882` |
+| 4b | Cursor đọc trong `settings` KV | **XONG** (không dùng bảng V34 — §11.1) | `deae3f34` |
+| 5 | P3-badge + ghi vị trí đọc | **XONG** (`useGameChatUnread`, `Badge`) | `c0895a53` |
+| 6 | `TranscriptSearchBar` drawer+team | **XONG** (Q1a, controlled) | `16e7fb14` |
+| 7 | Ô tìm per-channel trong game | **XONG** (Q1b, tái dùng cùng component) | `6bc31fd3` |
+| — | Tự rà diff, vá 3 lỗi + unhandled rejection | **XONG** | `6a0b4d0b`, `d717e8f0`, `97ac3458` |
+| — | Comment deps cố ý của effect mở modal | **XONG** | `61ee65f9` |
+| 8 | UAT U1–U3 | **CHƯA** — cần export sạch, đĩa hiện ~2.4 GiB | — |
+
+**Ngoài kế hoạch, đã làm và đã đo:**
+- `RefusedSendError`: đóng lỗ test còn hở (composer giữ nháp khi bị từ chối) — `60563c2d`, `54c1fb10`, `a2962fc8`; test `tests/ai/sendRefusalDraft.test.tsx`.
+- Game trước đây **không có** nút mở kênh `broadcast` (chỉ badge 3D per-agent đi thẳng kênh directed) ⇒ bước 5 thêm nút "💬 Chat". Q2a không chỉ định nút nào tồn tại; nếu sếp muốn chỗ khác thì đổi dễ (~10 dòng).
+
+**Vì sao 4b không dùng bảng V34** (§11.1 đã đo): `settings` đã round-trip backup (`isSafeBackupSetting`) và đã mirror SQLite (`SQLITE_LOCAL_TABLES`), nên cursor ở đó = 0 schema + 0 Rust allowlist. Giá phải trả: không cascade tự động ⇒ đã thêm 2 chỗ xoá tường minh (`clearGameChatThread`, `deleteTeam`) + test cho cả hai.
+
+**8 ca test đỏ pre-existing** (đo lại trên export `git archive HEAD` thuần, cùng tên, cùng số):
+`AIChatDrawerGroundedWiring > repeated clicks while the follow-up turn is pending`,
+`AIChatDrawerIsolation > queues a send behind a parked approval`,
+`knowledgeLinkTools` ×3,
+`aiOfficeGameAssignment > 768: phase board chiếm side`,
+`aiOfficeGameReviewFix > result card dùng class đúng`,
+`referencedFilesPrompt > carries the SVG fallback`.
+Không ca nào liên quan Phase 3; coordinator đã kiểm độc lập 4/8 ở baseline.
 
 **Chạy trên archive sạch**, không trên working tree: `src/components/ui/form.tsx` vẫn là WIP của session khác (import `./native/classNames` + `./openidea/Input.module.css` không tồn tại). Recipe đo 92/92 ở `task4-design.md` §7.
 
