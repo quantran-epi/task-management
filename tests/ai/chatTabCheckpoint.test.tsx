@@ -263,6 +263,44 @@ describe('chat tab checkpoint (app exit mid-turn)', () => {
     }
   });
 
+  it('a RETRY in flight does not paint "Bị gián đoạn" either (MEDIUM-2, retry path)', async () => {
+    // The retry writes its own checkpoint before `registry.retry`, so it opens the same window as
+    // the send path: the marker exists, no runtime status has been published yet, and the tab used
+    // to read "Bị gián đoạn" with a dismiss button for a turn that was about to run.
+    vi.spyOn(orchestrator, 'runAiOrchestratorLoop').mockRejectedValue(new Error('boom'));
+    await getOrCreateActiveChatTab({ scopeKey: SCOPE_KEY, scopeType: 'global' }, db);
+    render(<AIChatDrawer open onClose={vi.fn()} db={db} activeScope={{ type: 'global' }} />);
+    await screen.findByTestId('ai-chat-widget');
+    await send('Lượt lỗi');
+    // Wait for the failure card: retry only exists on a failed turn.
+    const retryBtn = await screen.findByLabelText('Thử lại', undefined, { timeout: 5000 });
+
+    // Hang the retry so the window stays open long enough to look at.
+    const registry = acquireSharedRegistry(db);
+    let releaseRetry: (value: never) => void = () => {};
+    const retrySpy = vi.spyOn(registry, 'retry').mockImplementation(
+      () => new Promise((_resolve, reject) => { releaseRetry = (v: never) => reject(v); })
+    );
+    try {
+      fireEvent.click(retryBtn);
+      // The retry's own checkpoint must exist in this window — otherwise the assertion is empty.
+      await waitFor(async () => {
+        const tab = await onlyTab();
+        expect(tab.checkpoint?.status).toBe('interrupted');
+      });
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 250)); });
+
+      const tab = await screen.findByRole('tab');
+      expect(tab.getAttribute('aria-label'), 'retry đang chạy không phải gián đoạn').not.toContain('Bị gián đoạn');
+      expect(screen.queryByLabelText(/Bỏ dấu gián đoạn/)).toBeNull();
+      // PROOF the injected retry is the path under test, not a leftover from the first turn.
+      expect(retrySpy).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => { releaseRetry(new Error('TURN_ABORTED:user-stop') as never); });
+      retrySpy.mockRestore();
+    }
+  });
+
   it('leaves no checkpoint when registry.submit throws before any turn runs (LOW-5)', async () => {
     // `materialize` can throw synchronously (deps unresolvable). Nothing starts, so no terminal
     // callback fires — the marker written before `submit` would outlive the attempt and the tab

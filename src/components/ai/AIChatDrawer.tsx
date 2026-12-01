@@ -1917,15 +1917,17 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       clearChatTabCheckpointIfOwned(turnTabId, clientTurnId, db).catch((error) =>
         logAiChatError('Checkpoint clear failed', error)
       );
+    // Registered BEFORE the write, not after: the row commit wakes the live query, and a render
+    // that lands between `await` resolving and an `add()` on the next line would see a checkpoint
+    // no one owns — the exact flicker this set exists to prevent. `markCheckpoint` never rejects
+    // (its own `.catch` logs), so a failure still reaches `registry.submit` and cleans up there.
+    liveTurnIdsRef.current.add(clientTurnId);
     await markCheckpoint({
       requestId: clientTurnId,
       step: 'streaming',
       startedAt: new Date().toISOString(),
       status: 'interrupted',
     });
-    // Registered SYNCHRONOUSLY right after the marker exists, so `tabStatuses` never sees a
-    // checkpoint without knowing whether a live turn owns it. Removed on every terminal path.
-    liveTurnIdsRef.current.add(clientTurnId);
 
     // `registry.submit` can THROW synchronously: `materialize` rejects a turn it cannot build deps
     // for. Nothing has run, so no terminal callback will fire — the checkpoint written above would
@@ -2258,40 +2260,50 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
         updateChatTab(runtimeTabId, { checkpoint: next }, db).catch((error) =>
           logAiChatError('Retry checkpoint write failed', error)
         );
-      await writeCheckpoint({
-        requestId: retryTurnId,
-        step: 'streaming',
-        startedAt: new Date().toISOString(),
-        status: 'interrupted',
-      });
-      // The previous turn left `error` set; while the retry runs the tab must read as working,
-      // not as still failed. `status` alone is not enough — the error card is rendered off
-      // `error`, and `tabStatuses` lets a non-idle runtime status win over the checkpoint.
-      tabRuntimesRef.current.patch(runtimeTabId, { status: 'processing', error: null });
+      // Same rule as the send path, and registered BEFORE the write for the same reason: the row
+      // commit wakes the live query, so a render between the commit and an `add()` would see a
+      // marker nobody owns. Without this the whole retry reads "Bị gián đoạn" and offers a dismiss
+      // that erases the marker of the turn that is about to run. `finally` covers all four exits
+      // below without repeating the delete in each.
+      liveTurnIdsRef.current.add(retryTurnId);
       try {
-        // Retry rides the queue as a normal turn, so a send right after it cannot hit
-        // TURN_IN_PROGRESS. viewState.phase already paints preparing/queued/complete.
-        const outcome = await registry.retry(key, { viewId: runtimeTabId });
-        if (outcome.phase === 'complete') {
-          tabRuntimesRef.current.patch(runtimeTabId, { retryUserMessageId: null });
-        }
-        setTurnRevision((prev) => prev + 1);
-        // Same rule as the send path: an abort RESOLVES `{ phase: 'aborted' }`, so an app exit
-        // during the retry is only visible here.
-        if (outcome.phase === 'aborted' && outcome.reason === 'app-exit') return;
-        await clearChatTabCheckpointIfOwned(runtimeTabId, retryTurnId, db).catch((error) =>
-          logAiChatError('Retry checkpoint clear failed', error)
-        );
-      } catch (err) {
-        if (isTurnAbortedError(err)) {
-          // An app exit here must keep the marker for the same reason as the send path.
-          if ((err as { reason?: string }).reason === 'app-exit') return;
+        await writeCheckpoint({
+          requestId: retryTurnId,
+          step: 'streaming',
+          startedAt: new Date().toISOString(),
+          status: 'interrupted',
+        });
+        // The previous turn left `error` set; while the retry runs the tab must read as working,
+        // not as still failed. `status` alone is not enough — the error card is rendered off
+        // `error`, and `tabStatuses` lets a non-idle runtime status win over the checkpoint.
+        tabRuntimesRef.current.patch(runtimeTabId, { status: 'processing', error: null });
+        try {
+          // Retry rides the queue as a normal turn, so a send right after it cannot hit
+          // TURN_IN_PROGRESS. viewState.phase already paints preparing/queued/complete.
+          const outcome = await registry.retry(key, { viewId: runtimeTabId });
+          if (outcome.phase === 'complete') {
+            tabRuntimesRef.current.patch(runtimeTabId, { retryUserMessageId: null });
+          }
+          setTurnRevision((prev) => prev + 1);
+          // Same rule as the send path: an abort RESOLVES `{ phase: 'aborted' }`, so an app exit
+          // during the retry is only visible here.
+          if (outcome.phase === 'aborted' && outcome.reason === 'app-exit') return;
+          await clearChatTabCheckpointIfOwned(runtimeTabId, retryTurnId, db).catch((error) =>
+            logAiChatError('Retry checkpoint clear failed', error)
+          );
+        } catch (err) {
+          if (isTurnAbortedError(err)) {
+            // An app exit here must keep the marker for the same reason as the send path.
+            if ((err as { reason?: string }).reason === 'app-exit') return;
+            await clearChatTabCheckpointIfOwned(runtimeTabId, retryTurnId, db).catch(() => undefined);
+            return;
+          }
+          logAiChatError('Retry error', err);
           await clearChatTabCheckpointIfOwned(runtimeTabId, retryTurnId, db).catch(() => undefined);
-          return;
+          patchTurnError('request_failed', 'Không thể hoàn tất phản hồi AI. Vui lòng thử lại.', runtimeTabId);
         }
-        logAiChatError('Retry error', err);
-        await clearChatTabCheckpointIfOwned(runtimeTabId, retryTurnId, db).catch(() => undefined);
-        patchTurnError('request_failed', 'Không thể hoàn tất phản hồi AI. Vui lòng thử lại.', runtimeTabId);
+      } finally {
+        liveTurnIdsRef.current.delete(retryTurnId);
       }
     })();
   };

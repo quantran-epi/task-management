@@ -12,6 +12,56 @@ import {
   type GameChatMessage,
 } from '../../src/components/ai/aiOfficeGameModel';
 import { readFileSync } from 'node:fs';
+
+const DRAWER_SRC = readFileSync('src/components/ai/AIChatDrawer.tsx', 'utf8');
+
+/**
+ * MEDIUM-2's ordering rule, pinned as source because jsdom cannot observe it: the live set must
+ * gain the turn id BEFORE the checkpoint write wakes the live query. An `add` on the line after
+ * `await markCheckpoint` leaves a window where the row says "interrupted" and no live turn owns
+ * it — the exact flicker the set exists to prevent.
+ */
+function addsBeforeCheckpointWrite(
+  source: string,
+  addCall: string,
+  writeCall: string
+): boolean {
+  // Search each occurrence of the write; every one reachable by that add must come after it.
+  const addAt = source.indexOf(addCall);
+  if (addAt < 0) return false;
+  const writeAt = source.indexOf(writeCall, addAt);
+  if (writeAt < 0) return false;
+  return addAt < writeAt;
+}
+
+describe('live turn registration (MEDIUM-2)', () => {
+  it('send path registers the turn id before the checkpoint write', () => {
+    expect(
+      addsBeforeCheckpointWrite(
+        DRAWER_SRC,
+        'liveTurnIdsRef.current.add(clientTurnId);',
+        'await markCheckpoint({'
+      ),
+      'add phải đứng trước await markCheckpoint'
+    ).toBe(true);
+  });
+
+  it('retry path registers the turn id before its checkpoint write', () => {
+    expect(
+      addsBeforeCheckpointWrite(
+        DRAWER_SRC,
+        'liveTurnIdsRef.current.add(retryTurnId);',
+        'await writeCheckpoint({'
+      ),
+      'add phải đứng trước await writeCheckpoint'
+    ).toBe(true);
+  });
+
+  it('both paths unregister their own id', () => {
+    expect(DRAWER_SRC).toContain('liveTurnIdsRef.current.delete(clientTurnId);');
+    expect(DRAWER_SRC).toContain('liveTurnIdsRef.current.delete(retryTurnId);');
+  });
+});
 import * as chatRepo from '../../src/db/repositories/chatRepo';
 
 /**
