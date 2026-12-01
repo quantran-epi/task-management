@@ -127,7 +127,8 @@ describe('TeamSidebar live usage (WR-03, WR-04)', () => {
         usedOutputTokens: 100,
       },
     ]);
-    expect(screen.getByTestId(`member-usage-${lead.id}`)).toHaveTextContent('400 / 1,000');
+    // 56dc98af made the member row compact (`fmtCompact`): 400 / 1,000 renders as `400 / 1k`.
+    expect(screen.getByTestId(`member-usage-${lead.id}`)).toHaveTextContent('400 / 1k');
     // The split lives in the tooltip now; the persisted output must still be there.
     expect(screen.getByTestId(`member-usage-${lead.id}`)).toHaveAttribute(
       'title',
@@ -151,7 +152,8 @@ describe('TeamSidebar live usage (WR-03, WR-04)', () => {
     ]);
     const panel = screen.getByTestId('team-budget-panel');
     // 400 charged / 1000 granted = 40%, not 1300/1000.
-    expect(panel).toHaveTextContent('400 / 1,000 · 40%');
+    // Same compact formatting on the group line; the percentage is kept.
+    expect(panel).toHaveTextContent('400 / 1k · 40%');
     expect(screen.getByTestId('team-provisional')).toHaveTextContent('~900');
     // No team badge: the coordinator would not warn at 40%.
     expect(screen.queryByTestId('budget-badge-team')).not.toBeInTheDocument();
@@ -171,8 +173,11 @@ describe('TeamSidebar live usage (WR-03, WR-04)', () => {
       },
     ]);
     const line = screen.getByTestId(`member-usage-${lead.id}`);
-    expect(line).toHaveTextContent('152,076');
-    expect(line).not.toHaveTextContent('15,000');
+    // Compact: 152,076 → `152.1k`; the turn's own 15,000 report would read `15k`, so the two are
+    // still distinguishable — which is the point of UAT 38. The exact figure stays in the tooltip.
+    expect(line).toHaveTextContent('152.1k');
+    expect(line).not.toHaveTextContent('15k');
+    expect(line).toHaveAttribute('title', expect.stringContaining('152,076'));
     expect(screen.getByTestId('budget-badge-member')).toBeInTheDocument();
   });
 });
