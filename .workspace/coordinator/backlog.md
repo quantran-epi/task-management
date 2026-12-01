@@ -745,3 +745,18 @@ Người dùng thật gõ chậm hơn nhiều. Ghi backlog, không sửa đêm n
 **Bài học quy trình:** worker báo nguyên nhân không kèm probe; tôi chuyển tiếp cho sếp thành quyết định
 sản phẩm. Từ giờ: nguyên nhân phải kèm bằng chứng probe (log nhánh chạy, hoặc mutation chứng minh điều
 kiện cần), nếu không thì ghi "nghi ngờ, chưa xác nhận".
+
+## CHỐT 2026-12-01: KHÔNG batch-vá `vi.mock` object-literal
+Worker đo thật trên export sạch: vá cả 77 factory nội bộ sang
+`async (importOriginal) => ({...(await importOriginal()), ...fixtures})` rồi chạy đúng 49 file bị chạm:
+- HEAD nguyên: **661/664 pass** (3 đỏ pre-existing)
+- Sau khi vá: **660/664 pass** (4 đỏ)
+
+⇒ Vá mechanical làm đỏ THÊM 1 ca (`AIChatDrawerIsolation > keeps a composer draft per tab across tab
+switches`): spread kéo module thật (`pptxExport` → `pdfjs-dist` chuỗi nặng) vào graph ⇒ timing khác.
+Đã kiểm chứng ngược: chỉ vá mock `pptxExport` là ca đó đỏ, revert là xanh. Vá không sửa được ca nào
+trong 3 đỏ pre-existing.
+
+**Quy ước chốt:** file nào chạm thì vá mock file đó, có chạy lại test thật để đối chiếu. KHÔNG sed hàng
+loạt, KHÔNG cấp task riêng. 41 landmine còn lại (nặng nhất: `nineRouterTokenService` 18 export,
+`graphitiRules` 13, `taskRepo` 7) là nợ dọn-dần.
