@@ -2,7 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { TaskPlannerDatabase } from '../../../src/db';
 import type { ChangeRequest, System, Task } from '../../../src/types/models';
-import { TaskTable, STORAGE_COLUMNS_KEY } from '../../../src/components/tasks/TaskTable';
+import {
+  DEFAULT_VISIBLE_COLUMNS,
+  STORAGE_COLUMNS_KEY,
+  TaskColumnCustomization,
+  TaskTable,
+} from '../../../src/components/tasks/TaskTable';
 
 // Mock TimerContext
 vi.mock('../../../src/hooks/useTimer', () => ({
@@ -120,6 +125,9 @@ describe('TaskTable', () => {
     );
 
     // Verify task names rendered
+    // 64450f6b merged CR/milestone/subsystem into a single leading column, so the old
+    // `Tác vụ` header no longer exists; the column is `Tên tác vụ · CR · Mốc`.
+    expect(screen.getByRole('columnheader', { name: 'Tên tác vụ · CR · Mốc' })).toBeInTheDocument();
     expect(screen.getByText('Alpha Task')).toBeInTheDocument();
     expect(screen.getByText('Pending Task')).toBeInTheDocument();
     expect(screen.getByText('Beta Task')).toBeInTheDocument();
@@ -129,14 +137,15 @@ describe('TaskTable', () => {
     expect(screen.queryByText('Có ghi chú')).not.toBeInTheDocument();
     expect(screen.queryByText('Private note body')).not.toBeInTheDocument();
 
-    // Verify column headers rendered
-    expect(screen.getByText('Tác vụ')).toBeInTheDocument();
-    expect(screen.getByText('Trạng thái')).toBeInTheDocument();
-    expect(screen.getByText('Độ ưu tiên')).toBeInTheDocument();
+    // Verify column headers rendered (the leading column was merged; see 64450f6b)
+    expect(screen.getByRole('columnheader', { name: 'Tên tác vụ · CR · Mốc' })).toBeInTheDocument();
+    // Headers, not raw text: "Trạng thái" also appears inside a row's status tag.
+    expect(screen.getByRole('columnheader', { name: 'Trạng thái' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Độ ưu tiên' })).toBeInTheDocument();
     expect(screen.getByText('1-4 / 4 tác vụ')).toBeInTheDocument();
   });
 
-  it('renders the Mốc column after CR with milestone name or Chưa gán mốc', async () => {
+  it('renders the milestone in the leading cell with its name or Chưa gắn mốc', async () => {
     await testDb.crMilestones.bulkAdd([
       { id: 'ms-1', crId: 'cr-1', name: 'Đợt 1', createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-01T00:00:00Z' },
       { id: 'ms-2', crId: 'cr-1', name: 'Đợt 2', createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-01T00:00:00Z' },
@@ -158,17 +167,16 @@ describe('TaskTable', () => {
       />
     );
 
-    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
-    expect(headers.indexOf('CR')).toBeLessThan(headers.indexOf('Mốc'));
-    expect(headers.indexOf('Mốc')).toBeLessThan(headers.indexOf('Subsystem'));
+    // The Mốc value now lives in the merged leading cell's meta row (64450f6b), so it is
+    // asserted by content, not as its own column.
     expect(await screen.findByText('Đợt 1')).toBeInTheDocument();
-    expect(screen.getAllByText('Chưa gán mốc').length).toBeGreaterThan(0);
-    const milestoneCells = screen.getAllByText('Chưa gán mốc');
-    expect(milestoneCells.every((cell) => cell.textContent === 'Chưa gán mốc')).toBe(true);
+    expect(screen.getAllByText('Chưa gắn mốc').length).toBeGreaterThan(0);
+    const milestoneCells = screen.getAllByText('Chưa gắn mốc');
+    expect(milestoneCells.every((cell) => cell.textContent === 'Chưa gắn mốc')).toBe(true);
     expect(milestoneCells.some((cell) => cell.textContent?.includes('—'))).toBe(false);
   });
 
-  it('keeps the Mốc column when stored column config omits it', () => {
+  it('keeps the milestone in the leading cell even when stored column config omits Mốc', () => {
     localStorage.setItem(STORAGE_COLUMNS_KEY, JSON.stringify(['name', 'cr', 'subsystem', 'status']));
 
     render(
@@ -183,8 +191,10 @@ describe('TaskTable', () => {
       />
     );
 
-    expect(screen.getByRole('columnheader', { name: 'Mốc' })).toBeInTheDocument();
-    expect(screen.getAllByText('Chưa gán mốc').length).toBeGreaterThan(0);
+    // `Mốc` is no longer a configurable column; it is part of the fixed leading cell, so a
+    // stored config that omits it changes nothing. That is the invariant this case guards.
+    expect(screen.getByRole('columnheader', { name: 'Tên tác vụ · CR · Mốc' })).toBeInTheDocument();
+    expect(screen.getAllByText('Chưa gắn mốc').length).toBeGreaterThan(0);
   });
 
   it('renders compact note indicator when note exists in note feature', async () => {
@@ -215,18 +225,16 @@ describe('TaskTable', () => {
     expect(screen.queryByTestId('task-note-indicator-task-2')).not.toBeInTheDocument();
   });
 
+  // 2f6aa3cd moved the picker out of TaskTable into the command bar (TaskFilterBar), so mounting
+  // TaskTable no longer renders it. The component is exported; render it with its own props.
+  const renderColumnCustomization = (visible = DEFAULT_VISIBLE_COLUMNS) => {
+    const onChange = vi.fn();
+    render(<TaskColumnCustomization visibleColumns={visible} onChange={onChange} />);
+    return onChange;
+  };
+
   it('opens column customization popover and shows all customizable columns', async () => {
-    render(
-      <TaskTable
-        tasks={mockTasks}
-        changeRequests={mockChangeRequests}
-        systems={mockSystems}
-        selectedRowKeys={[]}
-        onSelectRows={vi.fn()}
-        onOpenDrawer={vi.fn()}
-        db={testDb}
-      />
-    );
+    renderColumnCustomization();
 
     const customizeBtn = screen.getByRole('button', { name: 'Cột hiển thị' });
     fireEvent.click(customizeBtn);
@@ -236,26 +244,13 @@ describe('TaskTable', () => {
     expect(screen.getByText('Mặc định')).toBeInTheDocument();
 
     // Name column checkbox must be disabled inside the popover
-    const nameCheckbox = screen.getByRole('checkbox', { name: /Tác vụ/ });
+    const nameCheckbox = screen.getByRole('checkbox', { name: /Tên tác vụ · CR · Mốc/ });
     expect(nameCheckbox).toBeDisabled();
     expect(nameCheckbox).toBeChecked();
   }, 15000);
 
   it('toggles column visibility and persists preference to localStorage', async () => {
-    render(
-      <TaskTable
-        tasks={mockTasks}
-        changeRequests={mockChangeRequests}
-        systems={mockSystems}
-        selectedRowKeys={[]}
-        onSelectRows={vi.fn()}
-        onOpenDrawer={vi.fn()}
-        db={testDb}
-      />
-    );
-
-    // Header "Ops Owner" initially present
-    expect(screen.getByRole('columnheader', { name: /Ops Owner/i })).toBeInTheDocument();
+    const onChange = renderColumnCustomization();
 
     // Click customize button
     const customizeBtn = screen.getByRole('button', { name: 'Cột hiển thị' });
@@ -267,8 +262,11 @@ describe('TaskTable', () => {
 
     fireEvent.click(opsCheckbox);
 
-    // Ops Owner header should now be removed from table
-    expect(screen.queryByRole('columnheader', { name: /Ops Owner/i })).not.toBeInTheDocument();
+    // The owner is told about the new set, and the fixed name column survives the removal.
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const next = onChange.mock.calls[0]?.[0] as string[];
+    expect(next).not.toContain('opsOwners');
+    expect(next).toContain('name');
 
     // Verify saved to localStorage
     const saved = localStorage.getItem(STORAGE_COLUMNS_KEY);

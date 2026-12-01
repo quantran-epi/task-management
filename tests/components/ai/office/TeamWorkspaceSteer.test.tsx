@@ -180,7 +180,8 @@ describe('TeamWorkspace composer (37.1 D-01/D-02/D-12)', () => {
     const composer = await renderWorkspace();
     await submit(composer, 'Chen ngang');
 
-    await waitFor(() => expect(currentStub.send).toHaveBeenCalledWith('Chen ngang'));
+    // `send` takes the text AND the attachment list; an exact-arity assert must pass both.
+    await waitFor(() => expect(currentStub.send).toHaveBeenCalledWith('Chen ngang', []));
     expect(screen.queryByTestId('team-outbox')).not.toBeInTheDocument();
     expect((composer as HTMLTextAreaElement).value).toBe('');
   });
@@ -289,7 +290,7 @@ describe('TeamWorkspace composer (37.1 D-01/D-02/D-12)', () => {
     fireEvent.click(retry);
 
     await waitFor(() => expect(currentStub.send).toHaveBeenCalledTimes(1));
-    expect(currentStub.send).toHaveBeenCalledWith('Thử lại khi rảnh');
+    expect(currentStub.send).toHaveBeenCalledWith('Thử lại khi rảnh', []);
     await waitFor(() => expect(screen.queryByLabelText('Thử lại')).not.toBeInTheDocument());
   });
 

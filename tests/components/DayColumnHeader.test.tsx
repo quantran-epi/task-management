@@ -7,6 +7,8 @@ import { TaskPlannerDatabase } from '../../src/db/index';
 import { updateCapacityRule, setCapacityOverride } from '../../src/db/repositories/capacityRepo';
 import { createTask } from '../../src/db/repositories/taskRepo';
 import { upsertAllocation } from '../../src/db/repositories/allocationRepo';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 function createMockDay(overrides?: Partial<DayPlannerData>): DayPlannerData {
   return {
@@ -192,7 +194,18 @@ describe('DayColumnHeader (PLAN-03, PLAN-04, UX-02, UX-04, D-07, D-13, D-14, D-1
     const day = createMockDay({ date: '2026-09-28' });
     render(<DayColumnHeader day={day} />);
     const header = screen.getByTestId('day-column-header-2026-09-28');
-    expect(header).toHaveStyle({ minHeight: '142px' });
+    // fff15f7f moved the fixed height out of inline style into the planner stylesheet, so the
+    // inline-style assert reads nothing. jsdom does not apply the stylesheet to getComputedStyle
+    // reliably, so the invariant is asserted against the CSS contract itself — same source-text
+    // approach as `src/components/planner/__tests__/plannerDarkSurface.test.ts`, which reads the
+    // same stylesheet with `readFileSync`.
+    expect(header).toHaveClass('tm-planner-day-header');
+    const css = readFileSync(
+      resolve(process.cwd(), 'src/components/planner/planner-surface.css'),
+      'utf8'
+    );
+    const rule = /\.tm-planner-day-header\s*{[^}]*}/.exec(css)?.[0] ?? '';
+    expect(rule).toContain('min-height: 142px');
   });
 });
 

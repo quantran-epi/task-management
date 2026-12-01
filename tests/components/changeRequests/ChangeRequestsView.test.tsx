@@ -239,9 +239,26 @@ describe('ChangeRequestsView, ChangeRequestTable, and CRExplorer (Task 2)', () =
 
     render(<CRExplorer db={db} />);
 
-    // Explorer tree elements
+    // c20d21d6 grouped tasks under milestone nodes inside the CR node, so the task is two
+    // levels down and only rendered once both are expanded.
     expect(await screen.findByText('Revamp Auth Flow')).toBeInTheDocument();
     expect(screen.getByText('CR-AUTH-01')).toBeInTheDocument();
-    expect(screen.getByText('SC-AUTH-API')).toBeInTheDocument();
+
+    // Level 1: the CR node.
+    const crSwitcher = document.querySelector('.ant-tree-treenode-switcher-close .ant-tree-switcher');
+    expect(crSwitcher).not.toBeNull();
+    fireEvent.click(crSwitcher!);
+
+    // Level 2: the ungrouped-milestone node the task hangs off.
+    const milestoneRow = await screen.findByText('Chưa gán mốc');
+    const milestoneSwitcher = milestoneRow.closest('.ant-tree-treenode')?.querySelector('.ant-tree-switcher');
+    expect(milestoneSwitcher).not.toBeNull();
+    fireEvent.click(milestoneSwitcher!);
+
+    expect(await screen.findByText('Implement OAuth Token Guard')).toBeInTheDocument();
+    // The tree renders CR code, CR name, status and task count on the CR node, and only
+    // `task.name` on the task leaf (CRExplorer.tsx `TaskLeafTitle`); no node carries a system
+    // code, so it must stay absent even with the whole branch expanded.
+    expect(screen.queryByText('SC-AUTH-API')).toBeNull();
   });
 });
