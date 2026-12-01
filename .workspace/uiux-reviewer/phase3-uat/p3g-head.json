@@ -1,0 +1,138 @@
+{
+  "375": {
+    "stage": {
+      "right": 307,
+      "bottom": 504
+    },
+    "items": [
+      {
+        "text": "🌗 Giờ",
+        "insideStage": true,
+        "centerHit": true,
+        "bottom": 378
+      },
+      {
+        "text": "OV",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 529
+      },
+      {
+        "text": "↶",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 530
+      },
+      {
+        "text": "↷",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 530
+      },
+      {
+        "text": "+",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 529
+      },
+      {
+        "text": "KPI",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 529
+      },
+      {
+        "text": "Top",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 529
+      },
+      {
+        "text": "F",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 684
+      },
+      {
+        "text": "💬 Chat",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 687
+      },
+      {
+        "text": "💬 Chat",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 687
+      }
+    ]
+  },
+  "480": {
+    "stage": {
+      "right": 413,
+      "bottom": 504
+    },
+    "items": [
+      {
+        "text": "🌗 Giờ",
+        "insideStage": true,
+        "centerHit": true,
+        "bottom": 416
+      },
+      {
+        "text": "OV",
+        "insideStage": true,
+        "centerHit": true,
+        "bottom": 413
+      },
+      {
+        "text": "↶",
+        "insideStage": true,
+        "centerHit": true,
+        "bottom": 413
+      },
+      {
+        "text": "↷",
+        "insideStage": true,
+        "centerHit": true,
+        "bottom": 413
+      },
+      {
+        "text": "+",
+        "insideStage": true,
+        "centerHit": true,
+        "bottom": 413
+      },
+      {
+        "text": "KPI",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 646
+      },
+      {
+        "text": "Top",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 646
+      },
+      {
+        "text": "F",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 646
+      },
+      {
+        "text": "💬 Chat",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 649
+      },
+      {
+        "text": "💬 Chat",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 649
+      }
+    ]
+  }
+}

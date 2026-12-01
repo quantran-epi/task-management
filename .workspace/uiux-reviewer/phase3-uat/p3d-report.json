@@ -1,0 +1,54 @@
+{
+  "light": {
+    "before": {
+      "bg": "rgb(228, 236, 255)",
+      "border": "rgb(47, 98, 216)",
+      "shadow": "none"
+    },
+    "after": {
+      "rows": [
+        {
+          "id": "g1",
+          "cls": "ai-office-game__chat-msg user",
+          "bg": "rgb(247, 248, 250)",
+          "border": "rgb(47, 98, 216)",
+          "shadow": "rgb(47, 98, 216) 3px 0px 0px 0px inset"
+        },
+        {
+          "id": "g2",
+          "cls": "ai-office-game__chat-msg agent",
+          "bg": "rgb(247, 248, 250)",
+          "border": "rgb(233, 234, 238)",
+          "shadow": "rgb(47, 98, 216) 3px 0px 0px 0px inset"
+        }
+      ],
+      "count": "2 kết quả"
+    }
+  },
+  "dark": {
+    "before": {
+      "bg": "rgb(30, 49, 86)",
+      "border": "rgb(106, 155, 255)",
+      "shadow": "none"
+    },
+    "after": {
+      "rows": [
+        {
+          "id": "g1",
+          "cls": "ai-office-game__chat-msg user",
+          "bg": "rgb(23, 29, 39)",
+          "border": "rgb(106, 155, 255)",
+          "shadow": "rgb(106, 155, 255) 3px 0px 0px 0px inset"
+        },
+        {
+          "id": "g2",
+          "cls": "ai-office-game__chat-msg agent",
+          "bg": "rgb(23, 29, 39)",
+          "border": "rgb(44, 54, 70)",
+          "shadow": "rgb(106, 155, 255) 3px 0px 0px 0px inset"
+        }
+      ],
+      "count": "2 kết quả"
+    }
+  }
+}

@@ -1,0 +1,173 @@
+{
+  "zeroUnread": {
+    "ariaLabel": "Mở hội thoại Văn phòng AI",
+    "hasCountEl": false,
+    "countDisplay": null,
+    "countText": null,
+    "countBox": null
+  },
+  "zeroUnreadErrors": [],
+  "camera900": {
+    "row": {
+      "x": 243,
+      "right": 627,
+      "w": 384,
+      "y": 284,
+      "h": 33
+    },
+    "stage": {
+      "x": 235,
+      "right": 833,
+      "w": 598
+    },
+    "overflowX": 0,
+    "items": [
+      {
+        "cls": "BUTTON",
+        "x": 249,
+        "right": 293,
+        "y": 288,
+        "display": "block"
+      },
+      {
+        "cls": "ai-office-game__time-pill night",
+        "x": 304,
+        "right": 380,
+        "y": 288,
+        "display": "block"
+      },
+      {
+        "cls": "BUTTON",
+        "x": 391,
+        "right": 417,
+        "y": 291,
+        "display": "block"
+      },
+      {
+        "cls": "BUTTON",
+        "x": 420,
+        "right": 441,
+        "y": 291,
+        "display": "block"
+      },
+      {
+        "cls": "BUTTON",
+        "x": 444,
+        "right": 465,
+        "y": 291,
+        "display": "block"
+      },
+      {
+        "cls": "BUTTON",
+        "x": 468,
+        "right": 486,
+        "y": 291,
+        "display": "block"
+      },
+      {
+        "cls": "BUTTON",
+        "x": 489,
+        "right": 517,
+        "y": 291,
+        "display": "block"
+      },
+      {
+        "cls": "BUTTON",
+        "x": 520,
+        "right": 548,
+        "y": 291,
+        "display": "block"
+      },
+      {
+        "cls": "BUTTON",
+        "x": 551,
+        "right": 569,
+        "y": 291,
+        "display": "block"
+      },
+      {
+        "cls": "ant-badge css-oc1rc0 css-var-_r_1o_",
+        "x": 572,
+        "right": 621,
+        "y": 288,
+        "display": "block"
+      },
+      {
+        "cls": "ai-office-game__hint",
+        "x": 0,
+        "right": 0,
+        "y": 0,
+        "display": "none"
+      }
+    ],
+    "rowsSpanned": 3
+  },
+  "camera900Errors": [],
+  "tabBeforeOpen": [
+    {
+      "id": "tab-global-1",
+      "scopeKey": "global",
+      "active": true,
+      "checkpoint": {
+        "requestId": "11111111-1111-4111-8111-111111111111",
+        "step": "streaming",
+        "startedAt": "2026-12-01T17:32:30.895Z",
+        "status": "interrupted"
+      }
+    }
+  ],
+  "drawerState": {
+    "tabs": [
+      {
+        "label": null,
+        "text": "Tasks",
+        "classes": "ant-dropdown-trigger"
+      },
+      {
+        "label": null,
+        "text": "Docs",
+        "classes": "ant-dropdown-trigger"
+      },
+      {
+        "label": null,
+        "text": "Capacity Planner",
+        "classes": "ant-dropdown-trigger"
+      },
+      {
+        "label": "Hội thoại chung — Bị gián đoạn",
+        "text": "Hội thoại chungBị gián đoạn",
+        "classes": ""
+      }
+    ],
+    "alerts": [],
+    "statusLike": [
+      {
+        "role": "status",
+        "cls": "",
+        "text": "",
+        "display": "block",
+        "visible": true
+      },
+      {
+        "role": "status",
+        "cls": "",
+        "text": "",
+        "display": "block",
+        "visible": true
+      }
+    ],
+    "hasGianDoan": true,
+    "whereGianDoan": [
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "text": "Bị gián đoạn",
+        "rect": {
+          "w": 1,
+          "h": 1
+        }
+      }
+    ]
+  },
+  "checkpointErrors": []
+}

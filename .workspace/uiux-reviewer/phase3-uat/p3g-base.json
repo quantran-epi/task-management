@@ -1,0 +1,114 @@
+{
+  "375": {
+    "stage": {
+      "right": 307,
+      "bottom": 504
+    },
+    "items": [
+      {
+        "text": "🌗 Giờ",
+        "insideStage": true,
+        "centerHit": true,
+        "bottom": 379
+      },
+      {
+        "text": "OV",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 532
+      },
+      {
+        "text": "↶",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 533
+      },
+      {
+        "text": "↷",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 533
+      },
+      {
+        "text": "+",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 532
+      },
+      {
+        "text": "KPI",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 532
+      },
+      {
+        "text": "Top",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 532
+      },
+      {
+        "text": "F",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 686
+      }
+    ]
+  },
+  "480": {
+    "stage": {
+      "right": 413,
+      "bottom": 504
+    },
+    "items": [
+      {
+        "text": "🌗 Giờ",
+        "insideStage": true,
+        "centerHit": true,
+        "bottom": 417
+      },
+      {
+        "text": "OV",
+        "insideStage": true,
+        "centerHit": true,
+        "bottom": 414
+      },
+      {
+        "text": "↶",
+        "insideStage": true,
+        "centerHit": true,
+        "bottom": 415
+      },
+      {
+        "text": "↷",
+        "insideStage": true,
+        "centerHit": true,
+        "bottom": 415
+      },
+      {
+        "text": "+",
+        "insideStage": true,
+        "centerHit": true,
+        "bottom": 414
+      },
+      {
+        "text": "KPI",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 647
+      },
+      {
+        "text": "Top",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 647
+      },
+      {
+        "text": "F",
+        "insideStage": false,
+        "centerHit": false,
+        "bottom": 647
+      }
+    ]
+  }
+}

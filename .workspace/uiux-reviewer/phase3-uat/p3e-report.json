@@ -1,0 +1,70 @@
+{
+  "drawerEscape1280": {
+    "before": {
+      "value": "hoa don",
+      "count": "2 kết quả",
+      "drawerVisible": true
+    },
+    "after": {
+      "bar": true,
+      "value": "",
+      "drawerVisible": true,
+      "tinted": 0
+    }
+  },
+  "focusRing": {
+    "outline": "auto 1px rgb(0, 95, 204)",
+    "borderColorFocused": "rgb(209, 211, 217)",
+    "boxShadow": "none",
+    "appearance": "auto",
+    "webkitClearDisplay": "block",
+    "webkitClearOpacity": "1"
+  },
+  "drawerEscapeErrors": [],
+  "drawer900Typed": {
+    "inputW": 14,
+    "count": {
+      "text": "2 kết quả",
+      "x": 689,
+      "w": 53
+    },
+    "buttons": [
+      {
+        "label": "Kết quả trước",
+        "x": 746,
+        "w": 33
+      },
+      {
+        "label": "Kết quả sau",
+        "x": 783,
+        "w": 33
+      },
+      {
+        "label": "Xoá tìm kiếm",
+        "x": 819,
+        "w": 46
+      }
+    ],
+    "barOverflowX": 12,
+    "bar": {
+      "x": 655,
+      "right": 853,
+      "w": 198
+    },
+    "panel": {
+      "x": 654,
+      "right": 852,
+      "w": 198
+    }
+  },
+  "drawer900Errors": [],
+  "bannerAbsent": {
+    "alerts": 0,
+    "tabLabel": "Hội thoại chung",
+    "tabText": "Hội thoại chung",
+    "bodyHasTiepTuc": false,
+    "bodyHasBoQua": false,
+    "bodyHasGianDoan": false
+  },
+  "bannerErrors": []
+}

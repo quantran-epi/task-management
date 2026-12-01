@@ -2,7 +2,21 @@
 
 Cập nhật: 2026-12-01 · Branch `pre-v1.6-baseline` · Coordinator: `task-management-67`
 Vai trò: rà UI/UX, **không sửa code**.
-Rev cuối đã rà: **`a5424a6d`** (ZERO). Rev đối chứng gần nhất: `778301f1`.
+Rev cuối đã rà: **`329fe9fe`** (Phase 3, 2 HIGH). Rev ZERO gần nhất: `a5424a6d`.
+
+## ▶ PHASE 3 UIUX (2026-12-02) — `329fe9fe`
+
+**2 HIGH / 4 MEDIUM / 5 LOW**, chỉ 4 bề mặt mới của Phase 3 → [phase3-uiux.md](phase3-uiux.md)
+
+- **P3-H1** badge chưa đọc: chữ trắng trên nền cyan `#22d3ee` = **1.81:1**, trượt AA, cả light và dark. `AIOfficeGame.tsx:2707`.
+- **P3-H2** `TranscriptSearchBar`: panel docked **900px** (Tauri `minWidth`, `rightPanelSize: 25`) ⇒ ô nhập co còn **14px**, nhãn đếm 53px, bar tràn 12px. Game modal 375 ⇒ ô nhập 14px, nhãn **0px**.
+- **P3-M1** Esc trong ô tìm **game** đóng cả modal (`AIOfficeGame.tsx:562` capture listener, không hỏi `typingInForm`). Drawer thì đúng.
+- **P3-M2** row **user** khớp tìm kiếm (game) mất nền nhận diện: `#e4ecff → #f7f8fa` (light), `#1e3156 → #171d27` (dark).
+- **P3-M3** trạng thái gián đoạn: chỉ có chấm vàng + ↻, chữ chỉ ở span 1×1 sr-only; **không có đường thoát** (chỉ lượt mới của cùng tab mới xoá checkpoint).
+- **P3-M4** `InterruptedBanner` **không chạm tới được** — 0 chỗ nào gán `TabRuntime.status='interrupted'`; và nếu chạm được, nút "Tiếp tục" không nối lại gì (draft rỗng sau restart) nhưng vẫn xoá banner.
+- **LOW**: badge đè chữ Chat 4.5×2.5px; hàng camera ≤480px vẽ ngoài clip (lỗi có sẵn, nhưng nút Chat mới cũng vô hình ở pane dọc); hai nút cùng chữ "Xoá"; nửa nền highlight 1.06–1.07:1; nút xoá native của `type="search"`.
+- **PASS đo được**: aria-label đúng + badge ẩn khi 0 tin; Enter/Shift+Enter wrap đúng; không lọc row; vạch trái highlight 5.04:1 light / 6.24:1 dark; active-match phân biệt với match thường; 0 pageerror; 900px hàng camera sạch.
+- **Không chạy được test trong export `/tmp`** (vite deny `pdfjs-dist` ngoài root) và trong working tree (`ui/form.tsx` WIP trỏ tới file chưa có). Số test Phase 3 lấy từ code-reviewer (`32050250`): 49/49 ×2.
 
 ## Lượt rà
 
@@ -20,6 +34,7 @@ Rev cuối đã rà: **`a5424a6d`** (ZERO). Rev đối chứng gần nhất: `77
 | **Task 3.3 fix (`ac55ef72`)** | **ZERO FINDINGS** — R7-M2 đóng | `261201-t2a-task-2.md` §Task 3.3 |
 | **Task 3.4 (`778301f1`)** | **4/4 điểm yêu cầu PASS** + 1 MEDIUM mới (R8-M1, chỉ <900px, có sẵn từ trước) | `261201-t2a-task-2.md` §Task 3.4 |
 | **Task 3.5 (`a5424a6d`)** | **ZERO FINDINGS** — câu TOO_OLD mới dài hơn nhưng không vỡ layout | `261201-t2a-task-2.md` §Task 3.5 |
+| **Phase 3 (`329fe9fe`)** | **2 HIGH + 4 MEDIUM + 5 LOW** — chỉ 4 bề mặt mới | `phase3-uiux.md` |
 
 ## Task 3.5 (`a5424a6d`) · kết luận
 
@@ -264,6 +279,7 @@ Không còn finding nào chưa xử lý ngoài R8-M1 (đã backlog có chủ đ�
 | `t33-probe.mjs` | chat header 375/768/1280, đếm ký tự đọc được |
 | `t32-probe.mjs` | disabled affordance + tooltip trên nút disabled |
 | `r4-probe.mjs`, `r6-*.mjs`, `r6-liveregion.probe.test.tsx` | drawer header geometry + live region |
+| `p3-probe.mjs` … `p3h-probe.mjs`, `p3-zoom*.mjs` | Phase 3: badge game, search bar, highlight tint, banner, hàng camera nhiều bề rộng, hit-test trong clip (so baseline bằng `p3g --tag base`) |
 
 Chạy: `node .workspace/uiux-reviewer/<file>.mjs <dist-dir> <out-dir>` từ repo root.
 

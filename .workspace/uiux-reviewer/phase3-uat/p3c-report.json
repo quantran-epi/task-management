@@ -1,0 +1,97 @@
+{
+  "escapeInGameSearch": {
+    "before": {
+      "modal": true,
+      "value": "hoa don",
+      "count": "2 kết quả"
+    },
+    "after": {
+      "modal": false,
+      "bar": false,
+      "value": null,
+      "count": null,
+      "tinted": 0
+    }
+  },
+  "escapeErrors": [],
+  "gameModal375": {
+    "modal": {
+      "x": 130,
+      "right": 306,
+      "w": 176
+    },
+    "bar": {
+      "x": 141,
+      "right": 295,
+      "w": 154
+    },
+    "input": {
+      "w": 14
+    },
+    "count": {
+      "x": 175,
+      "right": 175,
+      "w": 0
+    },
+    "overflowX": 3,
+    "barOverflowsModalRight": false,
+    "inputTooSmall": true,
+    "buttons": [
+      {
+        "label": "Kết quả trước",
+        "x": 179,
+        "right": 211,
+        "w": 33
+      },
+      {
+        "label": "Kết quả sau",
+        "x": 215,
+        "right": 248,
+        "w": 33
+      },
+      {
+        "label": "Xoá tìm kiếm",
+        "x": 252,
+        "right": 298,
+        "w": 46
+      }
+    ],
+    "viewport": 375
+  },
+  "gameModal375Errors": [],
+  "drawer900": {
+    "panel": {
+      "x": 654,
+      "right": 852,
+      "w": 198
+    },
+    "bar": {
+      "x": 655,
+      "right": 853,
+      "w": 198
+    },
+    "overflowX": 0
+  },
+  "drawer900Errors": [],
+  "darkTint": [
+    {
+      "id": "g1",
+      "text": "BạnBạnChuẩn bị báo cáo tuần nà",
+      "bg": "rgb(30, 49, 86)",
+      "shadow": "none"
+    },
+    {
+      "id": "g2",
+      "text": "LALanBáo cáo tuần đã xong, còn",
+      "bg": "rgb(23, 29, 39)",
+      "shadow": "rgb(106, 155, 255) 3px 0px 0px 0px inset"
+    },
+    {
+      "id": "g3",
+      "text": "LALanHoá đơn tháng 12 cần duyệ",
+      "bg": "rgb(23, 29, 39)",
+      "shadow": "rgb(106, 155, 255) 3px 0px 0px 0px inset"
+    }
+  ],
+  "darkTintErrors": []
+}

@@ -1,0 +1,36 @@
+{
+  "badgeOverlap": {
+    "button": {
+      "x": 838,
+      "right": 894,
+      "y": 257,
+      "bottom": 283
+    },
+    "text": {
+      "text": "💬 Chat",
+      "x": 846,
+      "right": 886,
+      "y": 265,
+      "bottom": 277
+    },
+    "badge": {
+      "x": 882,
+      "right": 895,
+      "y": 255,
+      "bottom": 268
+    },
+    "overlap": {
+      "x": 4.5,
+      "y": 2.5
+    },
+    "badgeFontSize": "10px",
+    "badgeLineHeight": "13px"
+  },
+  "drawer1280": {
+    "barW": 293,
+    "inputW": 134,
+    "inputPlaceholderVisible": true,
+    "countW": 0,
+    "overflowX": 0
+  }
+}
