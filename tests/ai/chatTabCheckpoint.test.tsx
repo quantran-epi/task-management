@@ -232,6 +232,35 @@ describe('chat tab checkpoint (app exit mid-turn)', () => {
     }
   });
 
+  it('leaves no checkpoint when registry.submit throws before any turn runs (LOW-5)', async () => {
+    // `materialize` can throw synchronously (deps unresolvable). Nothing starts, so no terminal
+    // callback fires — the marker written before `submit` would outlive the attempt and the tab
+    // would read "Bị gián đoạn" forever for a turn that never existed.
+    await getOrCreateActiveChatTab({ scopeKey: SCOPE_KEY, scopeType: 'global' }, db);
+    render(<AIChatDrawer open onClose={vi.fn()} db={db} activeScope={{ type: 'global' }} />);
+    await screen.findByTestId('ai-chat-widget');
+    const registry = acquireSharedRegistry(db);
+    const submitSpy = vi.spyOn(registry, 'submit').mockImplementation(() => {
+      throw new Error('runtime deps unresolved');
+    });
+    try {
+      await send('Việc không khởi động được');
+      // PROOF the injected throw is the path under test: the spy really was the call that ran.
+      // Without this the assertion below could pass on a turn that never even reached `submit`.
+      await waitFor(() => expect(submitSpy).toHaveBeenCalledTimes(1));
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)); });
+      expect((await onlyTab()).checkpoint).toBeUndefined();
+      // The text is not lost: admission settled false, so the composer keeps it.
+      await waitFor(() =>
+        expect((screen.getByLabelText('Nội dung tin nhắn trò chuyện AI') as HTMLTextAreaElement).value).toBe(
+          'Việc không khởi động được'
+        )
+      );
+    } finally {
+      submitSpy.mockRestore();
+    }
+  });
+
   it('writes no checkpoint when the send is refused before a turn exists (no API key)', async () => {    // The refusal is a SEND-PATH one now: it returns `false` before `registry.submit`, so no
     // turn is created and no marker may be left behind (a marker would read as "cut mid-turn"
     // on the next launch, for a turn that never started).

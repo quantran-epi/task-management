@@ -104,6 +104,7 @@ import {
   EMPTY_UI_SIGNAL,
   acquireSharedRegistry,
   isTurnAbortedError,
+  type Outcome,
   type TurnSlot,
 } from './runtime/conversationRuntimeRegistry';
 import type {
@@ -1891,13 +1892,25 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       status: 'interrupted',
     });
 
-    const turnDone = registry.submit(turnKey, prepareTurn, {
-      // The entry already materialized these deps on its first turn; the adapter's copy is
-      // identical, so passing it back keeps the registry's one-deps-per-entry invariant.
-      createDeps: () => adapterTurn.deps,
-      viewId: turnTabId,
-      clientTurnId,
-    });
+    // `registry.submit` can THROW synchronously: `materialize` rejects a turn it cannot build deps
+    // for. Nothing has run, so no terminal callback will fire — the checkpoint written above would
+    // outlive the attempt and the tab would read "Bị gián đoạn" forever for a turn that never
+    // started. Clear our own marker here, settle admission (the preparer never ran), and rethrow.
+    let turnDone: Promise<Outcome>;
+    try {
+      turnDone = registry.submit(turnKey, prepareTurn, {
+        // The entry already materialized these deps on its first turn; the adapter's copy is
+        // identical, so passing it back keeps the registry's one-deps-per-entry invariant.
+        createDeps: () => adapterTurn.deps,
+        viewId: turnTabId,
+        clientTurnId,
+      });
+    } catch (error) {
+      resolveAdmission(false);
+      finishDebugTurn(turnTabId, 'aborted');
+      void clearOwnCheckpoint();
+      throw error;
+    }
     // Terminal paths clear the checkpoint — UNLESS this is the interruption the marker exists to
     // report. An app exit kills the turn, so its rejection is the one case where the marker must
     // survive to the next mount. A user Stop is not an interruption and does clear it.
