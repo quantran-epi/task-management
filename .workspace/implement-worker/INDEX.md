@@ -1,10 +1,33 @@
 # implement-worker — INDEX
 
-Cập nhật: 2026-11-30 · Branch `pre-v1.6-baseline` · Coordinator: `task-management-67`
+> **Mở lại session → đọc file này trước.** Nhật ký chi tiết phiên gần nhất:
+> [`session-2026-12-01.md`](session-2026-12-01.md) — commit, việc còn mở, bài học, bước tiếp theo.
 
-## Mục tiêu hiện tại
+Cập nhật: 2026-12-01 · Branch `pre-v1.6-baseline` · Coordinator: `task-management-67`
+HEAD lúc đóng session: `34741d7d` · Thay đổi mới nhất của tôi: `b9cd4448`
 
-Implement 5 task A→E theo `DESIGN.md` Rev 8 (fix 8 finding Phase 2 Task 1).
+## Phiên 2026-12-01 — đã xong
+
+| Hạng mục | Commit | Ghi chú |
+|---|---|---|
+| TaskDrawer preset: bỏ `getByRole` (accessible-name ~270s trong jsdom) | `d5bf477c` | timeout 90000 → 20000 |
+| Task 3.18: `ChatMessageBubble:1310` `gap: 6` → `var(--gap-6)` | `eedf45d2` | 1 dòng |
+| Task 3.16 cụm 1: 35 fail → 0 (views/workbench/hooks, 260 → 263) | `0806bb25` | |
+| Task 4: turn ownership (`turnOwner.ts` lá + guard send path + `scopeType?`) | `a83c3aca` `b6c6c211` `fdcd35af` `345613d2` | mutation đã đo |
+| 14 test đỏ pre-existing ngoài 4 cụm → 0 (8 file) | `57e88cb4` … `a7a9968c` | 8 file / 110 test |
+| Đính chính race reseed + pin ổn định | `2b5183da` | **sửa lại** kết luận sai ở `06b15ccb` |
+| Sweep D-10: wave-06 (12) + wave-07 (5) → CSS var | `b9cd4448` | 0 token mới, sweep `[]` mọi manifest, 64/64 |
+
+Chi tiết + bài học: [`session-2026-12-01.md`](session-2026-12-01.md).
+
+## Việc còn mở (ưu tiên từ trên xuống)
+
+1. **Composer clear-text trước guard** — `ChatInputBar.handleSend` clear **rồi** mới `onSubmit` ⇒
+   mọi lần bị từ chối là mất text. Chưa quyết cách sửa (ảnh hưởng toàn drawer).
+2. ~107 factory object-literal `vi.mock` (lớp 3, `test-cleanup-round.md`) — chưa sửa.
+3. Case bị xoá trong `test-cleanup-round.md` chờ coordinator chốt.
+4. Các commit trên **chưa push**.
+
 
 ## Trạng thái
 
