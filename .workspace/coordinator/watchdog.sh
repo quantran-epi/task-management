@@ -9,7 +9,28 @@ say() { printf '{"chatId":%s,"text":"%s"}\n' "$CHAT" "$1" > "$OUTBOX/$(date +%s%
 
 alive() { pgrep -f "$1" >/dev/null; }
 
+# Dọn dẹp 30 phút/lần. Chỉ xoá thứ tái tạo được hoặc đã commit — xem
+# scripts/TELEGRAM_BRIDGE.md mục "Chính sách đĩa".
+cleanup() {
+  local before after
+  before=$(df -k / | tail -1 | awk '{print $4}')
+  # Artifact phiên Claude cũ (giữ 24h gần nhất): subagents + tool-results.
+  find "$HOME/.claude/projects" -mindepth 2 -maxdepth 3 -type d \
+    \( -name subagents -o -name tool-results \) -mtime +1 -exec rm -rf {} + 2>/dev/null
+  # Cache tái tạo được.
+  rm -rf "$HOME/.cache/chrome-devtools-mcp" 2>/dev/null
+  # Export verify đã dùng xong.
+  find /tmp -maxdepth 1 -type d -name 'x[0-9]*' -mtime +1 -exec rm -rf {} + 2>/dev/null
+  # Rác build trong repo (đều gitignored).
+  cd /Users/tranducquan/Working/Personal/task-management || return
+  rm -rf dist test-results playwright-report coverage .vite 2>/dev/null
+  after=$(df -k / | tail -1 | awk '{print $4}')
+  local freed=$(( (after - before) / 1024 ))
+  echo "$(date '+%F %T') cleanup freed=${freed}MB free=$(( after / 1024 ))MB" >>/tmp/watchdog-cleanup.log
+}
+
 last_state=""
+last_clean=0
 while true; do
   problems=""
   alive "telegram-bridge.mjs" || problems="${problems}bridge "
@@ -40,7 +61,11 @@ while true; do
   fi
 
   # ponytail: chỉ cảnh báo khi có sự cố. Heartbeat định kỳ đã bỏ — nó báo "còn sống"
-  # kể cả khi coordinator không đọc được tin, tức là tín hiệu sai. Cần theo dõi chủ động
-  # thì xem Monitor của coordinator, không dựa vào tin nhắn tự động.
+  # kể cả khi coordinator không đọc được tin, tức là tín hiệu sai.
+  now=$(date +%s)
+  if [ $(( now - last_clean )) -ge 1800 ]; then
+    last_clean=$now
+    cleanup
+  fi
   sleep 60
 done
