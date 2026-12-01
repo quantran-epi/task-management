@@ -781,3 +781,14 @@ Còn backlog:
 - **P3-L3**: hai nút cùng chữ "Xoá" cùng lúc ở game modal.
 - **P3-L4**: nửa nền của highlight gần vô hình (1.06:1); chỉ vạch trái 3px làm việc. Nếu giữ vạch thì ghi rõ trong code là chủ ý.
 - **P3-L5**: `type="search"` bật nút xoá native của Chrome cạnh nút "Xoá" → hai affordance.
+
+## M-3 refusal row mồ côi — BACKLOG có lý do kỹ thuật (2026-12-02)
+Đo của code-reviewer: gửi thiếu key ⇒ 1 user row; thêm key gửi lại ⇒ **2 row trùng** (row mồ côi vào cả backup).
+
+**Không sửa được rẻ.** implement-worker trace cụ thể: `userRowPromise` bắt đầu ghi **trước** prelude
+(`AIChatDrawer.tsx:1697`) vì `buildTurn` cần `resolveRetryUserMessageId` — tức prelude phụ thuộc row id.
+Đảo thứ tự ⇒ prelude phải tự tạo row hoặc nhận id rỗng, và `retryUserMessageId` reuse (D-14) dựa vào
+"row tồn tại trước khi turn chạy". Muốn đúng phải đổi contract của `buildTurn` + `saveMessage` + đường retry,
+kèm test cho cả 3 đường (send thường, refusal, retry reuse).
+
+⇒ Backlog. Không vá nửa vời.
