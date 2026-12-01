@@ -179,3 +179,27 @@ Chi tiết: `.workspace/coordinator/backlog.md`, `.workspace/automation-tester/c
 - **Ranh giới DLP mới phát hiện**: `generatedFiles[].images[].data` (base64) vào backup mà không mask
   được ở tầng text. Nếu AI sinh ảnh chứa dữ liệu nhạy cảm thì ảnh đó đi raw. Muốn đóng phải chặn ở tầng
   tool hoặc cảnh báo khi export. Cần sếp quyết — ghi backlog.
+
+## Cập nhật 09:20 — nợ test đã đóng hoàn toàn
+
+| Cụm | Trước | Sau | Verify độc lập (archive sạch) |
+|---|---|---|---|
+| `tests/services/ai/office` + `sortByCreatedAt` | 19 fail | 0 | 696/696 |
+| `tests/db` + `backup` + `validation` | 1 fail | 0 | 504/505 → 0 (schemaV15 `fe842bd6`) |
+| `tests/components/settings` | 11 fail | 0 | 95/95 |
+| `tests/services/ai/aiOrchestratorLoop` | 8 fail | 0 | 47/47 |
+| `tests/components` nhóm H (holder) | 10 fail | 0 | 39/39 |
+| `tests/components` nhóm S (stale-pin) | 15 fail | 0 | 52/53 (1 = sweep wave-06 pre-existing) |
+| `tests/views` + `workbench` + `hooks` | 35 fail | 0 | **34 file, 263/263** |
+| Lint `eslint src` | 1 fail | 0 | exit 0 |
+
+**Tổng: 94 test đỏ pre-existing → 0. Không xoá case nào.** Trong đó 3 test thật sự sai và được sửa
+**chặt hơn** (không nới): `send_clickable_notification` assert, `App.useApp()` mock thay static `antd.message`,
+và `getAllByText(/2026-12-01/).length > 0` → scope vào card thật.
+
+**Bug thật bắt được trong đợt này:** 1 date bomb — `ChangeRequestDetailView.test.tsx` assert
+`getByText(cr.updatedAt)` trong khi fixture reminder date = hôm nay `2026-12-01` ⇒ khớp nhiều node. Đã
+sửa bằng label `Cập nhật`.
+
+**Còn tồn (không chặn):** sweep D-10 wave-06, 11 vi phạm ở `DocumentSetDetail.tsx` +
+`UtilityToolPanel.tsx` — lần chạm cuối `aed6444d` là ancestor của `44702411` ⇒ pre-existing.
