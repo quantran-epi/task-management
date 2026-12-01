@@ -812,3 +812,20 @@ watchdog.sh logged `freed=0MB` mọi lượt; pattern `/tmp/x[0-9]*`. Ba lần r
 nhiều khả năng macOS periodic cleanup hoặc turn cắt ngang (reviewer tự ghi "watchdog + turn cắt ngang" nhưng không có bằng chứng).
 Hệ quả thực tế: mỗi lượt reviewer dựng lại export, tốn thêm ~3-5 phút. Giải pháp: dedupe bằng cách dùng tên dir khớp
 `/tmp/qz*` (đã làm và sống tới hết).
+
+## UAT U1/U2 XONG (2026-12-02, LLM thật) — commit `7777a9f2`
+- **U1 PASS**: `lead→An` 1 row, `An→lead` 1 row, `chatMessages` cùng id cả hai; đáp án lead dẫn 13 token
+  đặc trưng của An (`list_linked_items`, `search_knowledge_base`, `reconciliation`, `query_tasks`…).
+- **U2 PASS 3/3 shell**: drawer/game gọi `search_chat_history` + `read_chat_turn`; team gọi
+  `search_team_history` + `read_team_turn`. Chi tiết `KHO-4471` nằm trước context boundary, model vẫn tìm ra.
+- **U3 vẫn CHẶN**: Q3 — `~/.taskmate/telegram-bridge/secrets.json` không tồn tại, không có nguồn credential
+  Oracle nào tôi được phép dùng. Cần sếp: tên profile Oracle (id/name trong `oracleConnections`) + xác nhận
+  đường SSH sống. **Không** paste connection string vào planning/commit.
+
+### Lỗi assertion tự phát hiện (lần thứ 3 trong đêm, cùng lớp)
+Assertion U1 bản đầu đếm mọi token ≥4 ký tự ⇒ xanh nhờ từ chung (`chưa`, `kiểm`, `nhóm`, `liên`).
+Đã sửa: lọc stopword tiếng Việt + đòi ≥1 token **đặc trưng** (có số, gạch dưới, hoặc ≥8 ký tự) và ≥4 token
+nội dung. Chạy lại: 23 shared / 13 distinctive ⇒ pass thật.
+Đây là lần thứ 3 cùng một lớp lỗi (cursor race ascending, app-exit prepare-vs-stream, và cái này).
+**Luật bổ sung:** khi assertion dựa trên "chồng lấn token/văn bản", phải có ít nhất một điều kiện chứng minh
+nó không thể đạt được bằng từ vựng chung của câu hỏi.
