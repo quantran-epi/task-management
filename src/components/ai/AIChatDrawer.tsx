@@ -124,6 +124,7 @@ import {
   createChatTab,
   setActiveTab,
   updateChatTab,
+  clearChatTabCheckpointIfOwned,
   deleteChatTab,
 } from '../../db/repositories/chatTabRepo';
 import type { ChatTab, ChatTabCheckpoint } from '../../types/models';
@@ -1878,6 +1879,11 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       updateChatTab(turnTabId, { checkpoint: next }, db).catch((error) =>
         logAiChatError('Checkpoint write failed', error)
       );
+    /** Clear the checkpoint only if it is still THIS turn's (a tab slot is shared by turns). */
+    const clearOwnCheckpoint = () =>
+      clearChatTabCheckpointIfOwned(turnTabId, clientTurnId, db).catch((error) =>
+        logAiChatError('Checkpoint clear failed', error)
+      );
     await markCheckpoint({
       requestId: clientTurnId,
       step: 'streaming',
@@ -1892,8 +1898,9 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       viewId: turnTabId,
       clientTurnId,
     });
-    // Every terminal path clears the checkpoint — completed, refused, stopped, failed. A stale
-    // marker would show "gián đoạn" on a tab that is actually healthy.
+    // Terminal paths clear the checkpoint — UNLESS this is the interruption the marker exists to
+    // report. An app exit kills the turn, so its rejection is the one case where the marker must
+    // survive to the next mount. A user Stop is not an interruption and does clear it.
     void turnDone
       .then((outcome) => {
         // Defensive: the preparer already settled this on success. Settling again is a no-op.
@@ -1904,14 +1911,17 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
           tabRuntimesRef.current.patch(turnTabId, { retryUserMessageId: null });
         }
         setTurnRevision((prev) => prev + 1);
-        void markCheckpoint(undefined);
+        void clearOwnCheckpoint();
       })
       .catch((err) => {
         // Anything that ends the turn before the preparer ran (aborted while queued, unknown
         // failure) must still settle admission, or the composer would hold the draft forever.
         resolveAdmission(false);
         finishDebugTurn(turnTabId, 'aborted');
-        void markCheckpoint(undefined);
+        // App exit: KEEP the marker. This is precisely the state the next mount must report as
+        // "Bị gián đoạn" — clearing it here made step 3 dead code for its own main case.
+        if (isTurnAbortedError(err) && err.reason === 'app-exit') return;
+        void clearOwnCheckpoint();
         // A refusal inside the preparer (no key) already answered `false` through admission, so
         // the composer never cleared and the text is still there. Patching the draft here would
         // be a no-op anyway (`value` still holds the old string, so the effect never fires).

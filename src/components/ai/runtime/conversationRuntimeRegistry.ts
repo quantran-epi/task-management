@@ -106,6 +106,12 @@ interface PendingTurn {
   resolve: (outcome: Outcome) => void;
   reject: (error: unknown) => void;
   cancelled: boolean;
+  /**
+   * WHY it was cancelled. Without this, a turn aborted by app exit reported `user-stop` (the
+   * default), so hosts could not tell "the user pressed Stop" — which is not an interruption —
+   * from "the app died mid-turn", which is. Set by `abortEntry` before the slot is released.
+   */
+  abortReason?: 'user-stop' | 'app-exit' | undefined;
 }
 
 interface Entry {
@@ -157,6 +163,13 @@ export interface ConversationRuntimeRegistry {
   getUiSignal(key: ConversationKey): ConversationUiSignal | undefined;
   getViewState(key: ConversationKey): ConversationViewState | undefined;
   viewsOf(key: ConversationKey): readonly string[];
+  /**
+   * Re-attach a view alias without materializing a runtime or throwing when deps are absent.
+   * Needed because `subscribeUiSignal` adds the alias only on SUBSCRIBE, and a close→reopen does
+   * not re-subscribe (the key is unchanged), so the alias must be re-added explicitly. `get()`
+   * cannot serve: it throws when the entry has no deps yet.
+   */
+  retainView(key: ConversationKey, viewId: string): void;
   /** UI unmount/close/thread switch: detach a view alias, never abort. */
   releaseView(key: ConversationKey, viewId: string): void;
   /** Explicit Stop by user; only this conversation is aborted. */
@@ -321,17 +334,20 @@ export function createConversationRuntimeRegistry(
     notify(entry);
     void (async () => {
       const slot: TurnSlot = { isCancelled: () => next.cancelled };
+      // The reason this turn was cancelled, if it was. `abortEntry` records it on the pending so
+      // an app-exit turn is not misreported as a user Stop.
+      const aborted = () => new TurnAbortedError(next.abortReason ?? 'user-stop');
       try {
         let outcome: Outcome;
         if (next.kind === 'retry') {
-          if (next.cancelled) throw new TurnAbortedError('user-stop');
+          if (next.cancelled) throw aborted();
           entry.phase = 'running';
           notify(entry);
           outcome = await entry.runtime!.retry();
         } else {
           const request = next.cancelled ? null : await next.prepare!(slot);
           // No await between this check and start(): Stop cannot slip in between.
-          if (!request || next.cancelled) throw new TurnAbortedError('user-stop');
+          if (!request || next.cancelled) throw aborted();
           entry.phase = 'running';
           notify(entry);
           outcome = await entry.runtime!.start(request);
@@ -340,7 +356,7 @@ export function createConversationRuntimeRegistry(
       } catch (error) {
         // A turn cancelled while its preparer held the slot must look like a Stop to the host,
         // never like a provider failure (the preparer's fetch aborts with its own error).
-        next.reject(next.cancelled ? new TurnAbortedError('user-stop') : error);
+        next.reject(next.cancelled ? aborted() : error);
       } finally {
         // Identity guard: a Stop during prepare hands the slot view back immediately, so a
         // newer turn may already own `activePending` by the time this unwinds.
@@ -404,7 +420,10 @@ export function createConversationRuntimeRegistry(
     if (entry.activePending) {
       // Mark cancelled AND release the slot view now: the preparer still bails at its next
       // checkpoint, but the UI must show idle/Send the moment the user presses Stop.
+      // The reason is stored on the pending: `pump` reads it when it builds the rejection, so an
+      // app exit is not reported to the host as a user Stop.
       entry.activePending.cancelled = true;
+      entry.activePending.abortReason = reason;
       entry.activePending = null;
       entry.phase = 'idle';
     }
@@ -467,6 +486,9 @@ export function createConversationRuntimeRegistry(
     },
     viewsOf(key) {
       return [...(entries.get(key)?.views ?? [])];
+    },
+    retainView(key, viewId) {
+      ensure(key, viewId);
     },
     releaseView(key, viewId) {
       entries.get(key)?.views.delete(viewId);

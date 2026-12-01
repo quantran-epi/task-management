@@ -157,6 +157,26 @@ export async function setActiveTab(scopeKey: string, tabId: string, db: TaskPlan
   return (await db.chatTabs.get(tabId)) as ChatTab;
 }
 
+/**
+ * Clear a tab's checkpoint, but ONLY if it still belongs to `requestId`.
+ *
+ * The checkpoint is one slot per TAB and turns overlap (A parked on an approval while B queues),
+ * so an unconditional clear lets the finishing turn erase the waiting turn's marker. Compare-and-
+ * clear keeps ownership honest; a marker for another turn is not ours to remove.
+ *
+ * Returns whether it deleted, so a caller/test can tell "no longer ours" from "nothing to do".
+ */
+export async function clearChatTabCheckpointIfOwned(
+  tabId: string,
+  requestId: string,
+  db: TaskPlannerDatabase = defaultDb
+): Promise<boolean> {
+  const tab = await db.chatTabs.get(tabId);
+  if (!tab || tab.checkpoint?.requestId !== requestId) return false;
+  await updateChatTab(tabId, { checkpoint: undefined }, db);
+  return true;
+}
+
 export async function updateChatTab(
   tabId: string,
   patch: Partial<Pick<ChatTab, 'title' | 'config' | 'checkpoint' | 'status'>>,

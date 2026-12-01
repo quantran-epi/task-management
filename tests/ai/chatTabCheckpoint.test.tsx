@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
 import { AIChatDrawer } from '../../src/components/ai/AIChatDrawer';
 import { TaskPlannerDatabase } from '../../src/db';
 import { getOrCreateActiveChatTab } from '../../src/db/repositories/chatTabRepo';
@@ -93,6 +93,12 @@ describe('chat tab checkpoint (app exit mid-turn)', () => {
       // App exit: the runtime is aborted and dropped, exactly what a window close does.
       abortAllChatTurns('app-exit');
       await awaitRetiredRegistries();
+      // WAIT past the settlement window before asserting. The rejection is delivered on a later
+      // microtask/timer; asserting immediately lands BEFORE `.catch` runs, so the old test was
+      // green while the code under test was busy deleting the very marker it checked. A real
+      // app exit has no "next tick" to race — the process is gone — so this delay is the honest
+      // simulation of "the marker had every chance to be erased".
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
       await waitFor(async () => expect((await onlyTab()).checkpoint?.status).toBe('interrupted'));
       cleanup();
       resetSharedRegistry('app-exit');
@@ -190,8 +196,7 @@ describe('chat tab checkpoint (app exit mid-turn)', () => {
     }
   });
 
-  it('writes no checkpoint when the send is refused before a turn exists (no API key)', async () => {
-    // The refusal is a SEND-PATH one now: it returns `false` before `registry.submit`, so no
+  it('writes no checkpoint when the send is refused before a turn exists (no API key)', async () => {    // The refusal is a SEND-PATH one now: it returns `false` before `registry.submit`, so no
     // turn is created and no marker may be left behind (a marker would read as "cut mid-turn"
     // on the next launch, for a turn that never started).
     vi.spyOn(nineRouterTokenService, 'getNineRouterApiKey').mockResolvedValue('');
@@ -207,5 +212,37 @@ describe('chat tab checkpoint (app exit mid-turn)', () => {
         'Việc bị từ chối'
       )
     );
+  });
+});
+
+/**
+ * HIGH-1: the checkpoint is ONE slot per tab, shared by every turn that runs on it. A parked turn
+ * and a queued turn overlap, so "clear on finish" must mean "clear MINE", not "clear the slot".
+ */
+describe('checkpoint ownership (one slot, several turns)', () => {
+  let db: TaskPlannerDatabase;
+
+  beforeEach(async () => {
+    db = new TaskPlannerDatabase('test-checkpoint-owner-' + Math.random().toString(36).slice(2));
+    await db.open();
+  });
+
+  afterEach(async () => {
+    await db.delete();
+  });
+
+  it('a finished turn leaves another turn’s marker untouched', async () => {
+    const { clearChatTabCheckpointIfOwned } = await import('../../src/db/repositories/chatTabRepo');
+    const tab = await getOrCreateActiveChatTab({ scopeKey: 'global', scopeType: 'global' }, db);
+    await db.chatTabs.update(tab.id, {
+      checkpoint: { requestId: 'turn-B', step: 'streaming', startedAt: '2026-12-02T01:00:00Z', status: 'interrupted' },
+    });
+
+    expect(await clearChatTabCheckpointIfOwned(tab.id, 'turn-A', db)).toBe(false);
+    expect((await db.chatTabs.get(tab.id))?.checkpoint?.requestId).toBe('turn-B');
+
+    // And the real owner can still clear it.
+    expect(await clearChatTabCheckpointIfOwned(tab.id, 'turn-B', db)).toBe(true);
+    expect((await db.chatTabs.get(tab.id))?.checkpoint).toBeUndefined();
   });
 });
