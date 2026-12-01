@@ -36,6 +36,8 @@ export interface ChatTabBarProps {
   onRenameTab?: (tabId: string, title: string) => void;
   onReorderTabs?: (fromIndex: number, toIndex: number) => void;
   tabStatuses?: Record<string, TabRuntimeStatus>;
+  /** Clear the "bị gián đoạn" marker for one tab (P3-M3: the marker needs a way out). */
+  onDismissInterrupted?: (tabId: string) => void;
 }
 
 const STATUS_TEXT: Record<Exclude<TabRuntimeStatus, 'idle'>, string> = {
@@ -62,6 +64,7 @@ interface SortableChatTabItemProps {
   onSelectTab: (id: string) => void;
   onCloseTab: (id: string) => void;
   onRenameTab?: ((id: string, title: string) => void) | undefined;
+  onDismissInterrupted?: ((id: string) => void) | undefined;
   tabRef: (el: HTMLDivElement | null) => void;
   onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => void;
   token: AntdToken;
@@ -82,6 +85,7 @@ function SortableChatTabItem({
   onSelectTab,
   onCloseTab,
   onRenameTab,
+  onDismissInterrupted,
   tabRef,
   onKeyDown,
   token,
@@ -106,13 +110,47 @@ function SortableChatTabItem({
       // A yellow dot alone told nobody anything: the words existed only in a 1×1 sr-only span.
       // The tooltip is the visible half, and it says what actually happened (no silent promise
       // of resuming — there is no half transcript to resume from).
+      //
+      // P3-M3: the marker used to have no way out except "send another turn on this tab". It now
+      // carries its own dismiss — the click must not fall through to the tab (that would switch
+      // tabs while the user is trying to clear a badge).
       return (
         <span
           style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--gap-2)', flexShrink: 0 }}
           title="Lượt trước bị cắt khi ứng dụng đóng — không tự chạy lại"
         >
           <Badge status="warning" />
-          <ReloadOutlined style={{ fontSize: 9, color: token.colorWarning }} />
+          {onDismissInterrupted ? (
+            <button
+              type="button"
+              aria-label={`Bỏ dấu gián đoạn của tab ${tab.title}`}
+              title="Bỏ dấu gián đoạn"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDismissInterrupted(tab.id);
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                border: 'none',
+                background: 'transparent',
+                padding: 0,
+                margin: 0,
+                cursor: 'pointer',
+                color: token.colorWarning,
+                lineHeight: 1,
+              }}
+            >
+              <CloseOutlined style={{ fontSize: 9 }} />
+            </button>
+          ) : (
+            <ReloadOutlined style={{ fontSize: 9, color: token.colorWarning }} />
+          )}
         </span>
       );
     }
@@ -288,6 +326,7 @@ export const ChatTabBar: React.FC<ChatTabBarProps> = ({
   onRenameTab,
   onReorderTabs,
   tabStatuses,
+  onDismissInterrupted,
 }) => {
   const { token } = useAntdToken();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -521,6 +560,7 @@ export const ChatTabBar: React.FC<ChatTabBarProps> = ({
                   onSelectTab={onSelectTab}
                   onCloseTab={onCloseTab}
                   onRenameTab={onRenameTab}
+                  onDismissInterrupted={onDismissInterrupted}
                   tabRef={(el) => {
                     tabElementsRef.current[index] = el;
                   }}

@@ -1392,6 +1392,20 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     }));
   }, [durableTabs]);
 
+  /**
+   * P3-M3: the interrupted marker had no way out but "send another turn on this tab", which is
+   * also a destructive ask (it starts an LLM call). Clearing the checkpoint is a pure row write;
+   * `updateChatTab` already has a transaction, so no new repo function.
+   */
+  const handleDismissInterrupted = useCallback(
+    (tabId: string) => {
+      void updateChatTab(tabId, { checkpoint: undefined }, db)
+        .then(() => setTurnRevision((prev) => prev + 1))
+        .catch((error) => logAiChatError('Dismiss interrupted marker failed', error));
+    },
+    [db]
+  );
+
   const handleConfirmAction = useCallback((confirmed: boolean) => {
     const ownerTabId = activeRuntimeTabIdRef.current;
     tabRuntimesRef.current.patch(ownerTabId, {
@@ -2412,6 +2426,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
           onRenameTab={handleRenameTab}
           onReorderTabs={handleReorderTabs}
           tabStatuses={tabStatuses}
+          onDismissInterrupted={handleDismissInterrupted}
         />
       )}
 

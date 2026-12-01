@@ -26,6 +26,23 @@ import {
 
 const SCOPE_KEY = 'global';
 
+/** A loop that never finishes on its own: the turn is only ever ended by an abort. */
+const hangForever = () =>
+  vi.spyOn(orchestrator, 'runAiOrchestratorLoop').mockImplementation(
+    (options) =>
+      new Promise((_resolve, reject) => {
+        options.signal?.addEventListener('abort', () =>
+          reject(Object.assign(new Error('TURN_ABORTED:app-exit'), { name: 'TurnAbortedError' }))
+        );
+      }) as never
+  );
+
+const sendIn = async (text: string) => {
+  const composer = await screen.findByLabelText('Nội dung tin nhắn trò chuyện AI');
+  fireEvent.change(composer, { target: { value: text } });
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi tin nhắn' }));
+};
+
 describe('chat tab checkpoint (app exit mid-turn)', () => {
   let db: TaskPlannerDatabase;
 
@@ -55,17 +72,6 @@ describe('chat tab checkpoint (app exit mid-turn)', () => {
     vi.unstubAllGlobals();
     await db.delete();
   });
-
-  /** A loop that never finishes on its own: the turn is only ever ended by an abort. */
-  const hangForever = () =>
-    vi.spyOn(orchestrator, 'runAiOrchestratorLoop').mockImplementation(
-      (options) =>
-        new Promise((_resolve, reject) => {
-          options.signal?.addEventListener('abort', () =>
-            reject(Object.assign(new Error('TURN_ABORTED:app-exit'), { name: 'TurnAbortedError' }))
-          );
-        }) as never
-    );
 
   const onlyTab = async () => (await db.chatTabs.toArray())[0]!;
 
@@ -226,7 +232,7 @@ describe('chat tab checkpoint (app exit mid-turn)', () => {
 
       // Either early-return branch of the catch must still clear it — a stale marker would show
       // "gián đoạn" on a tab the user deliberately stopped.
-      await waitFor(async () => expect((await onlyTab()).checkpoint).toBeUndefined());
+      await waitFor(async () => expect((await db.chatTabs.toArray())[0]!.checkpoint).toBeUndefined());
     } finally {
       loop.mockRestore();
     }
@@ -309,5 +315,47 @@ describe('checkpoint ownership (one slot, several turns)', () => {
     // And the real owner can still clear it.
     expect(await clearChatTabCheckpointIfOwned(tab.id, 'turn-B', db)).toBe(true);
     expect((await db.chatTabs.get(tab.id))?.checkpoint).toBeUndefined();
+  });
+});
+
+describe('interrupted marker has a way out (P3-M3)', () => {
+  // The marker used to offer nothing but "send another turn", which starts an LLM call. The
+  // dismiss is a plain row write, so it can be exercised end-to-end in jsdom without the 3D view.
+  it('a dismiss button on the tab clears the checkpoint and the label', async () => {
+    const db = new TaskPlannerDatabase('test-dismiss-' + Math.random().toString(36).slice(2));
+    await db.open();
+    const loop = hangForever();
+    try {
+      await getOrCreateActiveChatTab({ scopeKey: SCOPE_KEY, scopeType: 'global' }, db);
+      render(<AIChatDrawer open onClose={vi.fn()} db={db} activeScope={{ type: 'global' }} />);
+      await screen.findByTestId('ai-chat-widget');
+      await sendIn('Việc sẽ bị cắt');
+      await waitFor(async () => expect((await db.chatTabs.toArray())[0]!.checkpoint?.status).toBe('interrupted'));
+
+      // App exit leaves the marker in place (that is the feature), then the tab must show it.
+      abortAllChatTurns('app-exit');
+      await awaitRetiredRegistries();
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
+      cleanup();
+      resetSharedRegistry('app-exit');
+      await awaitRetiredRegistries();
+
+      render(<AIChatDrawer open onClose={vi.fn()} db={db} activeScope={{ type: 'global' }} />);
+      const tab = await screen.findByRole('tab');
+      await waitFor(() => expect(tab.getAttribute('aria-label')).toContain('Bị gián đoạn'));
+
+      // The control must exist and must be reachable by name — a marker with no way out was the
+      // whole finding.
+      const dismiss = await screen.findByRole('button', { name: /Bỏ dấu gián đoạn/ });
+      fireEvent.click(dismiss);
+
+      await waitFor(async () => expect((await db.chatTabs.toArray())[0]!.checkpoint).toBeUndefined());
+      await waitFor(() => expect(tab.getAttribute('aria-label')).not.toContain('Bị gián đoạn'));
+      // Dismissing must not start anything or fake a row into the transcript.
+      expect((await db.chatMessages.toArray()).filter((row) => row.role === 'assistant')).toHaveLength(0);
+    } finally {
+      loop.mockRestore();
+      await db.delete();
+    }
   });
 });
