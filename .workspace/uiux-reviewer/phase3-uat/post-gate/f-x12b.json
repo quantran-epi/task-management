@@ -1,0 +1,85 @@
+{
+  "initial": {
+    "activeId": "chat-tab-tab-A",
+    "markedTabId": "chat-tab-tab-A",
+    "hasDismiss": true,
+    "dismissRect": {
+      "w": 24,
+      "h": 24,
+      "x": 957,
+      "y": 92
+    },
+    "glyphs": [
+      {
+        "cls": "close",
+        "color": "rgb(250, 173, 20)",
+        "w": 10
+      },
+      {
+        "cls": "close",
+        "color": "rgba(0, 0, 0, 0.25)",
+        "w": 9
+      }
+    ],
+    "focusOnDismiss": false,
+    "focusVisible": false,
+    "outline": "none 3px rgb(250, 173, 20)"
+  },
+  "reach": {
+    "reached": true,
+    "presses": 1,
+    "path": [
+      {
+        "aria": "Bỏ dấu gián đoạn của tab Hội thoại chung",
+        "focusVisible": true,
+        "outline": "auto 1px rgb(0, 95, 204)"
+      }
+    ],
+    "state": {
+      "activeId": "chat-tab-tab-A",
+      "markedTabId": "chat-tab-tab-A",
+      "hasDismiss": true,
+      "dismissRect": {
+        "w": 24,
+        "h": 24,
+        "x": 957,
+        "y": 92
+      },
+      "glyphs": [
+        {
+          "cls": "close",
+          "color": "rgb(250, 173, 20)",
+          "w": 10
+        },
+        {
+          "cls": "close",
+          "color": "rgba(0, 0, 0, 0.25)",
+          "w": 9
+        }
+      ],
+      "focusOnDismiss": true,
+      "focusVisible": true,
+      "outline": "auto 1px rgb(0, 95, 204)"
+    }
+  },
+  "afterEnter": {
+    "activeId": "chat-tab-tab-A",
+    "markedTabId": null,
+    "hasDismiss": false,
+    "dismissRect": null,
+    "glyphs": [],
+    "focusOnDismiss": false,
+    "focusVisible": null,
+    "outline": null
+  },
+  "afterSpace": {
+    "activeId": "chat-tab-tab-A",
+    "markedTabId": null,
+    "hasDismiss": false,
+    "dismissRect": null,
+    "glyphs": [],
+    "focusOnDismiss": false,
+    "focusVisible": null,
+    "outline": null
+  }
+}

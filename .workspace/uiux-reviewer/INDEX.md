@@ -347,3 +347,21 @@ Chi tiết: `phase3-post-gate.md` · ảnh: `phase3-uat/post-gate/`.
 
 Trùng với code-reviewer `ed7c25be` (BLOCKER-1 + MEDIUM-1) — đo độc lập bằng Chrome thật xác nhận.
 **Chưa sạch finding.** Probe: `p3x-probe.mjs`, `p3x3-probe.mjs`, `p3x4-probe.mjs`, `p3x5-probe.mjs`.
+
+## Verify `c619939e` — 5 mục + MEDIUM-2 (2026-12-02)
+
+Chi tiết: `phase3-post-gate-2.md` · ảnh `phase3-uat/post-gate/z-*`, `f-*`, `t2-x11c-*`, `b-b3-*`.
+
+| mục | kết quả |
+|---|---|
+| Enter / Space trên nút bỏ dấu | **ĐẠT** — marker mất, tab active không đổi |
+| Delete / Backspace trên nút bỏ dấu | **ĐẠT** — không đóng tab |
+| Target | **ĐẠT** — 24,0 × 24,0 light+dark |
+| tabIndex roving | **ĐẠT** — active 0, inactive −1 |
+| MEDIUM-2 gửi | **ĐẠT** — +250ms có checkpoint, nhãn `Hội thoại chung` |
+| MEDIUM-2 retry | **ĐẠT** — `Đang xử lý` suốt, không nút bỏ dấu |
+| Camera sau revert LOW-2 | **ĐẠT** — gap 7px @1280/1440/1680, token 321 |
+| LOW: hai dấu ✕ còn (cách 64px) | **MỞ** — comment "removes the second ✕" chưa đúng |
+| LOW: focus rơi về BODY sau Enter/Space | **MỞ** |
+
+Trạng thái: 5/5 + MEDIUM-2 sạch; 2 LOW mới, không chặn.

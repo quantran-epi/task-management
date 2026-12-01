@@ -1,0 +1,62 @@
+{
+  "light": {
+    "geom": {
+      "dismiss": {
+        "left": 957,
+        "right": 981,
+        "w": 24,
+        "h": 24
+      },
+      "close": {
+        "left": 1045,
+        "right": 1061,
+        "w": 16,
+        "h": 16
+      },
+      "gap": 64
+    },
+    "focus": {
+      "aria": "Bỏ dấu gián đoạn của tab Hội thoại chung",
+      "focusVisible": true,
+      "outline": "auto 1px rgb(0, 95, 204)"
+    },
+    "after": {
+      "activeTag": "BODY",
+      "activeAria": null,
+      "activeId": "",
+      "hasDismiss": false,
+      "bodyHasInterrupted": false
+    },
+    "errs": []
+  },
+  "dark": {
+    "geom": {
+      "dismiss": {
+        "left": 957,
+        "right": 981,
+        "w": 24,
+        "h": 24
+      },
+      "close": {
+        "left": 1045,
+        "right": 1061,
+        "w": 16,
+        "h": 16
+      },
+      "gap": 64
+    },
+    "focus": {
+      "aria": "Bỏ dấu gián đoạn của tab Hội thoại chung",
+      "focusVisible": true,
+      "outline": "auto 1px rgb(153, 200, 255)"
+    },
+    "after": {
+      "activeTag": "BODY",
+      "activeAria": null,
+      "activeId": "",
+      "hasDismiss": false,
+      "bodyHasInterrupted": false
+    },
+    "errs": []
+  }
+}

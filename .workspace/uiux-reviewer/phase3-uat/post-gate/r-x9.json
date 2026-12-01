@@ -1,0 +1,25 @@
+{
+  "steps": [],
+  "before": {
+    "aria": "Hội thoại chung",
+    "hasDismiss": false,
+    "bodyHasError": false
+  },
+  "clickedRetry": false,
+  "s250": {
+    "aria": "Hội thoại chung",
+    "hasDismiss": false,
+    "bodyHasError": false
+  },
+  "s800": {
+    "aria": "Hội thoại chung",
+    "hasDismiss": false,
+    "bodyHasError": false
+  },
+  "s1500": {
+    "aria": "Hội thoại chung",
+    "hasDismiss": false,
+    "bodyHasError": false
+  },
+  "errors": []
+}

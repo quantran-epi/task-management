@@ -1,0 +1,187 @@
+{
+  "initial": {
+    "activeId": "chat-tab-tab-A",
+    "markedTabId": "chat-tab-tab-A",
+    "hasDismiss": true,
+    "dismissRect": {
+      "w": 24,
+      "h": 24,
+      "x": 957,
+      "y": 92
+    },
+    "glyphs": [
+      {
+        "cls": "close",
+        "color": "rgb(250, 173, 20)",
+        "w": 10
+      },
+      {
+        "cls": "close",
+        "color": "rgba(0, 0, 0, 0.25)",
+        "w": 9
+      }
+    ],
+    "focusOnDismiss": false,
+    "focusVisible": false,
+    "outline": "none 3px rgb(250, 173, 20)"
+  },
+  "reach": {
+    "reached": false,
+    "presses": null,
+    "path": [
+      {
+        "aria": "Mở rộng soạn thảo",
+        "focusVisible": true,
+        "outline": "solid 2px rgb(47, 98, 216)"
+      },
+      {
+        "aria": "Duyệt tệp SSH từ xa",
+        "focusVisible": true,
+        "outline": "solid 2px rgb(47, 98, 216)"
+      },
+      {
+        "aria": "Ghi chú nhanh",
+        "focusVisible": true,
+        "outline": "none 3px rgb(108, 112, 126)"
+      },
+      {
+        "aria": "Alt+9: Tool Explorer",
+        "focusVisible": true,
+        "outline": "none 3px rgb(108, 112, 126)"
+      },
+      {
+        "aria": "Alt+3: AI Assistant",
+        "focusVisible": true,
+        "outline": "none 3px rgb(0, 0, 0)"
+      },
+      {
+        "aria": "Alt+4: Notifications",
+        "focusVisible": true,
+        "outline": "none 3px rgb(108, 112, 126)"
+      },
+      {
+        "aria": "BODY",
+        "focusVisible": false,
+        "outline": "none 3px rgb(0, 0, 0)"
+      },
+      {
+        "aria": "Search Everywhere (Double Shift / Ctrl+K)",
+        "focusVisible": true,
+        "outline": "none 3px rgb(108, 112, 126)"
+      },
+      {
+        "aria": "Open Dashboard",
+        "focusVisible": true,
+        "outline": "solid 2px rgb(47, 98, 216)"
+      },
+      {
+        "aria": "Open Tasks",
+        "focusVisible": true,
+        "outline": "solid 2px rgb(47, 98, 216)"
+      },
+      {
+        "aria": "Open Capacity Planner",
+        "focusVisible": true,
+        "outline": "solid 2px rgb(47, 98, 216)"
+      },
+      {
+        "aria": "Open Telegram Bot",
+        "focusVisible": true,
+        "outline": "solid 2px rgb(47, 98, 216)"
+      },
+      {
+        "aria": "Open Analytics",
+        "focusVisible": true,
+        "outline": "solid 2px rgb(47, 98, 216)"
+      },
+      {
+        "aria": "Open Config Profiles",
+        "focusVisible": true,
+        "outline": "solid 2px rgb(47, 98, 216)"
+      },
+      {
+        "aria": "Chuyển đổi giao diện sáng/tối",
+        "focusVisible": true,
+        "outline": "solid 2px rgb(47, 98, 216)"
+      }
+    ],
+    "state": {
+      "activeId": "chat-tab-tab-A",
+      "markedTabId": "chat-tab-tab-A",
+      "hasDismiss": true,
+      "dismissRect": {
+        "w": 24,
+        "h": 24,
+        "x": 957,
+        "y": 92
+      },
+      "glyphs": [
+        {
+          "cls": "close",
+          "color": "rgb(250, 173, 20)",
+          "w": 10
+        },
+        {
+          "cls": "close",
+          "color": "rgba(0, 0, 0, 0.25)",
+          "w": 9
+        }
+      ],
+      "focusOnDismiss": false,
+      "focusVisible": false,
+      "outline": "none 3px rgb(250, 173, 20)"
+    }
+  },
+  "afterEnter": {
+    "activeId": "chat-tab-tab-A",
+    "markedTabId": "chat-tab-tab-A",
+    "hasDismiss": true,
+    "dismissRect": {
+      "w": 24,
+      "h": 24,
+      "x": 957,
+      "y": 92
+    },
+    "glyphs": [
+      {
+        "cls": "close",
+        "color": "rgb(216, 150, 20)",
+        "w": 10
+      },
+      {
+        "cls": "close",
+        "color": "rgba(255, 255, 255, 0.25)",
+        "w": 9
+      }
+    ],
+    "focusOnDismiss": false,
+    "focusVisible": false,
+    "outline": "none 3px rgb(216, 150, 20)"
+  },
+  "afterSpace": {
+    "activeId": "chat-tab-tab-A",
+    "markedTabId": "chat-tab-tab-A",
+    "hasDismiss": true,
+    "dismissRect": {
+      "w": 24,
+      "h": 24,
+      "x": 957,
+      "y": 92
+    },
+    "glyphs": [
+      {
+        "cls": "close",
+        "color": "rgb(216, 150, 20)",
+        "w": 10
+      },
+      {
+        "cls": "close",
+        "color": "rgba(255, 255, 255, 0.25)",
+        "w": 9
+      }
+    ],
+    "focusOnDismiss": false,
+    "focusVisible": false,
+    "outline": "none 3px rgb(216, 150, 20)"
+  }
+}

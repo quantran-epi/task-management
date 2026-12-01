@@ -1,0 +1,155 @@
+{
+  "marker": {
+    "initial": {
+      "activeId": "chat-tab-tab-A",
+      "inactiveId": "chat-tab-tab-B",
+      "activeTabAria": "Hội thoại chung — Bị gián đoạn",
+      "inactiveTabAria": "Hội thoại hai",
+      "dbTabs": [
+        {
+          "id": "tab-A",
+          "checkpoint": {
+            "requestId": "11111111-1111-4111-8111-111111111111",
+            "step": "streaming",
+            "startedAt": "2026-12-01T23:43:59.198Z",
+            "status": "interrupted"
+          }
+        },
+        {
+          "id": "tab-B",
+          "checkpoint": null
+        }
+      ],
+      "dismissCount": 1,
+      "dismissActive": {
+        "w": 24,
+        "h": 24,
+        "x": 957,
+        "y": 92,
+        "tabIndex": 0,
+        "aria": "Bỏ dấu gián đoạn của tab Hội thoại chung",
+        "title": "Lượt trước bị cắt khi ứng dụng đóng — không tự chạy lại. Bấm để bỏ dấu.",
+        "outline": "none 3px rgb(250, 173, 20)",
+        "focusVisible": false
+      },
+      "dismissInactive": null,
+      "closeCount": 2,
+      "buttonsActiveTab": [
+        {
+          "aria": "Bỏ dấu gián đoạn của tab Hội thoại chung",
+          "w": 24,
+          "h": 24,
+          "x": 957,
+          "y": 92,
+          "tabIndex": 0,
+          "title": "Lượt trước bị cắt khi ứng dụng đóng — không tự chạy lại. Bấm để bỏ dấu.",
+          "outline": "none 3px rgb(250, 173, 20)",
+          "focusVisible": false
+        },
+        {
+          "aria": "Đóng Hội thoại chung",
+          "w": 16,
+          "h": 16,
+          "x": 1045,
+          "y": 96,
+          "tabIndex": -1,
+          "title": null,
+          "outline": "none 3px rgba(0, 0, 0, 0.25)",
+          "focusVisible": false
+        }
+      ],
+      "bodyText": "TaskMate\nSearch everywhere...\nDouble ⇧\nDashboard\nTasks\nPlanner\nTelegram\nAnalytics\nProfiles\nCR Explorer\nTạo CR\nChưa có Change Request nào\nTạo CR đầu tiên để bắt đầu.\nTạo Change Request\nTasks\nDocs\nCapacity Planner\nDanh sách tác vụ\nĐang làm 0\nQuá hạn 0\nTổng 0\nTự động phân bổ\nThêm\nTất cả\nCR\nĐộc lập\nCR…\nSub…\nHạn gần nhất\nBao gồm Hoàn thành & Đã hủy\nHiển thị 0 tác vụ\nSticky header · keyboard nav · testi"
+    },
+    "errors": []
+  },
+  "enter": {
+    "focusedEnter": true,
+    "beforeEnter": {
+      "active": "",
+      "has": true
+    },
+    "afterEnter": {
+      "active": "",
+      "has": false
+    },
+    "checkpoint": null
+  },
+  "space": {
+    "focusedSpace": true,
+    "before": {
+      "active": "",
+      "has": true
+    },
+    "after": {
+      "active": "",
+      "has": false
+    }
+  },
+  "Delete": {
+    "focused": true,
+    "beforeTabs": [
+      "chat-tab-tab-A",
+      "chat-tab-tab-B"
+    ],
+    "after": {
+      "domTabs": [
+        "chat-tab-tab-A",
+        "chat-tab-tab-B"
+      ],
+      "dbTabs": [
+        "tab-A",
+        "tab-B"
+      ],
+      "hasDismiss": true
+    },
+    "closedTab": false
+  },
+  "Backspace": {
+    "focused": true,
+    "beforeTabs": [
+      "chat-tab-tab-A",
+      "chat-tab-tab-B"
+    ],
+    "after": {
+      "domTabs": [
+        "chat-tab-tab-A",
+        "chat-tab-tab-B"
+      ],
+      "dbTabs": [
+        "tab-A",
+        "tab-B"
+      ],
+      "hasDismiss": true
+    },
+    "closedTab": false
+  },
+  "tabOrder": {
+    "tabPath": [
+      "Pin Tasks",
+      "Close Tasks",
+      "DIV",
+      "Pin Docs",
+      "Close Docs",
+      "DIV",
+      "Pin Capacity Planner",
+      "Close Capacity Planner"
+    ],
+    "arrowRight": ""
+  },
+  "send": {
+    "t0": 1796168675081,
+    "s250": {
+      "aria": "Hội thoại chung",
+      "hasDismiss": false
+    },
+    "s800": {
+      "aria": "Hội thoại chung",
+      "hasDismiss": false
+    },
+    "s1500": {
+      "aria": "Hội thoại chung",
+      "hasDismiss": false
+    },
+    "errors": []
+  }
+}

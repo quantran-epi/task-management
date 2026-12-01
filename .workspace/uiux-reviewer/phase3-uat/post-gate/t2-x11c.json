@@ -1,0 +1,128 @@
+{
+  "calls": [
+    {
+      "n": 1,
+      "url": "http://ai.test/v1/models"
+    },
+    {
+      "n": 2,
+      "url": "http://ai.test/v1/chat/completions"
+    },
+    {
+      "n": 3,
+      "url": "http://ai.test/v1/chat/completions"
+    },
+    {
+      "n": 4,
+      "url": "http://ai.test/v1/chat/completions"
+    },
+    {
+      "n": 5,
+      "url": "http://ai.test/v1/chat/completions"
+    }
+  ],
+  "allowOk": true,
+  "before": {
+    "aria": "Hội thoại chung",
+    "hasDismiss": false,
+    "hasRetry": false,
+    "hasStop": false,
+    "checkpoint": null
+  },
+  "a250": {
+    "aria": "Hội thoại chung",
+    "hasDismiss": false,
+    "hasRetry": false,
+    "hasStop": true,
+    "checkpoint": {
+      "requestId": "deeafab2-db75-495a-b465-15e0a5620f07",
+      "step": "streaming",
+      "startedAt": "2026-12-01T23:51:21.933Z",
+      "status": "interrupted"
+    }
+  },
+  "a800": {
+    "aria": "Hội thoại chung",
+    "hasDismiss": false,
+    "hasRetry": false,
+    "hasStop": true,
+    "checkpoint": {
+      "requestId": "deeafab2-db75-495a-b465-15e0a5620f07",
+      "step": "streaming",
+      "startedAt": "2026-12-01T23:51:21.933Z",
+      "status": "interrupted"
+    }
+  },
+  "aErrors": [],
+  "afterFail": {
+    "hasRetry": true,
+    "aria": "Hội thoại chung — Lỗi",
+    "hasDismiss": false,
+    "hasStop": false,
+    "checkpoint": null
+  },
+  "clickedRetry": true,
+  "retrySeries": [
+    {
+      "at": 250,
+      "aria": "Hội thoại chung — Đang xử lý",
+      "hasDismiss": false,
+      "hasRetry": false,
+      "hasStop": true,
+      "checkpoint": {
+        "requestId": "880a870e-a094-4f3d-86a8-005260a900f0",
+        "step": "streaming",
+        "startedAt": "2026-12-01T23:51:37.880Z",
+        "status": "interrupted"
+      }
+    },
+    {
+      "at": 550,
+      "aria": "Hội thoại chung — Đang xử lý",
+      "hasDismiss": false,
+      "hasRetry": false,
+      "hasStop": true,
+      "checkpoint": {
+        "requestId": "880a870e-a094-4f3d-86a8-005260a900f0",
+        "step": "streaming",
+        "startedAt": "2026-12-01T23:51:37.880Z",
+        "status": "interrupted"
+      }
+    },
+    {
+      "at": 700,
+      "aria": "Hội thoại chung — Đang xử lý",
+      "hasDismiss": false,
+      "hasRetry": false,
+      "hasStop": true,
+      "checkpoint": {
+        "requestId": "880a870e-a094-4f3d-86a8-005260a900f0",
+        "step": "streaming",
+        "startedAt": "2026-12-01T23:51:37.880Z",
+        "status": "interrupted"
+      }
+    },
+    {
+      "at": 1000,
+      "aria": "Hội thoại chung — Đang xử lý",
+      "hasDismiss": false,
+      "hasRetry": false,
+      "hasStop": true,
+      "checkpoint": {
+        "requestId": "880a870e-a094-4f3d-86a8-005260a900f0",
+        "step": "streaming",
+        "startedAt": "2026-12-01T23:51:37.880Z",
+        "status": "interrupted"
+      }
+    },
+    {
+      "at": 1500,
+      "aria": "Hội thoại chung",
+      "hasDismiss": false,
+      "hasRetry": false,
+      "hasStop": false,
+      "checkpoint": null
+    }
+  ],
+  "bErrors": []
+}

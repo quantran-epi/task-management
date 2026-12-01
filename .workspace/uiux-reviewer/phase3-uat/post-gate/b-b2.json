@@ -1,0 +1,140 @@
+{
+  "w1280": {
+    "token": "321px",
+    "side": {
+      "left": 892,
+      "right": 1213,
+      "w": 321,
+      "wExact": 321,
+      "h": 751,
+      "boxSizing": "content-box",
+      "flexBasis": "320px",
+      "width": "320px",
+      "borderLeft": "1px",
+      "offsetWidth": 321,
+      "clientWidth": 320
+    },
+    "game": {
+      "left": 311,
+      "right": 1213,
+      "w": 902,
+      "wExact": 902.41,
+      "h": 751
+    },
+    "stage": {
+      "left": 311,
+      "right": 892,
+      "w": 581,
+      "wExact": 581.41,
+      "h": 751
+    },
+    "camera": {
+      "left": 412,
+      "right": 885,
+      "w": 473,
+      "wExact": 473.33,
+      "h": 36
+    },
+    "minimap": {
+      "left": 761,
+      "right": 885,
+      "w": 124,
+      "wExact": 124,
+      "h": 92
+    },
+    "cameraMinusRailGap": -7,
+    "errors": []
+  },
+  "w1440": {
+    "token": "321px",
+    "side": {
+      "left": 1052,
+      "right": 1373,
+      "w": 321,
+      "wExact": 321,
+      "h": 751,
+      "boxSizing": "content-box",
+      "flexBasis": "320px",
+      "width": "320px",
+      "borderLeft": "1px",
+      "offsetWidth": 321,
+      "clientWidth": 320
+    },
+    "game": {
+      "left": 343,
+      "right": 1373,
+      "w": 1030,
+      "wExact": 1030.41,
+      "h": 751
+    },
+    "stage": {
+      "left": 343,
+      "right": 1052,
+      "w": 709,
+      "wExact": 709.41,
+      "h": 751
+    },
+    "camera": {
+      "left": 343,
+      "right": 1045,
+      "w": 702,
+      "wExact": 702.41,
+      "h": 56
+    },
+    "minimap": {
+      "left": 921,
+      "right": 1045,
+      "w": 124,
+      "wExact": 124,
+      "h": 92
+    },
+    "cameraMinusRailGap": -7,
+    "errors": []
+  },
+  "w1680": {
+    "token": "321px",
+    "side": {
+      "left": 1292,
+      "right": 1613,
+      "w": 321,
+      "wExact": 321,
+      "h": 751,
+      "boxSizing": "content-box",
+      "flexBasis": "320px",
+      "width": "320px",
+      "borderLeft": "1px",
+      "offsetWidth": 321,
+      "clientWidth": 320
+    },
+    "game": {
+      "left": 391,
+      "right": 1613,
+      "w": 1222,
+      "wExact": 1222.41,
+      "h": 751
+    },
+    "stage": {
+      "left": 391,
+      "right": 1292,
+      "w": 901,
+      "wExact": 901.41,
+      "h": 751
+    },
+    "camera": {
+      "left": 481,
+      "right": 1285,
+      "w": 804,
+      "wExact": 804.42,
+      "h": 36
+    },
+    "minimap": {
+      "left": 1161,
+      "right": 1285,
+      "w": 124,
+      "wExact": 124,
+      "h": 92
+    },
+    "cameraMinusRailGap": -7,
+    "errors": []
+  }
+}

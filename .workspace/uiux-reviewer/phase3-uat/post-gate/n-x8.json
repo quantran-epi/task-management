@@ -1,0 +1,52 @@
+{
+  "light": {
+    "errors": [],
+    "tabs": [
+      {
+        "tabId": "chat-tab-tab-A",
+        "selected": "true",
+        "tabAria": "Hội thoại chung",
+        "tabTabIndex": 0,
+        "dismiss": null
+      },
+      {
+        "tabId": "chat-tab-tab-B",
+        "selected": "false",
+        "tabAria": "Hội thoại hai — Bị gián đoạn",
+        "tabTabIndex": -1,
+        "dismiss": {
+          "tabIndex": -1,
+          "w": 24,
+          "h": 24,
+          "aria": "Bỏ dấu gián đoạn của tab Hội thoại hai"
+        }
+      }
+    ],
+    "pageErrors": []
+  },
+  "dark": {
+    "errors": [],
+    "tabs": [
+      {
+        "tabId": "chat-tab-tab-A",
+        "selected": "true",
+        "tabAria": "Hội thoại chung",
+        "tabTabIndex": 0,
+        "dismiss": null
+      },
+      {
+        "tabId": "chat-tab-tab-B",
+        "selected": "false",
+        "tabAria": "Hội thoại hai — Bị gián đoạn",
+        "tabTabIndex": -1,
+        "dismiss": {
+          "tabIndex": -1,
+          "w": 24,
+          "h": 24,
+          "aria": "Bỏ dấu gián đoạn của tab Hội thoại hai"
+        }
+      }
+    ],
+    "pageErrors": []
+  }
+}

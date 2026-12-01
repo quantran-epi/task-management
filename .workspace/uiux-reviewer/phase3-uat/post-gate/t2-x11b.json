@@ -1,0 +1,103 @@
+{
+  "calls": [
+    {
+      "n": 1,
+      "url": "http://ai.test/v1/models"
+    },
+    {
+      "n": 2,
+      "url": "http://ai.test/v1/chat/completions"
+    },
+    {
+      "n": 3,
+      "url": "http://ai.test/v1/chat/completions"
+    },
+    {
+      "n": 4,
+      "url": "http://ai.test/v1/chat/completions"
+    }
+  ],
+  "before": {
+    "aria": "Hội thoại chung",
+    "hasDismiss": false,
+    "hasRetry": false,
+    "hasStop": false,
+    "checkpoint": null
+  },
+  "a250": {
+    "aria": "Hội thoại chung",
+    "hasDismiss": false,
+    "hasRetry": false,
+    "hasStop": true,
+    "checkpoint": {
+      "requestId": "46f472f7-fd85-4f7a-809b-18e98a54a316",
+      "step": "streaming",
+      "startedAt": "2026-12-01T23:50:06.131Z",
+      "status": "interrupted"
+    }
+  },
+  "a800": {
+    "aria": "Hội thoại chung",
+    "hasDismiss": false,
+    "hasRetry": false,
+    "hasStop": true,
+    "checkpoint": {
+      "requestId": "46f472f7-fd85-4f7a-809b-18e98a54a316",
+      "step": "streaming",
+      "startedAt": "2026-12-01T23:50:06.131Z",
+      "status": "interrupted"
+    }
+  },
+  "aErrors": [],
+  "afterFail": {
+    "hasRetry": false,
+    "aria": "Hội thoại chung",
+    "hasDismiss": false,
+    "hasStop": false,
+    "checkpoint": null
+  },
+  "clickedRetry": false,
+  "retrySeries": [
+    {
+      "at": 250,
+      "aria": "Hội thoại chung",
+      "hasDismiss": false,
+      "hasRetry": false,
+      "hasStop": false,
+      "checkpoint": null
+    },
+    {
+      "at": 550,
+      "aria": "Hội thoại chung",
+      "hasDismiss": false,
+      "hasRetry": false,
+      "hasStop": false,
+      "checkpoint": null
+    },
+    {
+      "at": 700,
+      "aria": "Hội thoại chung",
+      "hasDismiss": false,
+      "hasRetry": false,
+      "hasStop": false,
+      "checkpoint": null
+    },
+    {
+      "at": 1000,
+      "aria": "Hội thoại chung",
+      "hasDismiss": false,
+      "hasRetry": false,
+      "hasStop": false,
+      "checkpoint": null
+    },
+    {
+      "at": 1500,
+      "aria": "Hội thoại chung",
+      "hasDismiss": false,
+      "hasRetry": false,
+      "hasStop": false,
+      "checkpoint": null
+    }
+  ],
+  "bErrors": []
+}

@@ -1,0 +1,78 @@
+{
+  "calls": [
+    {
+      "url": "http://ai.test/v1/models",
+      "phase": "retry"
+    },
+    {
+      "url": "http://ai.test/v1/chat/completions",
+      "phase": "retry"
+    },
+    {
+      "url": "http://ai.test/v1/chat/completions",
+      "phase": "retry"
+    },
+    {
+      "url": "http://ai.test/v1/chat/completions",
+      "phase": "retry"
+    }
+  ],
+  "phase": "retry",
+  "sendBefore": {
+    "aria": "Hội thoại chung",
+    "hasDismiss": false,
+    "hasRetry": false,
+    "hasStop": false
+  },
+  "send250": {
+    "aria": "Hội thoại chung",
+    "hasDismiss": false,
+    "hasRetry": false,
+    "hasStop": true
+  },
+  "send800": {
+    "aria": "Hội thoại chung",
+    "hasDismiss": false,
+    "hasRetry": false,
+    "hasStop": true
+  },
+  "send1500": {
+    "aria": "Hội thoại chung",
+    "hasDismiss": false,
+    "hasRetry": false,
+    "hasStop": true
+  },
+  "sendErrors": [],
+  "retryBefore": {
+    "aria": "Hội thoại chung",
+    "hasDismiss": false,
+    "hasRetry": false,
+    "hasStop": false
+  },
+  "retryAfterFail": {
+    "aria": "Hội thoại chung",
+    "hasDismiss": false,
+    "hasRetry": false,
+    "hasStop": true
+  },
+  "clickedRetry": false,
+  "retry250": {
+    "aria": "Hội thoại chung — Đang xử lý",
+    "hasDismiss": false,
+    "hasRetry": false,
+    "hasStop": true
+  },
+  "retry800": {
+    "aria": "Hội thoại chung — Đang xử lý",
+    "hasDismiss": false,
+    "hasRetry": false,
+    "hasStop": true
+  },
+  "retry1500": {
+    "aria": "Hội thoại chung — Đang xử lý",
+    "hasDismiss": false,
+    "hasRetry": false,
+    "hasStop": true
+  },
+  "retryErrors": []
+}
