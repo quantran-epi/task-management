@@ -106,3 +106,13 @@ Mục tiêu: chứng minh suite có thể sạch thật, không chỉ sạch ph�
 **Nhận định quan trọng để sếp đọc báo cáo**: production-ready không phụ thuộc vào 60 test đỏ này. Chúng
 là nợ test (assert cái UI cũ + thiếu holder), không phải lỗi sản phẩm. Nhưng "suite sạch" là mục tiêu sếp
 đặt ra; tôi đang tiếp tục tới mức có thể làm được, với nguyên tắc không case nào bị xoá cho xanh.
+
+## 12:05 — ĐĨA NGUY HIỂM, tạm dừng test
+`df /` = 837MB (94% dùng). Ngưỡng an toàn 2GB. Đã dừng worker chạy test.
+Nguyên nhân đã xác định: `~/.claude/projects/-Users-tranducquan-Working-Personal-task-management/` = 3.0GB,
+gồm **1.7GB artifact phiên cũ** (`subagents/` + `tool-results/` trước 30/11) + `.jsonl` transcript.
+Đây là dữ liệu home, không phải repo ⇒ **xin sếp duyệt** trước khi xoá, chưa tự làm.
+Đã dọn an toàn: `dist/` + `test-results/` (18MB, build output gitignored), file tạm `/tmp`.
+Lưu ý: export verify chỉ tốn ~32MB thật (hardlink) — đĩa cạn KHÔNG do test.
+
+**Chờ sếp gõ "ok xoá" để dọn 1.7GB artifact phiên cũ.**
