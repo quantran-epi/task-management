@@ -434,7 +434,12 @@
 @media (max-width: 480px) {
   .ai-office-game__stage { min-height: 200px; flex: 1 1 45%; }
   .ai-office-game__side { flex: 1 1 auto; width: 100%; max-height: none; min-width: 0; }
-  .ai-office-game__camera { top: auto; bottom: 8px; right: 8px; }
+  /* The ≤900 block below sets `top: 184px` with equal specificity and comes LATER in the file,
+     so it wins over a `top: auto` here. Leaving `bottom: 8px` beside it pinned BOTH edges and
+     stretched the bar to the whole stage height (measured 439px at 375px), where the 320px side
+     panel (z-index 6) then covered every control but the first two. `bottom: auto` lets the
+     inherited top anchor position it at its natural height: measured 83px, 10/10 controls hit. */
+  .ai-office-game__camera { bottom: auto; right: 8px; }
   .ai-office-game__side-head { padding: 0 8px; gap: 4px; }
   .ai-office-game__side-list,
   .ai-office-game__detail { padding: 8px; }

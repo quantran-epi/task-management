@@ -163,6 +163,17 @@ describe('office flow v3 — CEO → Leader', () => {
     expect(css).not.toContain('.ai-office-game__flow-hud');
     expect(css).toContain('@media (max-width: 1360px)');
     expect(css).toContain('.ai-office-game__camera { left: 8px; right: auto; max-width: calc(100% - 16px);');
+    // P3-L2: the ≤480 block used to set BOTH `top: auto` and `bottom: 8px`, but the ≤900 block
+    // comes later at equal specificity and forces `top: 184px`, so both edges were pinned and the
+    // bar stretched to the full stage height (measured 439px at 375px) under the side panel.
+    // Whatever the ≤480 block says about the camera, it must not leave a `bottom` that stretches it.
+    const smallStart = css.indexOf('@media (max-width: 480px)');
+    const small = css.slice(smallStart, css.indexOf('\n}', smallStart));
+    const smallCamAt = small.indexOf('.ai-office-game__camera {');
+    expect(smallCamAt, '≤480 phải có rule camera').toBeGreaterThan(-1);
+    const smallCamera = small.slice(smallCamAt, small.indexOf('}', smallCamAt));
+    expect(smallCamera, '≤480 không được đặt bottom cùng top ⇒ bar cao hết stage').not.toContain('bottom: 8px');
+    expect(smallCamera).toContain('bottom: auto');
     const minimapAt = css.indexOf('.ai-office-game__minimap {');
     const minimapRule = css.slice(minimapAt, minimapAt + 300);
     expect(minimapRule).toContain('right: 312px');
