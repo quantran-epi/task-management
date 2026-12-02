@@ -81,3 +81,58 @@ Không thấy store thứ ba nào đọc `scope.type` (chỉ `AIChatContext`, `A
 1. **FINDING-1 là việc thật** (MEDIUM): admission predicate loại `team` ở 3 nguồn ngoài + chặn bootstrap/clear cho scope không được cấp. Mutation: `type:'team'` trong hash/localStorage ⇒ drawer không có tab, `/clear` không xoá `chat-messages` của team thread.
 2. FINDING-3 đi kèm (LOW): nếu tách hàm thuần thì test hành vi thay grep.
 3. FINDING-2 (LOW): đổi sang `threadScopeParts`, không cần test nếu validator đã chặn — ghi backlog nếu muốn gộp.
+
+---
+
+# Vòng 2 — verify bản sửa admission (chưa commit, cây làm việc)
+
+Export `git archive HEAD` (`d3d2b3c8`) + chép 7 file WIP từ cây; loại `src/components/ui/form.tsx` (WIP ngoài phạm vi). Probe dựng riêng, xoá sau khi chạy. Export đã xoá, `df -k /` 18.3GB trống.
+
+## Số đo
+
+| Chạy | Kết quả |
+|---|---|
+| `tests/ai/turnOwner.test.ts` | **15/15** |
+| 5 suite quanh vùng đổi (`turnOwner`, `ChatTabBar`, `chatTabCheckpoint`, `aiOfficeGameChatSearch`, `chatTabRepo`) | **89/89** |
+| Probe `/clear` team (3 ca, dưới) | **3/3** |
+| `tsc --noEmit` | **rc=0** |
+| `eslint` 5 file đổi | **rc=0** |
+
+## Ca coordinator nhờ — `/clear` trên scope `team`
+
+Drawer render với `activeScope={{type:'team', id:'t1'}}`, seed sẵn `chatThreads{team:t1}` + 1 `chatMessages` của thread đó:
+
+```
+TABS=  [{"scopeKey":"global", …}]            ← KHÔNG có tab team:t1
+/clear → modal "Xóa tin nhắn" → xác nhận
+LEFT= 1   TABS= [{"scopeKey":"global", …}]   ← team transcript còn nguyên
+CONTROL global: gửi /clear trên scope global ⇒ thread của chính nó 1 → 0  ← /clear vẫn chạy
+```
+
+Ca control quan trọng: nó chứng minh guard không vô tình tắt `/clear` cho scope hợp lệ (nếu chỉ assert "team còn nguyên" thì một `/clear` chết hoàn toàn cũng xanh).
+
+## Mutation (chạy từng lần trên cùng export)
+
+| Mutation | Kết quả |
+|---|---|
+| **a** — `isConversationScopeType` nới về `isChatScopeType(value)` | **đỏ 5**: 3 test `turnOwner` (admission/persisted/hash) + 2 ca probe (tab team được tạo, `/clear` xoá team) |
+| **b** — bỏ guard ở `currentScope` (drawer dùng thẳng `internalScope`) | **đỏ 2**: `creates no tab for team:t1`, `/clear…teamm thread untouched` |
+| **c** — `parseScopeFromHash` quay về shape check | **đỏ 1**: `drops team and unknown types` |
+
+⇒ Mutation (b) đỏ đúng ở **probe**, không phải chỉ unit: nếu chỉ có test thuần `turnOwner`, bỏ guard ở drawer vẫn xanh vì unit không đi qua `currentScope`. Cần giữ ca tích hợp (hoặc một test tương đương) để khoá chỗ này.
+
+## Các thay đổi khác
+
+- `currentScope` collapse `team`/type không nhận về `global` tại một điểm mà bootstrap, `/clear`, send đều đọc — đúng hướng, và là chỗ chặn duy nhất có tác dụng cho `/clear` (vì `/clear` không đi qua `assertConversationScope`).
+- `parsePersistedScope` / `parseScopeFromHash` là hàm thuần; test hành vi thật (JSON hỏng, mảng, `type:1`, escape `%` hỏng, `team`). Grep source còn 3 assert "đúng hàm, không cast" — chấp nhận được giờ đã có test hành vi đi kèm.
+- `restoreBackup:134` dùng `threadScopeParts` (FINDING-2 đóng). `threadScopeParts` thêm `game` — kiểm `chatTabRepo.test` xanh.
+- **Nit**: `restoreBackup` gọi `threadScopeParts(scopeKey)` **3 lần** cho cùng một giá trị:
+  ```ts
+  scopeType: scopeKey === 'global' ? 'global' : threadScopeParts(scopeKey).scopeType,
+  ...(threadScopeParts(scopeKey).entityId ? { entityId: threadScopeParts(scopeKey).entityId } : {}),
+  ```
+  Một biến `const parts = threadScopeParts(scopeKey)` là đủ. Hàm thuần nên không phải bug — chỉ là đọc khó hơn cần thiết.
+
+## Verdict vòng 2
+
+**FINDING-1 đóng** (cả 3 nguồn ngoài + bootstrap + `/clear`, có mutation đỏ ở từng lớp). **FINDING-3 đóng** (test hành vi). **FINDING-2 đóng** (không còn cast; `game` được map). Còn **1 nit** cosmetic ở `restoreBackup`, không chặn. Chưa có gì chặn release trong phạm vi commit này.
