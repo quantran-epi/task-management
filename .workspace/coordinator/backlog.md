@@ -881,3 +881,25 @@ Coordinator cũng phải nêu rõ bộ file khi giao verify — reviewer không 
 APG: chức năng phụ của tab đi qua phím trên tab (Delete đã đóng tab) hoặc context menu, **không** qua control con trong tab order.
 Nút "Đóng tab" có sẵn `tabIndex={-1}` là đúng. Hệ quả phải nói rõ: bàn phím thuần không Tab tới được marker;
 đường thoát bàn phím là gửi lượt mới (như trước P3-M3). Pointer + screen reader (AX tree) dùng được.
+
+## QUY TRÌNH (2026-12-02, sếp hỏi "vẫn còn blocker, UAT chưa hiệu quả à")
+Sếp đúng một phần, và phần sai là trách nhiệm của coordinator.
+
+**Sự thật:** BLOCKER bàn phím ở `878707d9` (05:34) là code do coordinator TỰ VIẾT cho P3-M3, viết sau khi
+UAT đã chạy xong (~04:00). Nó không nằm trong phạm vi UAT (UAT phủ routing + history tool ở LLM thật), và
+coordinator push mà không qua review chéo trước.
+
+**Cái bắt được nó:** review chéo (code-reviewer + uiux-reviewer) + mutation testing. Không phải UAT, không
+phải vitest.
+
+**Hai lỗ thật trong quy trình:**
+1. UAT chỉ phủ luồng LLM/routing, KHÔNG phủ UI component. Đừng cậy UAT để duyệt UI.
+2. Không có cổng nào buộc review chéo TRƯỚC khi push code UI mới. Coordinator tự viết + tự test + tự tin
+   rồi push, review chạy sau — đúng thứ tự ngược.
+
+**Luật mới (áp dụng từ giờ):**
+- Code UI mới (component, interaction, a11y) ⇒ **uiux-reviewer rà trước khi push**, không phải sau.
+- Code logic mới ⇒ code-reviewer rà trước khi push nếu chạm >50 dòng hoặc đường lỗi.
+- Self-review + vitest + mutation KHÔNG thay thế được mắt khác. Đã 3 lần trong 2 đêm tự đánh giá sai.
+- Nếu vì lý do nào đó vẫn push trước, phải nói rõ trong báo cáo "chưa qua review chéo" — không được
+  trình bày như đã xong.
