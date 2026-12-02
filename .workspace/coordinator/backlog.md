@@ -981,3 +981,17 @@ review chéo bằng phép đo tìm ra, không phải tự review.
 
 Đã cập nhật memory `export-verify-tauri-and-knowledge-symlink`: export chuẩn cần **`.github` + `src-tauri` +
 symlink `knowledge-server`**. Thiếu 1 trong 3 là lỗi giả.
+
+## ĐÓNG: scopeType đọc từ nguồn ngoài app không kiểm (HEAD 18ec2165)
+Nguồn: backlog Task 4 MEDIUM-1. `AIPopoutView.tsx` (hash + 2 IPC payload) và `AIChatContext.tsx`
+(localStorage `planner:ai_chat_scope`) đều `as ChatScopeType`. `type:'team'` lọt được ⇒ drawer nhận scope do
+coordinator sở hữu; guard send-path chặn hậu quả nhưng nguồn vẫn bẩn.
+
+`isChatScopeType()` dựng bằng `new Set(Object.keys(OWNER))` — `OWNER` là `Record<ChatScopeType,…>` nên thêm
+scope mới vào union là tự động vào whitelist, không có bảng thứ hai để quên.
+
+Test pin: union đúng/`'TEAM'`/`'constructor'`/non-string, và **call site** ở source (đổi về `as ChatScopeType`
+⇒ đỏ). Comment trong file được strip trước khi match vì chính comment có nhắc tới cast cũ.
+
+Đo: `tests/ai` + `tests/phase51` + `src/views` = 1282 test / 11 fail; so từng dòng FAIL với baseline cùng
+lệnh ⇒ **giống hệt** ⇒ pre-existing, không phải diff này.
