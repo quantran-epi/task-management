@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { CloseOutlined, LeftOutlined, MessageOutlined, PlusOutlined, ReloadOutlined, RightOutlined } from '../ui/icon';
+import { CloseOutlined, LeftOutlined, MessageOutlined, PlusOutlined, ReloadOutlined, RightOutlined, WarningOutlined } from '../ui/icon';
 import {
   DndContext,
   closestCenter,
@@ -134,14 +134,14 @@ function SortableChatTabItem({
       // The tooltip is the visible half, and it says what actually happened (no silent promise
       // of resuming — there is no half transcript to resume from).
       //
-      // P3-M3: the marker needed its own way out. The WHOLE cluster is the button, not a 9×9 ✕
-      // beside the badge: that removes the second ✕ sitting next to "Đóng tab" (two identical
-      // glyphs meaning different things on one tab), and it makes the target the whole marker —
-      // ≥24×24 per WCAG 2.5.8 instead of a 9px dot.
+      // P3-M3: the marker needed its own way out. The WHOLE cluster is the button, not a 9×9
+      // glyph beside the badge — that makes the target the whole marker, ≥24×24 per WCAG 2.5.8.
+      // The glyph is a warning sign, NOT a ✕: the tab already ends in "Đóng tab"'s ✕, and two
+      // identical glyphs meaning different things on one tab is what LOW-A was about.
       const marker = (
         <>
           <Badge status="warning" />
-          <CloseOutlined style={{ fontSize: 10, color: token.colorWarning }} />
+          <WarningOutlined style={{ fontSize: 10, color: token.colorWarning }} />
         </>
       );
       const clusterStyle: React.CSSProperties = {
@@ -171,7 +171,11 @@ function SortableChatTabItem({
           }}
           onClick={(e) => {
             e.stopPropagation();
+            // The button unmounts with the marker, so focus would fall to BODY and a keyboard
+            // user would lose their place. Hand it back to the tab AFTER React removes the node.
+            const tabEl = e.currentTarget.closest<HTMLElement>('[role="tab"]');
             onDismissInterrupted(tab.id, tab.interruptedRequestId);
+            requestAnimationFrame(() => tabEl?.focus());
           }}
           style={{
             ...clusterStyle,

@@ -295,6 +295,34 @@ describe('ChatTabBar', () => {
       expect(screen.getAllByLabelText(/Bỏ dấu gián đoạn/)).toHaveLength(1);
     });
 
+    it('returning focus to the tab after dismiss (LOW-B)', async () => {
+      // The button unmounts with the marker; without restoring focus it lands on BODY and a
+      // keyboard user loses their place in the tablist.
+      const { onDismissInterrupted } = renderInterrupted();
+      const btn = dismissButton();
+      btn.focus();
+      const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb: FrameRequestCallback) => {
+        cb(0);
+        return 0;
+      });
+      try {
+        fireEvent.click(btn);
+        expect(onDismissInterrupted).toHaveBeenCalled();
+        expect(document.activeElement?.getAttribute('role'), 'focus phải về tab').toBe('tab');
+      } finally {
+        raf.mockRestore();
+      }
+    });
+
+    it('the marker shows a warning glyph, not a second ✕ (LOW-A)', () => {
+      // The tab already ends in "Đóng tab"'s ✕. Two identical glyphs meaning different things on
+      // one tab was the whole finding.
+      renderInterrupted();
+      const btn = dismissButton();
+      expect(btn.querySelector('.anticon-warning')).not.toBeNull();
+      expect(btn.querySelector('.anticon-close'), 'không được có ✕ trong marker').toBeNull();
+    });
+
     it('Delete/Backspace on the dismiss button must not close the tab', () => {
       const { onCloseTab, onDismissInterrupted } = renderInterrupted();
       const btn = dismissButton();
