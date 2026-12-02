@@ -14,10 +14,25 @@ import {
 
 describe('AI Linking Tools with Mutation Confirmation (LINK-03, D-23)', () => {
   let testDb: TaskPlannerDatabase;
+  const CR_ID = '11111111-1111-4111-8111-111111111111';
 
   beforeEach(async () => {
     testDb = new TaskPlannerDatabase('TestAiLinkingToolsDB_' + Math.random().toString(36).slice(2));
     await testDb.open();
+    // `createTask` refuses a `crId` that does not exist (`assertSystemInCrTargets`, D-26). The
+    // three cases below only need a task to hang a knowledge link on, but the repo layer checks
+    // the parent CR first — this fixture is that parent, nothing more.
+    const now = new Date().toISOString();
+    await testDb.changeRequests.put({
+      id: CR_ID,
+      name: 'Fixture CR',
+      code: 'CR-2026-999',
+      status: 'Open',
+      type: 'ENHANCEMENT',
+      targets: [],
+      createdAt: now,
+      updatedAt: now,
+    });
   });
 
   afterEach(async () => {
@@ -30,7 +45,7 @@ describe('AI Linking Tools with Mutation Confirmation (LINK-03, D-23)', () => {
   });
 
   it('describes tool mutation accurately in Vietnamese', async () => {
-    const task = await createTask({ crId: '11111111-1111-4111-8111-111111111111', name: 'Implement Core Module' }, testDb);
+    const task = await createTask({ crId: CR_ID, name: 'Implement Core Module' }, testDb);
     const setId = '00000000-0000-4000-8000-000000000001';
 
     const descLink = describeToolMutation('link_taskmate_to_knowledge', {
@@ -66,7 +81,7 @@ describe('AI Linking Tools with Mutation Confirmation (LINK-03, D-23)', () => {
   });
 
   it('executes link_taskmate_to_knowledge and creates KnowledgeLink record in Dexie', async () => {
-    const task = await createTask({ crId: '11111111-1111-4111-8111-111111111111', name: 'Task For Linking' }, testDb);
+    const task = await createTask({ crId: CR_ID, name: 'Task For Linking' }, testDb);
     const setId = '00000000-0000-4000-8000-000000000001';
 
     const resultStr = await executeAiTool(
@@ -106,7 +121,7 @@ describe('AI Linking Tools with Mutation Confirmation (LINK-03, D-23)', () => {
   });
 
   it('fails if neither urn nor docId is provided', async () => {
-    const task = await createTask({ crId: '11111111-1111-4111-8111-111111111111', name: 'Task With Invalid Link' }, testDb);
+    const task = await createTask({ crId: CR_ID, name: 'Task With Invalid Link' }, testDb);
     const setId = '00000000-0000-4000-8000-000000000001';
 
     const resultStr = await executeAiTool(
