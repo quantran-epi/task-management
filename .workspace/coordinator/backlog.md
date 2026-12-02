@@ -913,3 +913,16 @@ Hiện nút bỏ dấu `tabIndex={-1}` (đúng APG: tablist một tab-stop). H�
 
 **Không làm trong đợt đóng finding** vì: key binding mới = bề mặt rủi ro mới (xung đột roving tabindex /
 type-ahead), cần test mới + đo Chrome + bàn với sếp. Ghi đây để không quên.
+
+## ĐÓNG: tab chat thiếu viền focus bàn phím (2026-12-02, HEAD 3c36f88b)
+`ChatTabBar.tsx:238` đặt `outline: 'none'` inline vì tab tự vẽ viền active ⇒ tab inactive focus bằng phím
+không có dấu hiệu gì. Có từ `6d60b069` (feat 25.1-05), không phải đợt này, nhưng nút bỏ dấu mới nằm trong
+tab cũng thừa hưởng ⇒ sửa luôn.
+
+Cách sửa: CSS lần đầu trong component này (`chatTabBar.css`), scoped dưới `.ai-chat-tab-bar` (class đặt trên
+tablist), chỉ `:focus-visible` nên click chuột không có viền. Tái dùng `--accent` sẵn có của workbench tokens.
+
+Test pin đúng 3 thứ bị phá được: rule tồn tại + `2px solid`, không có `:focus` trần, class nằm thật trên
+tablist. Đo 3 mutation (xoá rule / `:focus-visible`→`:focus` / bỏ class) đều đỏ. jsdom không match
+`:focus-visible` và không so được stylesheet với inline style, nên pin ở source là mức cao nhất jsdom with tới —
+phần "mắt thấy viền" do uiux-reviewer đo Chrome.
