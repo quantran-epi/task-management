@@ -192,3 +192,39 @@ Hiện chưa phải hồi quy của commit này — nó có từ trước, và b
 ## Verdict
 
 **Hướng giữ `currentScope` + guard hành vi bền vững là đúng, hơn hướng thu-về-global.** 2 mutation trọng tâm đỏ đúng chỗ. Test tích hợp đã nằm trong `tests/ai/teamScopeAdmission.test.tsx` (gồm ca control) ⇒ lần này **pin được trong repo**. Còn: chốt chính sách cho `handleClearAllHistory` (A) và cân nhắc guard 1 dòng ở `handleCloseTab` (B).
+
+---
+
+# Vòng 4 — nghiệm thu `d4da7173`
+
+Export `git archive d4da7173` (chỉ src/tests + Tauri + symlink). 4 suite: `turnOwner` + `teamScopeAdmission` + `turnOwnerGuard` + `AIChatDrawerTabs` = **25/25**, khớp số coordinator. Export đã xoá, `df -k /` 18GB.
+
+## Mutation
+
+| Mutation | Kết quả |
+|---|---|
+| **M1** bỏ guard bootstrap | đỏ 2 (tạo tab team + `/clear` xoá transcript) |
+| **M2** bỏ guard `/clear` | đỏ 1 |
+| **M3** bỏ guard `doDelete` trong `handleCloseTab` | **XANH 8/8** ⇒ guard mới **không có test nào khoá** |
+
+M3 không phải "không cần test vì không tới được": probe tự chạy chứng minh nó **tới được** khi còn tab team sót từ phiên trước:
+
+```
+seed: chatThreads{team:t1} + 1 message + chatTabs{leftover-tab, scopeKey team:t1}
+render drawer activeScope team:t1
+  TABS_RENDERED = ["Team leftover"]        ← tab sót vẫn render
+  bấm "Đóng Team leftover"
+  CÓ guard:    tabs=1 threads=1 msgs=1     ← không xoá gì
+  KHÔNG guard:  tabs=1 threads=1 msgs=0     ← transcript team bị xoá
+```
+(`tabs=1` vì `deleteChatTab` tạo lại tab rỗng — nhưng message + thread là cái mất.)
+
+⇒ Guard là đúng và có giá trị; chỉ thiếu test. Một ca nữa trong `teamScopeAdmission.test.tsx` seed leftover-tab rồi bấm đóng ⇒ đỏ khi bỏ guard. Không chặn release (guard có mặt), nhưng đừng nói "đã pin" cho đường close-tab.
+
+## A — clear-all: chấp nhận "nuclear", copy đã đúng
+
+Copy mới (`AIChatDrawer.tsx:2249`) nói: "…mọi phạm vi — toàn cục, tác vụ, dự án, và cả lịch sử hội thoại của Văn phòng AI (nhóm + trò chơi)". Kiểm với code: `clearAllChatHistory` clear `chatThreads` — cả `team:*` lẫn `game:*` đều nằm ở bảng đó ⇒ copy **đúng sự thật**, không hứa quá. Đồng ý hướng: nuclear là ngữ nghĩa rõ, "mọi thứ trừ team" mới là nửa vời.
+
+## Verdict vòng 4
+
+**Admission đóng ở mọi đường ghi tới được**, trừ việc test chưa khoá guard close-tab. 3 finding gốc (FINDING-1/2/3) đóng; 1 việc test LOW còn lại: seed leftover-tab cho ca close.
