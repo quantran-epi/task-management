@@ -926,3 +926,20 @@ Test pin đúng 3 thứ bị phá được: rule tồn tại + `2px solid`, khô
 tablist. Đo 3 mutation (xoá rule / `:focus-visible`→`:focus` / bỏ class) đều đỏ. jsdom không match
 `:focus-visible` và không so được stylesheet với inline style, nên pin ở source là mức cao nhất jsdom with tới —
 phần "mắt thấy viền" do uiux-reviewer đo Chrome.
+
+## SỬA: viền focus vẫn hỏng sau 3c36f88b — inline style thắng CSS (HEAD 9a7400d3)
+uiux-reviewer đo Chrome: `:focus-visible = true`, selector khớp, `--accent` resolve đúng — mà computed
+`outline: none 3px`. Nguyên nhân: `ChatTabBar.tsx` đặt `outline: 'none'` **inline**; inline thắng mọi rule
+author bất kể specificity. Test tôi viết ở 3c36f88b xanh vì jsdom không tính cascade inline-vs-class.
+
+**Bài học (lặp lại lần thứ 2 trong 3 đêm):** test pin CSS ở source chỉ chứng minh "chuỗi có trong file",
+KHÔNG chứng minh "pixel đổi". Khi sửa thuộc tính mà inline style có thể đè, phải (a) pin sự VẮNG MẶT của
+inline qua `element.style` trên DOM thật trong jsdom (cái này jsdom làm được — đã thêm), và (b) nhờ người
+khác đo Chrome. `:focus-visible` bản thân nó thì jsdom không bao giờ match — miễn bàn.
+
+Fix: `outline: none` chuyển vào CSS, block đặt TRƯỚC rule `:focus-visible` (cùng specificity, sau thắng).
+
+## SỬA: toast đè ray bên — `right: 130px` (cùng commit)
+Đo 1280/1440/1680: toast đè 191px lên ray 321px, ray `z-index: 6` > toast `5` ⇒ bị che hẳn. Cùng loại số
+copy tay với `312px` cũ của camera. Đổi sang `calc(var(--ai-office-side-w) + 7px)`; đo lại -7px.
+**Còn 1 chỗ cùng bệnh CHƯA kiểm:** các số tuyệt đối khác trong `aiOfficeGame.css` (grep `right:\s*\d+px`).
