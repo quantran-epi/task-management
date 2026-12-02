@@ -50,8 +50,18 @@ dùng. **Không** paste connection string vào planning/commit.
 - Telegram bridge sống (1 process), inbox rỗng, monitor đang chạy.
 - Worker idle: implement-worker, solution-architect, code-reviewer, uiux-reviewer — **không đóng**.
 
-## Khi làm tiếp
+## Nghiệm thu chéo cuối (code-reviewer `6b9a658c`, vòng 5 — SAU khi dừng)
 
+Đã xác nhận độc lập trên export `4b977f8d`: 4 suite = **26/26**; chạy lại cả 3 mutation:
+M1 (bootstrap) đỏ 2 · M2 (`/clear`) đỏ 1 · M3 (close-tab) đỏ 1. Không còn finding mở.
+
+Cách nói chính xác: **"admission đóng ở mọi đường ghi tới được, gồm close-tab; mỗi đường có mutation
+đỏ và test trong `tests/`."**
+
+FINDING-1/2/3 đóng; chính sách clear-all nuclear chốt là chủ ý (copy khớp code: `chatThreads` giữ cả
+`team:*` lẫn `game:*`).
+
+## Khi làm tiếp
 1. `/gsd-resume-work` hoặc đọc file này.
 2. `git log --oneline -12` để thấy chuỗi sửa gần nhất.
 3. Nếu sếp cấp credential Oracle ⇒ chạy UAT U3 là việc cuối của Phase 3.
