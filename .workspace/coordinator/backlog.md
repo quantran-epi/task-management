@@ -1021,3 +1021,22 @@ Sửa: tách **shape** khỏi **admission**.
 
 **Bài học:** "dựng whitelist từ chính nguồn sự thật" chỉ đúng khi nguồn đó = tập được phép. `OWNER` là
 ánh xạ owner, không phải tập admission — dùng nó làm whitelist là biến mọi key hợp lệ thành key được phép.
+
+## SỬA HƯỚNG LẦN 2: giữ toast, chặn từng đường ghi (thay vì thu scope về global)
+Thu `currentScope` về `global` **làm mất hành vi tốt hơn**: `tests/ai/turnOwnerGuard.test.tsx` (có sẵn
+trong repo) đòi scope `team` ⇒ **toast + giữ draft + 0 row**. Bản thu-về-global gửi tin nhắn vào global
+im lặng — an toàn nhưng người dùng gõ vào phòng team lại thấy nó chạy ở phòng khác.
+
+Hiện tại: `currentScope` giữ nguyên danh tính (để send path từ chối bằng toast, đúng copy cũ), và
+`scopeAdmitted = isConversationScopeType(currentScope.type)` chặn **mọi đường ghi bền vững**:
+1. bootstrap tab (2 effect)
+2. `handleClearContext` — toast riêng "không xoá từ khung chat được"
+3. `handleAddTab` — nút "+" luôn hiện, trước đó tạo tab được trong scope team
+Send path vẫn `assertConversationScope` như cũ.
+
+Mutation đo: bỏ guard bootstrap ⇒ đỏ 2; bỏ guard `/clear` ⇒ đỏ 1; nới admission về shape ⇒ đỏ 2.
+`teamScopeAdmission.test.tsx` (từ probe của reviewer) + `turnOwnerGuard.test.tsx` cũ: 20/20 xanh.
+
+**Bài học:** "chặn Ở ĐIỂM ĐỌC DUY NHẤT" chỉ tốt khi hành vi ở điểm đó đúng. Ở đây điểm đọc duy nhất
+(`currentScope`) còn phải giữ danh tính scope để trả lời đúng cho người dùng — nên chặn phải nằm ở từng
+đường ghi, không phải ở chỗ suy ra giá trị.
