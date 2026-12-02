@@ -1,13 +1,15 @@
 /**
  * Integration pin for scope admission (FINDING-1, vòng 2).
  *
- * The ONLY test that fails when the `currentScope` guard in `AIChatDrawer` is removed: the unit
- * tests in `tests/ai/turnOwner.test.ts` never go through `currentScope`, so a source-level pin
- * there cannot see it. Measured: removing `|| !isConversationScopeType(internalScope.type)`
- * turns the first two cases red and leaves `turnOwner.test.ts` green.
+ * Every case here fails when the matching guard in `AIChatDrawer` is removed; the unit tests in
+ * `tests/ai/turnOwner.test.ts` cannot see any of them because they never go through the drawer.
+ * Measured mutations:
+ *  - bootstrap guard  ⇒ "creates no tab" + "no tab strip" red
+ *  - `/clear` guard   ⇒ "/clear leaves the team thread untouched" red
+ *  - close-tab guard  ⇒ "closing a leftover team tab keeps its messages" red
  *
- * The third case is the control: without it, "team transcript untouched" also passes when
- * `/clear` is broken for everyone.
+ * The global case is the control: without it, "team transcript untouched" also passes when
+ * `/clear` or the close button is dead for everyone.
  *
  * `tests/setup.ts` already installs the IndexedDB shim — never re-import it.
  */
@@ -92,5 +94,34 @@ describe('team scope is not admitted by the drawer (FINDING-1)', () => {
     fireEvent.change(composer, { target: { value: '/clear' } });
     await confirmClearModal();
     expect(await db.chatMessages.where('threadId').equals(tab!.threadId).count()).toBe(0);
+  }, 40000);
+
+  it('closing a leftover team tab keeps the team messages (close-tab guard)', async () => {
+    // A tab in a coordinator-owned scope can only be a leftover from before admission existed.
+    // The tab DOES render (measured), so the close button is reachable — reachable is not the
+    // same as harmless: `deleteChatTab` drops the messages too. `tabs` ends at 1 either way
+    // because the delete recreates an empty tab, so the messages are the thing to assert.
+    const db = new TaskPlannerDatabase('probe-team-close');
+    await seedTeamThread(db);
+    const now = new Date().toISOString();
+    await db.chatTabs.add({
+      id: 'leftover-tab',
+      scopeType: 'team',
+      scopeKey: 'team:t1',
+      entityId: 't1',
+      threadId: 'team-thread',
+      title: 'Team leftover',
+      type: 'chat',
+      active: true,
+      createdAt: now,
+      updatedAt: now,
+    } as never);
+
+    render(<AIChatDrawer open onClose={vi.fn()} db={db} activeScope={{ type: 'team', id: 't1', title: 'Team' }} />);
+    const closeButton = await screen.findByLabelText('Đóng Team leftover', undefined, { timeout: 8000 });
+    fireEvent.click(closeButton);
+    await settle(1500);
+
+    expect(await db.chatMessages.where('threadId').equals('team-thread').count(), 'transcript team không được bị đóng tab xoá').toBe(1);
   }, 40000);
 });
