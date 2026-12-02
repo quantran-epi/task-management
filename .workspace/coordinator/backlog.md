@@ -1040,3 +1040,23 @@ Mutation đo: bỏ guard bootstrap ⇒ đỏ 2; bỏ guard `/clear` ⇒ đỏ 1;
 **Bài học:** "chặn Ở ĐIỂM ĐỌC DUY NHẤT" chỉ tốt khi hành vi ở điểm đó đúng. Ở đây điểm đọc duy nhất
 (`currentScope`) còn phải giữ danh tính scope để trả lời đúng cho người dùng — nên chặn phải nằm ở từng
 đường ghi, không phải ở chỗ suy ra giá trị.
+
+## ĐÓNG: admission scope — 3 vòng review, 4 ca test trong repo (HEAD 4b977f8d)
+Chuỗi sửa: `18ec2165` (sai: whitelist = `Object.keys(OWNER)` ⇒ nhận `team`) → `d4da7173` (tách shape/admission,
+chặn 5 đường ghi) → `4b977f8d` (pin ca close-tab còn thiếu).
+
+`tests/ai/teamScopeAdmission.test.tsx` có 4 ca; mỗi ca ứng với 1 mutation đã đo đỏ:
+| Mutation | Ca đỏ |
+|---|---|
+| bỏ guard bootstrap | creates no tab + no tab strip |
+| bỏ guard `/clear` | leaves the team thread untouched |
+| bỏ guard `doDelete` (close-tab) | closing a leftover team tab keeps its messages |
+| nới admission về shape | cả 4 |
+
+Ca control "global vẫn clear được" giữ lại để một `/clear` chết hẳn không thể xanh.
+
+**Chính sách đã chốt:** nút "Xoá toàn bộ lịch sử AI" là nuclear — xoá cả thread team/game. Copy đã nói đúng
+sự thật. Không phải lỗ.
+
+**Bài học lặp lần 3:** guard "không tới được" luôn là giả định, không phải kết luận. Reviewer probe ra leftover
+tab vẫn render. Nếu không đo được thì viết test cho nó, đừng suy luận.
