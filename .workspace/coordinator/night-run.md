@@ -15,7 +15,7 @@ Task 1 phải đạt TẤT CẢ:
 
 - Cấm `git stash`/`stash pop`; cấm đụng `src/components/ui/form.tsx` (foreign WIP của session learn-and-earn).
 - Không dùng model ngoài `hy4-flash-free` / `deepseek-v4.1-flash`.
-- Worker = session thật; spawn theo lượt; recycle khi phình context; ghi `.workspace/<worker>/INDEX.md`.
+- Worker = session thật; spawn theo lượt; recycle khi phình context; ghi `.workspace/<worker>/CONTEXT.md`.
 - Monitor Telegram không downtime — re-arm ngay khi hết hạn.
 - Báo cáo Telegram mỗi mốc lớn + báo cáo tổng kết sáng.
 
