@@ -365,3 +365,19 @@ Chi tiết: `phase3-post-gate-2.md` · ảnh `phase3-uat/post-gate/z-*`, `f-*`, 
 | LOW: focus rơi về BODY sau Enter/Space | **MỞ** |
 
 Trạng thái: 5/5 + MEDIUM-2 sạch; 2 LOW mới, không chặn.
+
+## Vòng cuối `9fc02608` (2026-12-02)
+
+Chi tiết: `phase3-post-gate-3.md` · ảnh `phase3-uat/post-gate/v-*`, `c-x15-*`, `t2-x11d-*`.
+
+| mục | kết quả |
+|---|---|
+| Enter / Space trên nút bỏ dấu | **ĐẠT** |
+| Delete / Backspace | **ĐẠT** — không đóng tab |
+| Target | **ĐẠT** — 24,0 × 24,0 |
+| Tab không dừng ở nút (`tabIndex -1`, APG) | **ĐẠT** — Tab đi sang "Mở tab chat AI mới"; AX vẫn thấy nút; chuột vẫn bỏ dấu |
+| MEDIUM-2 gửi + retry | **ĐẠT** |
+| LOW: hai dấu ✕ cách 64px, comment "removes second ✕" chưa đúng | **MỞ** |
+| LOW: focus về BODY sau activate | **MỞ** |
+
+**Không còn finding chặn.** Đề xuất backlog: `Shift+Delete` trên tab = bỏ dấu (giữ 1 tab-stop APG).

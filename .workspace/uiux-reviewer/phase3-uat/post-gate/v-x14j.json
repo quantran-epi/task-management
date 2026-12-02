@@ -1,0 +1,240 @@
+{
+  "initial": {
+    "activeId": "chat-tab-tab-A",
+    "markedTabId": "chat-tab-tab-A",
+    "hasDismiss": true,
+    "dismissRect": {
+      "w": 24,
+      "h": 24
+    },
+    "dismissTabIndex": -1,
+    "domTabs": [
+      "chat-tab-tab-A",
+      "chat-tab-tab-B"
+    ],
+    "dbTabs": [
+      {
+        "id": "tab-A",
+        "ckpt": "11111111-1111-4111-8111-111111111111"
+      },
+      {
+        "id": "tab-B",
+        "ckpt": null
+      }
+    ]
+  },
+  "tabPath": [
+    {
+      "aria": "Mở tab chat AI mới",
+      "id": "",
+      "tag": "BUTTON",
+      "inChatTabBar": false,
+      "role": null,
+      "outline": "auto 1px"
+    },
+    {
+      "aria": "Chọn mô hình AI cho tab này",
+      "id": "_r_4o_",
+      "tag": "INPUT",
+      "inChatTabBar": false,
+      "role": "combobox",
+      "outline": "none 3px"
+    },
+    {
+      "aria": "Clear",
+      "id": "",
+      "tag": "BUTTON",
+      "inChatTabBar": false,
+      "role": null,
+      "outline": "auto 1px"
+    },
+    {
+      "aria": "Làm mới danh sách mô hình",
+      "id": "",
+      "tag": "BUTTON",
+      "inChatTabBar": false,
+      "role": null,
+      "outline": "solid 2px"
+    }
+  ],
+  "axDismiss": "- button \"Bỏ dấu gián đoạn của tab Hội thoại chung\":\n  - img \"close\"",
+  "mouseBefore": {
+    "active": "",
+    "box": {
+      "x": 969,
+      "y": 103.5
+    }
+  },
+  "mouseAfter": {
+    "activeId": "chat-tab-tab-A",
+    "markedTabId": null,
+    "hasDismiss": false,
+    "dismissRect": null,
+    "dismissTabIndex": null,
+    "domTabs": [
+      "chat-tab-tab-A",
+      "chat-tab-tab-B"
+    ],
+    "dbTabs": [
+      {
+        "id": "tab-A",
+        "ckpt": null
+      },
+      {
+        "id": "tab-B",
+        "ckpt": null
+      }
+    ]
+  },
+  "AErrors": [],
+  "Enter": {
+    "focused": "Bỏ dấu gián đoạn của tab Hội thoại chung",
+    "before": {
+      "activeId": "chat-tab-tab-A",
+      "domTabs": [
+        "chat-tab-tab-A",
+        "chat-tab-tab-B"
+      ],
+      "hasDismiss": true
+    },
+    "after": {
+      "activeId": "chat-tab-tab-A",
+      "markedTabId": null,
+      "hasDismiss": false,
+      "dismissRect": null,
+      "dismissTabIndex": null,
+      "domTabs": [
+        "chat-tab-tab-A",
+        "chat-tab-tab-B"
+      ],
+      "dbTabs": [
+        {
+          "id": "tab-A",
+          "ckpt": null
+        },
+        {
+          "id": "tab-B",
+          "ckpt": null
+        }
+      ]
+    },
+    "focusAfter": {
+      "tag": "BODY",
+      "aria": null
+    }
+  },
+  "Space": {
+    "focused": "Bỏ dấu gián đoạn của tab Hội thoại chung",
+    "before": {
+      "activeId": "chat-tab-tab-A",
+      "domTabs": [
+        "chat-tab-tab-A",
+        "chat-tab-tab-B"
+      ],
+      "hasDismiss": true
+    },
+    "after": {
+      "activeId": "chat-tab-tab-A",
+      "markedTabId": null,
+      "hasDismiss": false,
+      "dismissRect": null,
+      "dismissTabIndex": null,
+      "domTabs": [
+        "chat-tab-tab-A",
+        "chat-tab-tab-B"
+      ],
+      "dbTabs": [
+        {
+          "id": "tab-A",
+          "ckpt": null
+        },
+        {
+          "id": "tab-B",
+          "ckpt": null
+        }
+      ]
+    },
+    "focusAfter": {
+      "tag": "BODY",
+      "aria": null
+    }
+  },
+  "Delete": {
+    "focused": "Bỏ dấu gián đoạn của tab Hội thoại chung",
+    "before": {
+      "activeId": "chat-tab-tab-A",
+      "domTabs": [
+        "chat-tab-tab-A",
+        "chat-tab-tab-B"
+      ],
+      "hasDismiss": true
+    },
+    "after": {
+      "activeId": "chat-tab-tab-A",
+      "markedTabId": "chat-tab-tab-A",
+      "hasDismiss": true,
+      "dismissRect": {
+        "w": 24,
+        "h": 24
+      },
+      "dismissTabIndex": -1,
+      "domTabs": [
+        "chat-tab-tab-A",
+        "chat-tab-tab-B"
+      ],
+      "dbTabs": [
+        {
+          "id": "tab-A",
+          "ckpt": "11111111-1111-4111-8111-111111111111"
+        },
+        {
+          "id": "tab-B",
+          "ckpt": null
+        }
+      ]
+    },
+    "focusAfter": {
+      "tag": "BUTTON",
+      "aria": "Bỏ dấu gián đoạn của tab Hội thoại chung"
+    }
+  },
+  "Backspace": {
+    "focused": "Bỏ dấu gián đoạn của tab Hội thoại chung",
+    "before": {
+      "activeId": "chat-tab-tab-A",
+      "domTabs": [
+        "chat-tab-tab-A",
+        "chat-tab-tab-B"
+      ],
+      "hasDismiss": true
+    },
+    "after": {
+      "activeId": "chat-tab-tab-A",
+      "markedTabId": "chat-tab-tab-A",
+      "hasDismiss": true,
+      "dismissRect": {
+        "w": 24,
+        "h": 24
+      },
+      "dismissTabIndex": -1,
+      "domTabs": [
+        "chat-tab-tab-A",
+        "chat-tab-tab-B"
+      ],
+      "dbTabs": [
+        {
+          "id": "tab-A",
+          "ckpt": "11111111-1111-4111-8111-111111111111"
+        },
+        {
+          "id": "tab-B",
+          "ckpt": null
+        }
+      ]
+    },
+    "focusAfter": {
+      "tag": "BUTTON",
+      "aria": "Bỏ dấu gián đoạn của tab Hội thoại chung"
+    }
+  }
+}

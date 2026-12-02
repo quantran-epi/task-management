@@ -1,0 +1,58 @@
+{
+  "light": {
+    "dismiss": {
+      "left": 957,
+      "right": 981,
+      "w": 24,
+      "h": 24
+    },
+    "close": {
+      "left": 1045,
+      "right": 1061,
+      "w": 16,
+      "h": 16
+    },
+    "gap": 64,
+    "svgsInTab": [
+      {
+        "icon": "close",
+        "w": 10,
+        "color": "rgb(250, 173, 20)"
+      },
+      {
+        "icon": "close",
+        "w": 9,
+        "color": "rgba(0, 0, 0, 0.25)"
+      }
+    ],
+    "dismissTabIndex": -1
+  },
+  "dark": {
+    "dismiss": {
+      "left": 957,
+      "right": 981,
+      "w": 24,
+      "h": 24
+    },
+    "close": {
+      "left": 1045,
+      "right": 1061,
+      "w": 16,
+      "h": 16
+    },
+    "gap": 64,
+    "svgsInTab": [
+      {
+        "icon": "close",
+        "w": 10,
+        "color": "rgb(216, 150, 20)"
+      },
+      {
+        "icon": "close",
+        "w": 9,
+        "color": "rgba(255, 255, 255, 0.25)"
+      }
+    ],
+    "dismissTabIndex": -1
+  }
+}
