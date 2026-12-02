@@ -1,0 +1,47 @@
+{
+  "before": {
+    "a": {
+      "id": "chat-tab-tab-A",
+      "focused": false,
+      "focusVisible": false,
+      "outline": "none 3px rgb(25, 27, 31)",
+      "outlineOffset": "0px",
+      "boxShadow": "none",
+      "borderTop": "2px solid rgb(47, 98, 216)",
+      "background": "rgb(255, 255, 255)"
+    },
+    "b": {
+      "id": "chat-tab-tab-B",
+      "focused": false,
+      "focusVisible": false,
+      "outline": "none 3px rgb(95, 98, 105)",
+      "outlineOffset": "0px",
+      "boxShadow": "none",
+      "borderTop": "2px solid rgba(0, 0, 0, 0)",
+      "background": "rgba(0, 0, 0, 0)"
+    }
+  },
+  "afterArrow": {
+    "a": {
+      "id": "chat-tab-tab-A",
+      "focused": false,
+      "focusVisible": false,
+      "outline": "none 3px rgb(25, 27, 31)",
+      "outlineOffset": "0px",
+      "boxShadow": "none",
+      "borderTop": "2px solid rgb(47, 98, 216)",
+      "background": "rgb(255, 255, 255)"
+    },
+    "b": {
+      "id": "chat-tab-tab-B",
+      "focused": true,
+      "focusVisible": true,
+      "outline": "none 3px rgb(95, 98, 105)",
+      "outlineOffset": "0px",
+      "boxShadow": "none",
+      "borderTop": "2px solid rgba(0, 0, 0, 0)",
+      "background": "rgba(0, 0, 0, 0)"
+    },
+    "active": ""
+  }
+}

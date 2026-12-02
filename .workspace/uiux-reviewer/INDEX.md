@@ -381,3 +381,15 @@ Chi tiết: `phase3-post-gate-3.md` · ảnh `phase3-uat/post-gate/v-*`, `c-x15-
 | LOW: focus về BODY sau activate | **MỞ** |
 
 **Không còn finding chặn.** Đề xuất backlog: `Shift+Delete` trên tab = bỏ dấu (giữ 1 tab-stop APG).
+
+## Verify `48d0e9c6` — 2 LOW (2026-12-02)
+
+Chi tiết: `phase3-post-gate-4.md` · ảnh `post-gate/g-x16b-*`, `h-x17-*`.
+
+| mục | kết quả |
+|---|---|
+| LOW-A một dấu ✕ + glyph cảnh báo | **ĐẠT** — `warning:1`, `close:1`, crop light+dark |
+| LOW-B focus về tab | **ĐẠT** — Enter/Space → `DIV#chat-tab-tab-A role=tab`, `:focus-visible` true |
+| Quan sát kèm: tab không có focus ring (`outline:'none'`, từ `6d60b069`) | **LOW pre-existing**, không phải đợt này |
+
+**Không còn finding chặn.**

@@ -1,0 +1,110 @@
+{
+  "light": {
+    "glyphs": {
+      "dismiss": {
+        "left": 957,
+        "right": 981,
+        "w": 24,
+        "h": 24
+      },
+      "close": {
+        "left": 1045,
+        "right": 1061,
+        "w": 16,
+        "h": 16
+      },
+      "gap": 64,
+      "svgsInTab": [
+        {
+          "icon": "warning",
+          "w": 10,
+          "color": "rgb(250, 173, 20)"
+        },
+        {
+          "icon": "close",
+          "w": 9,
+          "color": "rgba(0, 0, 0, 0.25)"
+        }
+      ],
+      "warningCount": 1,
+      "closeCount": 1,
+      "allSvgIconsInTab": [
+        "warning",
+        "close"
+      ]
+    },
+    "enter": {
+      "focusedDismiss": "Mở tab chat AI mới",
+      "focusAfter": {
+        "tag": "BUTTON",
+        "id": "",
+        "role": null,
+        "aria": "Mở tab chat AI mới",
+        "focusVisible": true,
+        "outline": "auto 1px rgb(0, 95, 204)"
+      },
+      "hasDismiss": true
+    },
+    "errs": []
+  },
+  "dark": {
+    "glyphs": {
+      "dismiss": {
+        "left": 957,
+        "right": 981,
+        "w": 24,
+        "h": 24
+      },
+      "close": {
+        "left": 1045,
+        "right": 1061,
+        "w": 16,
+        "h": 16
+      },
+      "gap": 64,
+      "svgsInTab": [
+        {
+          "icon": "warning",
+          "w": 10,
+          "color": "rgb(216, 150, 20)"
+        },
+        {
+          "icon": "close",
+          "w": 9,
+          "color": "rgba(255, 255, 255, 0.25)"
+        }
+      ],
+      "warningCount": 1,
+      "closeCount": 1,
+      "allSvgIconsInTab": [
+        "warning",
+        "close"
+      ]
+    },
+    "enter": {
+      "focusedDismiss": "Mở tab chat AI mới",
+      "focusAfter": {
+        "tag": "BUTTON",
+        "id": "",
+        "role": null,
+        "aria": "Mở tab chat AI mới",
+        "focusVisible": true,
+        "outline": "auto 1px rgb(153, 200, 255)"
+      },
+      "hasDismiss": true
+    },
+    "errs": []
+  },
+  "space": {
+    "focusedDismiss": "Mở tab chat AI mới",
+    "focusAfter": {
+      "tag": "BUTTON",
+      "id": "",
+      "role": null,
+      "focusVisible": true,
+      "outline": "auto 1px rgb(0, 95, 204)"
+    },
+    "hasDismiss": true,
+    "errs": []
+  }
+}
