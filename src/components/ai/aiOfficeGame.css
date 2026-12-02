@@ -619,6 +619,10 @@
   .ai-office-game__camera { left: 8px; right: auto; max-width: calc(100% - 16px); flex-wrap: wrap; top: 184px; }
   .ai-office-game__camera .ai-office-game__hint { display: none; }
   .ai-office-game__minimap { display: none; }
+  /* The rail is BELOW the stage here (`.ai-office-game` goes column), so the 321px offset that
+     keeps toasts clear of it at desktop widths would push them 328px into the middle of the
+     stage — over the scene, under nothing. Same 8px inset the camera bar uses in this block. */
+  .ai-office-game__toasts { right: 8px; }
 }
 
 .ai-office-game__ceo-palette { position: absolute; left: 50%; top: 18%; z-index: 12; transform: translateX(-50%); display: flex; flex-direction: column; gap: 5px; width: min(420px, 80%); max-height: calc(100% - 24px); overflow-y: auto; border: 1px solid var(--accent, #4668d8); border-radius: 10px; background: var(--bg-elev, #fff); box-shadow: 0 12px 34px rgba(0,0,0,.22); padding: 9px; font-size: 11px; }

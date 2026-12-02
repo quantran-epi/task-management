@@ -360,6 +360,15 @@ describe('AI Office game chat capability', () => {
     const block = css.slice(css.indexOf('.ai-office-game__toasts {'), css.indexOf('.ai-office-game__toast {'));
     expect(block, 'phải dùng biến ray, không đoán số').toContain('var(--ai-office-side-w)');
     expect(block, 'không còn 130px copy tay').not.toMatch(/right:\s*\d+px/);
+
+    // Below 900px the flex direction flips to column, so the rail is UNDER the stage and the same
+    // 321px offset would throw every toast 328px into the middle of the scene.
+    const narrowAt = css.indexOf('.ai-office-game__toasts { right: 8px; }');
+    expect(narrowAt, '≤900px phải trả toast về mép phải').toBeGreaterThan(-1);
+    const enclosingMedia = css.lastIndexOf('@media (max-width: 900px)', narrowAt);
+    expect(enclosingMedia, 'không có media query 900px bao ngoài').toBeGreaterThan(-1);
+    // The block must still be open at `narrowAt`: no `}` between its opening brace and here.
+    expect(css.slice(enclosingMedia, narrowAt), 'khai báo phải nằm trong block 900px').not.toMatch(/\n\}/);
   });
 
   it('approval card dùng token có thật và đủ tương phản ở cả 2 theme (B1/M5)', () => {
