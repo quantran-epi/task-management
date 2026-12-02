@@ -460,7 +460,10 @@
   position: absolute;
   z-index: 5;
   top: 10px;
-  right: 130px;
+  /* Same stale hand-copy as the camera bar's old `312px`: measured 191px of every toast sitting
+     under the 321px side rail (z-index 6), i.e. an assignment/gửi-leader confirmation the user
+     could not read. Name the rail width instead of guessing at it. */
+  right: calc(var(--ai-office-side-w) + 7px);
   display: flex;
   flex-direction: column;
   gap: 4px;

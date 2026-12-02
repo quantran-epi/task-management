@@ -235,7 +235,8 @@ function SortableChatTabItem({
     transition,
     transform: CSS.Translate.toString(transform),
     zIndex: isDragging ? 99 : (isActive ? 2 : 1),
-    outline: 'none',
+    // `outline: none` lives in `chatTabBar.css`, NOT here: an inline value beats any rule,
+    // including `:focus-visible`, which left a keyboard-focused inactive tab with no ring.
     opacity: isDragging ? 0.4 : 1,
     boxSizing: 'border-box',
     touchAction: 'none',

@@ -345,12 +345,21 @@ describe('AI Office game chat capability', () => {
     expect(html).toContain('<strong>schema</strong>');
   });
 
-  it('CSS bubble có width/wrapping và phân biệt user/agent', () => {
-    const css = readFileSync('src/components/ai/aiOfficeGame.css', 'utf8');
+  it('CSS bubble có width/wrapping và phân biệt user/agent', () => {    const css = readFileSync('src/components/ai/aiOfficeGame.css', 'utf8');
     expect(css).toContain('max-width: min(88%, 440px)');
     expect(css).toContain('overflow-wrap: anywhere');
     expect(css).toContain('.ai-office-game__chat-msg.user { align-self: flex-end');
     expect(css).toContain('.ai-office-game__chat-msg.agent { align-self: flex-start');
+  });
+
+  it('toast clear khỏi ray bên, không dùng số copy tay (TODO-rail)', () => {
+    // `right: 130px` was a hand-copied guess. Measured 191px of every toast lying under the 321px
+    // rail (rail z-index 6 beats toast 5), i.e. "Đã giao assignment" was unreadable. Same class of
+    // bug as the camera bar's old `312px`; both must read `--ai-office-side-w`.
+    const css = readFileSync('src/components/ai/aiOfficeGame.css', 'utf8');
+    const block = css.slice(css.indexOf('.ai-office-game__toasts {'), css.indexOf('.ai-office-game__toast {'));
+    expect(block, 'phải dùng biến ray, không đoán số').toContain('var(--ai-office-side-w)');
+    expect(block, 'không còn 130px copy tay').not.toMatch(/right:\s*\d+px/);
   });
 
   it('approval card dùng token có thật và đủ tương phản ở cả 2 theme (B1/M5)', () => {

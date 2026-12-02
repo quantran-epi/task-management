@@ -360,13 +360,41 @@ describe('ChatTabBar', () => {
   });
 
   describe('keyboard focus ring (pre-existing LOW from 6d60b069)', () => {
-    // The tab's inline `outline: 'none'` (it has its own active-border treatment) also erased the
-    // ring for keyboard users: a focused INACTIVE tab looked like nothing was focused. jsdom never
-    // matches `:focus-visible` and cannot compute a stylesheet win against an inline style, so the
-    // cause is pinned at the source it lives in — a CSS rule scoped under the bar's own class.
+    // The tab had `outline: 'none'` INLINE (it has its own active-border treatment). Inline beats
+    // every author rule, so a keyboard-focused INACTIVE tab had no ring: measured `outline: none
+    // 3px` with `:focus-visible` true in Chrome, light and dark. jsdom never matches
+    // `:focus-visible`, so the cause is pinned where it lives — no inline outline, plus a CSS ring
+    // scoped under the bar's own class.
     const css = readFileSync('src/components/ai/chatTabBar.css', 'utf8');
     // Skip the leading comment: it names the selectors it is talking about.
     const rule = css.slice(css.lastIndexOf('*/') + 2);
+
+    it('the tab leaves `outline` unset inline, so a CSS ring can win at all', () => {
+      // This is the exact line that made `p3x20` fail. Putting it back in the JSX passes every
+      // other test in this file and silently kills the ring again.
+      render(
+        <ChatTabBar
+          tabs={dummyTabs}
+          activeTabId="chat-1"
+          onSelectTab={vi.fn()}
+          onAddTab={vi.fn()}
+          onCloseTab={vi.fn()}
+        />
+      );
+      for (const tab of screen.getAllByRole('tab')) {
+        expect(tab.style.outline, 'không được set outline inline').toBe('');
+      }
+    });
+
+    it('suppresses the ring before the rule that restores it', () => {
+      // Same specificity ⇒ source order decides. If the suppression block moved after the
+      // `:focus-visible` block, keyboard focus would be ring-less again.
+      const suppressAt = rule.search(/\[role='tab'\]\s*\{\s*outline:\s*none/);
+      const ringAt = rule.indexOf(':focus-visible');
+      expect(suppressAt, 'phải có block outline:none trong CSS').toBeGreaterThanOrEqual(0);
+      expect(ringAt, 'phải có rule focus-visible').toBeGreaterThanOrEqual(0);
+      expect(suppressAt, 'outline:none phải đứng TRƯỚC').toBeLessThan(ringAt);
+    });
 
     it('restores a visible ring on tabs and on controls inside a tab', () => {
       expect(rule, 'phải có selector cho chính tab').toMatch(/\.ai-chat-tab-bar \[role='tab'\]:focus-visible/);
