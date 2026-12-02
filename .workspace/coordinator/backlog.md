@@ -995,3 +995,12 @@ Test pin: union đúng/`'TEAM'`/`'constructor'`/non-string, và **call site** �
 
 Đo: `tests/ai` + `tests/phase51` + `src/views` = 1282 test / 11 fail; so từng dòng FAIL với baseline cùng
 lệnh ⇒ **giống hệt** ⇒ pre-existing, không phải diff này.
+
+## ĐÓNG: `knowledgeLinkTools.test.ts` — 3/4 ca đỏ vì thiếu CR fixture (HEAD 1c189b8a)
+`createTask` gọi `assertSystemInCrTargets` (từ `647bc180`, 31.2-03) đòi CR tồn tại, nhưng test tạo task với
+`crId` hardcode mà không seed CR ⇒ ném "Change Request không tồn tại" **trước** khi chạm thứ nó muốn kiểm.
+Không phải regression của wave nào — test này viết trước khi taskRepo re-axis.
+Fix: seed 1 CR tối thiểu trong `beforeEach`, dùng hằng `CR_ID` thay literal 3 chỗ. 3 failed → 4/4 pass.
+
+**Bài học:** test đỏ vì *fixture thiếu tiền đề* trông y hệt test đỏ vì *hành vi sai*. Trước khi sửa code, đọc
+stack: ở đây stack trỏ `taskRepo.ts:23` trong `beforeEach`-adjacent setup chứ không phải assertion.
