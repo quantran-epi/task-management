@@ -98,14 +98,27 @@ UI: Task 3.2/3.3 ZERO findings; Task 3.4 4/4 PASS; Task 3.5 ZERO findings.
 design và post-condition Phase 1) và tạo 3 lớp serialize tranh nhau với thứ tự không ai định nghĩa.
 **Điều kiện tiên quyết:** chốt scheduler bị registry **thay** hay chỉ **bọc**.
 
-## Phase 3 — routing/history/UAT (CHƯA LÀM)
+## Phase 3 — routing/history/UAT — **ĐÓNG 2026-12-02**
 
-- Two-way routing test/UAT.
-- History view + search trên cả 3 shell.
-- Seen/cursor.
-- Background lifecycle.
-- DLP gate trước `saveMessage`.
-- UAT automatic với LLM thật + Oracle thật.
+| Mục | Trạng thái |
+|---|---|
+| Two-way routing test/UAT | **PASS** — U1 LLM thật: `lead→An` 1 row, `An→lead` 1 row, `chatMessages` cùng id; đáp án dẫn 13 token đặc trưng (`list_linked_items`, `search_knowledge_base`, `reconciliation`…) |
+| History view + search trên cả 3 shell | **PASS** — U2 3/3 shell: drawer + game gọi `search_chat_history`/`read_chat_turn`; team gọi `search_team_history`/`read_team_turn`. Chi tiết nằm trước context boundary, model vẫn tìm ra |
+| Seen/cursor | XONG — `game_chat_last_read:<threadId>` trong settings KV, đơn điệu theo `(createdAt, id)`, read-modify-write cùng một `rw` transaction |
+| Background lifecycle | XONG — checkpoint trước `registry.submit`; abort resolve `{phase:'aborted'}` nên app-exit rơi vào `.then`; `liveTurnIdsRef` phân biệt lượt đang sống với dấu mồ côi |
+| DLP gate trước `saveMessage` | XONG ở Task 3 (`d8eef052`), không phải việc riêng của Phase 3 |
+| UAT automatic với LLM thật | **PASS** U1 + U2 (`cc-high` → `deepseek-v4.1-flash`) |
+| UAT với Oracle thật | **CHẶN** — máy không có credential Oracle nào; cần sếp cấp tên profile + xác nhận đường SSH sống. Không paste connection string vào planning/commit |
+
+**Review chéo chốt:** code-reviewer + uiux-reviewer đo độc lập, 0 finding chặn trên `9fc02608`; sau 2
+LOW (`48d0e9c6`) uiux đo 2/2 ĐẠT. Hai lỗi phát sinh trong đợt đóng finding — inline `outline` đè rule
+`:focus-visible`, và `.ai-office-game__toasts` đè ray 191px — đã đóng ở `9a7400d3`/`e8bc3d53`, reviewer
+xác nhận bằng Chrome thật (`7a0da2b7`).
+
+**Phạm vi:** TaskMate desktop-only (sếp chốt 2026-12-02). Finding chỉ xét ≥1280.
+
+**Còn mở có chủ đích:** Task 4 "team → registry" (xem trên) và M-3 refusal row mồ côi — cả hai có lý do
+kỹ thuật ghi trong `.workspace/coordinator/backlog.md`.
 
 ## Ràng buộc an toàn
 
