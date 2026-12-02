@@ -136,3 +136,15 @@ Ca control quan trọng: nó chứng minh guard không vô tình tắt `/clear` 
 ## Verdict vòng 2
 
 **FINDING-1 đóng** (cả 3 nguồn ngoài + bootstrap + `/clear`, có mutation đỏ ở từng lớp). **FINDING-3 đóng** (test hành vi). **FINDING-2 đóng** (không còn cast; `game` được map). Còn **1 nit** cosmetic ở `restoreBackup`, không chặn. Chưa có gì chặn release trong phạm vi commit này.
+
+## Bàn giao probe thành test trong repo (vòng 2, sau khi coordinator ghi nhận)
+
+Probe tích hợp của vòng 2 **không** nằm trong repo (phiên reviewer chỉ đọc `src/`/`tests/`). Đã lưu nguyên văn tại:
+
+```
+.workspace/code-reviewer/probes/team-scope-admission.test.tsx
+```
+
+Nội dung: 3 ca (team không tạo tab; `/clear` team để nguyên; control global vẫn bị clear). Đầu file có hướng dẫn chạy và **mutation chính xác** nó bắt (`currentScope` bỏ guard). Khi worker chuyển vào `tests/ai/…`, giữ nguyên ca control — thiếu nó thì "team còn nguyên" cũng xanh trên một `/clear` chết.
+
+Cho tới khi nó nằm trong `tests/`, câu đúng là: **"admission đúng nhưng chỉ được pin bằng probe ngoài repo"** — không phải "đã có test".
