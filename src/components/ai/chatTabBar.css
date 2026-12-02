@@ -1,0 +1,13 @@
+/* Chat tab bar (AI drawer). The only thing inline styles cannot express: `:focus-visible`.
+
+   Each tab sets `outline: none` inline (it has its own active-border treatment), which also
+   erased the ring for keyboard users: the active tab stays visible, but a FOCUSED inactive tab
+   looked like nothing was focused. Restore it for keyboard focus only, so a mouse click stays
+   ring-free. The selector also covers the dismiss marker inside a tab — it inherits the same
+   suppression from its parent. */
+.ai-chat-tab-bar [role='tab']:focus-visible,
+.ai-chat-tab-bar [role='tab'] button:focus-visible {
+  outline: 2px solid var(--accent, #2f62d8);
+  outline-offset: 2px;
+  border-radius: 6px;
+}

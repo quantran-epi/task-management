@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
 import { ChatTabBar, tabStatusFor, type ChatTabItem } from '../ChatTabBar';
 import type { TabRuntimeStatus } from '../runtime/tabTypes';
 
@@ -355,6 +356,40 @@ describe('ChatTabBar', () => {
       expect(document.activeElement).toBe(tabs[1]);
       fireEvent.keyDown(tabs[1]!, { key: 'Enter' });
       expect(onSelectTab).toHaveBeenCalledWith('chat-2');
+    });
+  });
+
+  describe('keyboard focus ring (pre-existing LOW from 6d60b069)', () => {
+    // The tab's inline `outline: 'none'` (it has its own active-border treatment) also erased the
+    // ring for keyboard users: a focused INACTIVE tab looked like nothing was focused. jsdom never
+    // matches `:focus-visible` and cannot compute a stylesheet win against an inline style, so the
+    // cause is pinned at the source it lives in — a CSS rule scoped under the bar's own class.
+    const css = readFileSync('src/components/ai/chatTabBar.css', 'utf8');
+    // Skip the leading comment: it names the selectors it is talking about.
+    const rule = css.slice(css.lastIndexOf('*/') + 2);
+
+    it('restores a visible ring on tabs and on controls inside a tab', () => {
+      expect(rule, 'phải có selector cho chính tab').toMatch(/\.ai-chat-tab-bar \[role='tab'\]:focus-visible/);
+      expect(rule, 'nút bên trong tab cũng phải có viền').toMatch(/\[role='tab'\] button:focus-visible/);
+      expect(rule, 'viền phải thấy được').toMatch(/outline: 2px solid/);
+    });
+
+    it('paints only for keyboard focus, so a mouse click stays ring-free', () => {
+      // `:focus-visible` is the whole point — a bare `:focus` would ring every clicked tab.
+      expect(rule).not.toMatch(/\[role='tab'\]:focus(?!-visible)/);
+    });
+
+    it('the class the rule is scoped to is actually on the tablist', () => {
+      render(
+        <ChatTabBar
+          tabs={dummyTabs}
+          activeTabId="chat-1"
+          onSelectTab={vi.fn()}
+          onAddTab={vi.fn()}
+          onCloseTab={vi.fn()}
+        />
+      );
+      expect(screen.getByRole('tablist').className).toContain('ai-chat-tab-bar');
     });
   });
 

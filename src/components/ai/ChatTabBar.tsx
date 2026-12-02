@@ -15,6 +15,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Badge, Input, Tooltip, useAntdToken, type AntdToken } from '../ui';
+import './chatTabBar.css';
 import type { TabRuntimeStatus } from './runtime/tabTypes';
 
 export type ChatTabType = 'chat';
@@ -530,6 +531,7 @@ export const ChatTabBar: React.FC<ChatTabBarProps> = ({
         <div
           ref={scrollContainerRef}
           role="tablist"
+          className="ai-chat-tab-bar"
           aria-label="Thanh tab hội thoại AI"
           onWheel={handleWheel}
           style={{
