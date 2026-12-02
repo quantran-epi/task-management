@@ -1,0 +1,794 @@
+{
+  "1280_light": {
+    "host": {
+      "left": 752,
+      "right": "328px",
+      "top": 110,
+      "bottom": 166,
+      "w": 133,
+      "h": 56,
+      "zIndex": "5"
+    },
+    "stage": {
+      "left": 311,
+      "right": 892,
+      "top": 100,
+      "bottom": 851
+    },
+    "rail": {
+      "left": 892,
+      "right": 1213,
+      "zIndex": "6"
+    },
+    "gapToRail": 7,
+    "items": [
+      {
+        "text": "Xong T-001 · emp-1",
+        "rect": {
+          "left": 752,
+          "right": 885,
+          "top": 106,
+          "bottom": 132,
+          "w": 133,
+          "h": 26
+        },
+        "fontSize": "10px",
+        "visibility": "visible",
+        "opacity": "0",
+        "vsRail": {
+          "overlapX": 0
+        },
+        "vsStage": {
+          "outLeft": 0,
+          "outRight": 0,
+          "outTop": 0,
+          "outBottom": 0
+        },
+        "points": [
+          {
+            "x": 779,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 819,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 858,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 878,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          }
+        ],
+        "hiddenUnderRail": true
+      },
+      {
+        "text": "Đã giao T-002 cho Minh",
+        "rect": {
+          "left": 752,
+          "right": 885,
+          "top": 136,
+          "bottom": 162,
+          "w": 133,
+          "h": 26
+        },
+        "fontSize": "10px",
+        "visibility": "visible",
+        "opacity": "0",
+        "vsRail": {
+          "overlapX": 0
+        },
+        "vsStage": {
+          "outLeft": 0,
+          "outRight": 0,
+          "outTop": 0,
+          "outBottom": 0
+        },
+        "points": [
+          {
+            "x": 779,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 819,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 858,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 878,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          }
+        ],
+        "hiddenUnderRail": true
+      }
+    ],
+    "oldRight": [
+      {
+        "left": 950,
+        "right": 1083,
+        "overlapRail": 133,
+        "onToast": false
+      },
+      {
+        "left": 950,
+        "right": 1083,
+        "overlapRail": 133,
+        "onToast": false
+      }
+    ],
+    "errors": []
+  },
+  "1440_light": {
+    "host": {
+      "left": 912,
+      "right": "328px",
+      "top": 110,
+      "bottom": 166,
+      "w": 133,
+      "h": 56,
+      "zIndex": "5"
+    },
+    "stage": {
+      "left": 343,
+      "right": 1052,
+      "top": 100,
+      "bottom": 851
+    },
+    "rail": {
+      "left": 1052,
+      "right": 1373,
+      "zIndex": "6"
+    },
+    "gapToRail": 7,
+    "items": [
+      {
+        "text": "Xong T-001 · emp-1",
+        "rect": {
+          "left": 912,
+          "right": 1045,
+          "top": 106,
+          "bottom": 132,
+          "w": 133,
+          "h": 26
+        },
+        "fontSize": "10px",
+        "visibility": "visible",
+        "opacity": "0",
+        "vsRail": {
+          "overlapX": 0
+        },
+        "vsStage": {
+          "outLeft": 0,
+          "outRight": 0,
+          "outTop": 0,
+          "outBottom": 0
+        },
+        "points": [
+          {
+            "x": 939,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 979,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 1018,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 1038,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          }
+        ],
+        "hiddenUnderRail": true
+      },
+      {
+        "text": "Đã giao T-002 cho Minh",
+        "rect": {
+          "left": 912,
+          "right": 1045,
+          "top": 136,
+          "bottom": 162,
+          "w": 133,
+          "h": 26
+        },
+        "fontSize": "10px",
+        "visibility": "visible",
+        "opacity": "0",
+        "vsRail": {
+          "overlapX": 0
+        },
+        "vsStage": {
+          "outLeft": 0,
+          "outRight": 0,
+          "outTop": 0,
+          "outBottom": 0
+        },
+        "points": [
+          {
+            "x": 939,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 979,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 1018,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 1038,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          }
+        ],
+        "hiddenUnderRail": true
+      }
+    ],
+    "oldRight": [
+      {
+        "left": 1110,
+        "right": 1243,
+        "overlapRail": 133,
+        "onToast": false
+      },
+      {
+        "left": 1110,
+        "right": 1243,
+        "overlapRail": 133,
+        "onToast": false
+      }
+    ],
+    "errors": []
+  },
+  "1680_light": {
+    "host": {
+      "left": 1152,
+      "right": "328px",
+      "top": 110,
+      "bottom": 166,
+      "w": 133,
+      "h": 56,
+      "zIndex": "5"
+    },
+    "stage": {
+      "left": 391,
+      "right": 1292,
+      "top": 100,
+      "bottom": 851
+    },
+    "rail": {
+      "left": 1292,
+      "right": 1613,
+      "zIndex": "6"
+    },
+    "gapToRail": 7,
+    "items": [
+      {
+        "text": "Xong T-001 · emp-1",
+        "rect": {
+          "left": 1152,
+          "right": 1285,
+          "top": 106,
+          "bottom": 132,
+          "w": 133,
+          "h": 26
+        },
+        "fontSize": "10px",
+        "visibility": "visible",
+        "opacity": "0",
+        "vsRail": {
+          "overlapX": 0
+        },
+        "vsStage": {
+          "outLeft": 0,
+          "outRight": 0,
+          "outTop": 0,
+          "outBottom": 0
+        },
+        "points": [
+          {
+            "x": 1179,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 1219,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 1258,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 1278,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          }
+        ],
+        "hiddenUnderRail": true
+      },
+      {
+        "text": "Đã giao T-002 cho Minh",
+        "rect": {
+          "left": 1152,
+          "right": 1285,
+          "top": 136,
+          "bottom": 162,
+          "w": 133,
+          "h": 26
+        },
+        "fontSize": "10px",
+        "visibility": "visible",
+        "opacity": "0",
+        "vsRail": {
+          "overlapX": 0
+        },
+        "vsStage": {
+          "outLeft": 0,
+          "outRight": 0,
+          "outTop": 0,
+          "outBottom": 0
+        },
+        "points": [
+          {
+            "x": 1179,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 1219,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 1258,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 1278,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          }
+        ],
+        "hiddenUnderRail": true
+      }
+    ],
+    "oldRight": [
+      {
+        "left": 1350,
+        "right": 1483,
+        "overlapRail": 133,
+        "onToast": false
+      },
+      {
+        "left": 1350,
+        "right": 1483,
+        "overlapRail": 133,
+        "onToast": false
+      }
+    ],
+    "errors": []
+  },
+  "1280_dark": {
+    "host": {
+      "left": 752,
+      "right": "328px",
+      "top": 110,
+      "bottom": 166,
+      "w": 133,
+      "h": 56,
+      "zIndex": "5"
+    },
+    "stage": {
+      "left": 311,
+      "right": 892,
+      "top": 100,
+      "bottom": 851
+    },
+    "rail": {
+      "left": 892,
+      "right": 1213,
+      "zIndex": "6"
+    },
+    "gapToRail": 7,
+    "items": [
+      {
+        "text": "Xong T-001 · emp-1",
+        "rect": {
+          "left": 752,
+          "right": 885,
+          "top": 106,
+          "bottom": 132,
+          "w": 133,
+          "h": 26
+        },
+        "fontSize": "10px",
+        "visibility": "visible",
+        "opacity": "0",
+        "vsRail": {
+          "overlapX": 0
+        },
+        "vsStage": {
+          "outLeft": 0,
+          "outRight": 0,
+          "outTop": 0,
+          "outBottom": 0
+        },
+        "points": [
+          {
+            "x": 779,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 819,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 858,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 878,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          }
+        ],
+        "hiddenUnderRail": true
+      },
+      {
+        "text": "Đã giao T-002 cho Minh",
+        "rect": {
+          "left": 752,
+          "right": 885,
+          "top": 136,
+          "bottom": 162,
+          "w": 133,
+          "h": 26
+        },
+        "fontSize": "10px",
+        "visibility": "visible",
+        "opacity": "0",
+        "vsRail": {
+          "overlapX": 0
+        },
+        "vsStage": {
+          "outLeft": 0,
+          "outRight": 0,
+          "outTop": 0,
+          "outBottom": 0
+        },
+        "points": [
+          {
+            "x": 779,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 819,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 858,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 878,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          }
+        ],
+        "hiddenUnderRail": true
+      }
+    ],
+    "oldRight": [
+      {
+        "left": 950,
+        "right": 1083,
+        "overlapRail": 133,
+        "onToast": false
+      },
+      {
+        "left": 950,
+        "right": 1083,
+        "overlapRail": 133,
+        "onToast": false
+      }
+    ],
+    "errors": []
+  },
+  "1440_dark": {
+    "host": {
+      "left": 912,
+      "right": "328px",
+      "top": 110,
+      "bottom": 166,
+      "w": 133,
+      "h": 56,
+      "zIndex": "5"
+    },
+    "stage": {
+      "left": 343,
+      "right": 1052,
+      "top": 100,
+      "bottom": 851
+    },
+    "rail": {
+      "left": 1052,
+      "right": 1373,
+      "zIndex": "6"
+    },
+    "gapToRail": 7,
+    "items": [
+      {
+        "text": "Xong T-001 · emp-1",
+        "rect": {
+          "left": 912,
+          "right": 1045,
+          "top": 106,
+          "bottom": 132,
+          "w": 133,
+          "h": 26
+        },
+        "fontSize": "10px",
+        "visibility": "visible",
+        "opacity": "0",
+        "vsRail": {
+          "overlapX": 0
+        },
+        "vsStage": {
+          "outLeft": 0,
+          "outRight": 0,
+          "outTop": 0,
+          "outBottom": 0
+        },
+        "points": [
+          {
+            "x": 939,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 979,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 1018,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 1038,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          }
+        ],
+        "hiddenUnderRail": true
+      },
+      {
+        "text": "Đã giao T-002 cho Minh",
+        "rect": {
+          "left": 912,
+          "right": 1045,
+          "top": 136,
+          "bottom": 162,
+          "w": 133,
+          "h": 26
+        },
+        "fontSize": "10px",
+        "visibility": "visible",
+        "opacity": "0",
+        "vsRail": {
+          "overlapX": 0
+        },
+        "vsStage": {
+          "outLeft": 0,
+          "outRight": 0,
+          "outTop": 0,
+          "outBottom": 0
+        },
+        "points": [
+          {
+            "x": 939,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 979,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 1018,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 1038,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          }
+        ],
+        "hiddenUnderRail": true
+      }
+    ],
+    "oldRight": [
+      {
+        "left": 1110,
+        "right": 1243,
+        "overlapRail": 133,
+        "onToast": false
+      },
+      {
+        "left": 1110,
+        "right": 1243,
+        "overlapRail": 133,
+        "onToast": false
+      }
+    ],
+    "errors": []
+  },
+  "1680_dark": {
+    "host": {
+      "left": 1152,
+      "right": "328px",
+      "top": 110,
+      "bottom": 166,
+      "w": 133,
+      "h": 56,
+      "zIndex": "5"
+    },
+    "stage": {
+      "left": 391,
+      "right": 1292,
+      "top": 100,
+      "bottom": 851
+    },
+    "rail": {
+      "left": 1292,
+      "right": 1613,
+      "zIndex": "6"
+    },
+    "gapToRail": 7,
+    "items": [
+      {
+        "text": "Xong T-001 · emp-1",
+        "rect": {
+          "left": 1152,
+          "right": 1285,
+          "top": 106,
+          "bottom": 132,
+          "w": 133,
+          "h": 26
+        },
+        "fontSize": "10px",
+        "visibility": "visible",
+        "opacity": "0",
+        "vsRail": {
+          "overlapX": 0
+        },
+        "vsStage": {
+          "outLeft": 0,
+          "outRight": 0,
+          "outTop": 0,
+          "outBottom": 0
+        },
+        "points": [
+          {
+            "x": 1179,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 1219,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 1258,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 1278,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          }
+        ],
+        "hiddenUnderRail": true
+      },
+      {
+        "text": "Đã giao T-002 cho Minh",
+        "rect": {
+          "left": 1152,
+          "right": 1285,
+          "top": 136,
+          "bottom": 162,
+          "w": 133,
+          "h": 26
+        },
+        "fontSize": "10px",
+        "visibility": "visible",
+        "opacity": "0",
+        "vsRail": {
+          "overlapX": 0
+        },
+        "vsStage": {
+          "outLeft": 0,
+          "outRight": 0,
+          "outTop": 0,
+          "outBottom": 0
+        },
+        "points": [
+          {
+            "x": 1179,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 1219,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 1258,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          },
+          {
+            "x": 1278,
+            "onToast": false,
+            "topCls": "ai-office-game__canvas"
+          }
+        ],
+        "hiddenUnderRail": true
+      }
+    ],
+    "oldRight": [
+      {
+        "left": 1350,
+        "right": 1483,
+        "overlapRail": 133,
+        "onToast": false
+      },
+      {
+        "left": 1350,
+        "right": 1483,
+        "overlapRail": 133,
+        "onToast": false
+      }
+    ],
+    "errors": []
+  }
+}

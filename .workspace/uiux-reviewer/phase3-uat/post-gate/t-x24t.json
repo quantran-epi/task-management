@@ -1,0 +1,506 @@
+{
+  "375": {
+    "host": {
+      "left": 129,
+      "right": 299,
+      "top": 110,
+      "bottom": 182,
+      "w": 170,
+      "h": 72
+    },
+    "hostRight": "8px",
+    "stage": {
+      "left": 129,
+      "right": 307,
+      "top": 100,
+      "bottom": 472,
+      "w": 178,
+      "h": 372
+    },
+    "rail": {
+      "left": 129,
+      "right": 307,
+      "top": 472,
+      "bottom": 763
+    },
+    "items": [
+      {
+        "text": "Xong T-001 · emp-1",
+        "rect": {
+          "left": 129,
+          "right": 299,
+          "top": 110,
+          "bottom": 136,
+          "w": 170,
+          "h": 26
+        },
+        "opacity": "1",
+        "fontSize": "10px"
+      },
+      {
+        "text": "Đã giao T-002 cho Minh — hoá đơn tháng 12",
+        "rect": {
+          "left": 129,
+          "right": 299,
+          "top": 140,
+          "bottom": 182,
+          "w": 170,
+          "h": 42
+        },
+        "opacity": "1",
+        "fontSize": "10px"
+      }
+    ],
+    "after": [
+      {
+        "text": "Xong T-001 · emp-1",
+        "right": 299,
+        "left": 129,
+        "opacity": "1",
+        "overlapRail": 170,
+        "inStage": true,
+        "gapRail": null,
+        "pts": [
+          false,
+          false,
+          false
+        ]
+      },
+      {
+        "text": "Đã giao T-002 cho Minh — hoá đơn tháng 12",
+        "right": 299,
+        "left": 129,
+        "opacity": "1",
+        "overlapRail": 170,
+        "inStage": true,
+        "gapRail": null,
+        "pts": [
+          false,
+          false,
+          false
+        ]
+      }
+    ],
+    "errors": []
+  },
+  "560": {
+    "host": {
+      "left": 254,
+      "right": 485,
+      "top": 110,
+      "bottom": 166,
+      "w": 231,
+      "h": 56
+    },
+    "hostRight": "8px",
+    "stage": {
+      "left": 167,
+      "right": 493,
+      "top": 100,
+      "bottom": 525,
+      "w": 326,
+      "h": 425
+    },
+    "rail": {
+      "left": 167,
+      "right": 493,
+      "top": 525,
+      "bottom": 751
+    },
+    "items": [
+      {
+        "text": "Xong T-001 · emp-1",
+        "rect": {
+          "left": 254,
+          "right": 485,
+          "top": 110,
+          "bottom": 136,
+          "w": 231,
+          "h": 26
+        },
+        "opacity": "1",
+        "fontSize": "10px"
+      },
+      {
+        "text": "Đã giao T-002 cho Minh — hoá đơn tháng 12",
+        "rect": {
+          "left": 254,
+          "right": 485,
+          "top": 140,
+          "bottom": 166,
+          "w": 231,
+          "h": 26
+        },
+        "opacity": "1",
+        "fontSize": "10px"
+      }
+    ],
+    "after": [
+      {
+        "text": "Xong T-001 · emp-1",
+        "right": 485,
+        "left": 254,
+        "opacity": "1",
+        "overlapRail": 231,
+        "inStage": true,
+        "gapRail": null,
+        "pts": [
+          false,
+          false,
+          false
+        ]
+      },
+      {
+        "text": "Đã giao T-002 cho Minh — hoá đơn tháng 12",
+        "right": 485,
+        "left": 254,
+        "opacity": "1",
+        "overlapRail": 231,
+        "inStage": true,
+        "gapRail": null,
+        "pts": [
+          false,
+          false,
+          false
+        ]
+      }
+    ],
+    "errors": []
+  },
+  "900": {
+    "host": {
+      "left": 594,
+      "right": 825,
+      "top": 110,
+      "bottom": 166,
+      "w": 231,
+      "h": 56
+    },
+    "hostRight": "8px",
+    "stage": {
+      "left": 235,
+      "right": 833,
+      "top": 100,
+      "bottom": 525,
+      "w": 598,
+      "h": 425
+    },
+    "rail": {
+      "left": 235,
+      "right": 833,
+      "top": 525,
+      "bottom": 751
+    },
+    "items": [
+      {
+        "text": "Xong T-001 · emp-1",
+        "rect": {
+          "left": 594,
+          "right": 825,
+          "top": 110,
+          "bottom": 136,
+          "w": 231,
+          "h": 26
+        },
+        "opacity": "1",
+        "fontSize": "10px"
+      },
+      {
+        "text": "Đã giao T-002 cho Minh — hoá đơn tháng 12",
+        "rect": {
+          "left": 594,
+          "right": 825,
+          "top": 140,
+          "bottom": 166,
+          "w": 231,
+          "h": 26
+        },
+        "opacity": "1",
+        "fontSize": "10px"
+      }
+    ],
+    "after": [
+      {
+        "text": "Xong T-001 · emp-1",
+        "right": 825,
+        "left": 594,
+        "opacity": "1",
+        "overlapRail": 231,
+        "inStage": true,
+        "gapRail": null,
+        "pts": [
+          false,
+          false,
+          false
+        ]
+      },
+      {
+        "text": "Đã giao T-002 cho Minh — hoá đơn tháng 12",
+        "right": 825,
+        "left": 594,
+        "opacity": "1",
+        "overlapRail": 231,
+        "inStage": true,
+        "gapRail": null,
+        "pts": [
+          false,
+          false,
+          false
+        ]
+      }
+    ],
+    "errors": []
+  },
+  "1280": {
+    "host": {
+      "left": 654,
+      "right": 885,
+      "top": 110,
+      "bottom": 166,
+      "w": 231,
+      "h": 56
+    },
+    "hostRight": "328px",
+    "stage": {
+      "left": 311,
+      "right": 892,
+      "top": 100,
+      "bottom": 851,
+      "w": 581,
+      "h": 751
+    },
+    "rail": {
+      "left": 892,
+      "right": 1213,
+      "top": 100,
+      "bottom": 851
+    },
+    "items": [
+      {
+        "text": "Xong T-001 · emp-1",
+        "rect": {
+          "left": 654,
+          "right": 885,
+          "top": 110,
+          "bottom": 136,
+          "w": 231,
+          "h": 26
+        },
+        "opacity": "1",
+        "fontSize": "10px"
+      },
+      {
+        "text": "Đã giao T-002 cho Minh — hoá đơn tháng 12",
+        "rect": {
+          "left": 654,
+          "right": 885,
+          "top": 140,
+          "bottom": 166,
+          "w": 231,
+          "h": 26
+        },
+        "opacity": "1",
+        "fontSize": "10px"
+      }
+    ],
+    "after": [
+      {
+        "text": "Xong T-001 · emp-1",
+        "right": 885,
+        "left": 654,
+        "opacity": "1",
+        "overlapRail": 0,
+        "inStage": true,
+        "gapRail": null,
+        "pts": [
+          false,
+          false,
+          false
+        ]
+      },
+      {
+        "text": "Đã giao T-002 cho Minh — hoá đơn tháng 12",
+        "right": 885,
+        "left": 654,
+        "opacity": "1",
+        "overlapRail": 0,
+        "inStage": true,
+        "gapRail": null,
+        "pts": [
+          false,
+          false,
+          false
+        ]
+      }
+    ],
+    "errors": []
+  },
+  "1440": {
+    "host": {
+      "left": 814,
+      "right": 1045,
+      "top": 110,
+      "bottom": 166,
+      "w": 231,
+      "h": 56
+    },
+    "hostRight": "328px",
+    "stage": {
+      "left": 343,
+      "right": 1052,
+      "top": 100,
+      "bottom": 851,
+      "w": 709,
+      "h": 751
+    },
+    "rail": {
+      "left": 1052,
+      "right": 1373,
+      "top": 100,
+      "bottom": 851
+    },
+    "items": [
+      {
+        "text": "Xong T-001 · emp-1",
+        "rect": {
+          "left": 814,
+          "right": 1045,
+          "top": 110,
+          "bottom": 136,
+          "w": 231,
+          "h": 26
+        },
+        "opacity": "1",
+        "fontSize": "10px"
+      },
+      {
+        "text": "Đã giao T-002 cho Minh — hoá đơn tháng 12",
+        "rect": {
+          "left": 814,
+          "right": 1045,
+          "top": 140,
+          "bottom": 166,
+          "w": 231,
+          "h": 26
+        },
+        "opacity": "1",
+        "fontSize": "10px"
+      }
+    ],
+    "after": [
+      {
+        "text": "Xong T-001 · emp-1",
+        "right": 1045,
+        "left": 814,
+        "opacity": "1",
+        "overlapRail": 0,
+        "inStage": true,
+        "gapRail": null,
+        "pts": [
+          false,
+          false,
+          false
+        ]
+      },
+      {
+        "text": "Đã giao T-002 cho Minh — hoá đơn tháng 12",
+        "right": 1045,
+        "left": 814,
+        "opacity": "1",
+        "overlapRail": 0,
+        "inStage": true,
+        "gapRail": null,
+        "pts": [
+          false,
+          false,
+          false
+        ]
+      }
+    ],
+    "errors": []
+  },
+  "1680": {
+    "host": {
+      "left": 1054,
+      "right": 1285,
+      "top": 110,
+      "bottom": 166,
+      "w": 231,
+      "h": 56
+    },
+    "hostRight": "328px",
+    "stage": {
+      "left": 391,
+      "right": 1292,
+      "top": 100,
+      "bottom": 851,
+      "w": 901,
+      "h": 751
+    },
+    "rail": {
+      "left": 1292,
+      "right": 1613,
+      "top": 100,
+      "bottom": 851
+    },
+    "items": [
+      {
+        "text": "Xong T-001 · emp-1",
+        "rect": {
+          "left": 1054,
+          "right": 1285,
+          "top": 110,
+          "bottom": 136,
+          "w": 231,
+          "h": 26
+        },
+        "opacity": "1",
+        "fontSize": "10px"
+      },
+      {
+        "text": "Đã giao T-002 cho Minh — hoá đơn tháng 12",
+        "rect": {
+          "left": 1054,
+          "right": 1285,
+          "top": 140,
+          "bottom": 166,
+          "w": 231,
+          "h": 26
+        },
+        "opacity": "1",
+        "fontSize": "10px"
+      }
+    ],
+    "after": [
+      {
+        "text": "Xong T-001 · emp-1",
+        "right": 1285,
+        "left": 1054,
+        "opacity": "1",
+        "overlapRail": 0,
+        "inStage": true,
+        "gapRail": null,
+        "pts": [
+          false,
+          false,
+          false
+        ]
+      },
+      {
+        "text": "Đã giao T-002 cho Minh — hoá đơn tháng 12",
+        "right": 1285,
+        "left": 1054,
+        "opacity": "1",
+        "overlapRail": 0,
+        "inStage": true,
+        "gapRail": null,
+        "pts": [
+          false,
+          false,
+          false
+        ]
+      }
+    ],
+    "errors": []
+  }
+}

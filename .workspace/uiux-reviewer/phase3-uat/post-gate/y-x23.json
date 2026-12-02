@@ -1,0 +1,20 @@
+{
+  "api": {
+    "keys": [
+      "ready",
+      "metrics",
+      "cameraState",
+      "positions",
+      "agentPose",
+      "emitFx",
+      "setCamera",
+      "setHour",
+      "focusAgent"
+    ],
+    "type": "object"
+  },
+  "realToast": {
+    "found": false
+  },
+  "errs": []
+}

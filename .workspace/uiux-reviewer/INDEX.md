@@ -405,3 +405,15 @@ Chi tiết: `phase3-post-gate-5.md` · ảnh `post-gate/p-x21-*`, `q-x19*`, `i-x
 | Click chuột tab | **ĐẠT** — không viền |
 
 Fix: bỏ `outline:'none'` khỏi inline style tab, chuyển sang CSS (rule thường trước, `:focus-visible` sau).
+
+## Chốt focus ring + toast (2026-12-02) — HEAD `b0180522` (phase 3)
+
+Chi tiết: `phase3-post-gate-6.md` · ảnh `post-gate/p-x24-*`, `t-x24t-*`. Phạm vi theo chốt sếp: **chỉ ≥1280**.
+
+| mục | kết quả |
+|---|---|
+| Focus tab inactive bằng phím | **ĐẠT** — `solid 2px rgb(47,98,216)` light / `rgb(106,155,255)` dark, offset 2px |
+| Click chuột tab | **ĐẠT** — không viền |
+| Toast 1280/1440/1680 | **ĐẠT** — overlap ray 0, cách 7px, đọc trọn |
+
+**Phase 3: 0 finding chặn.**
