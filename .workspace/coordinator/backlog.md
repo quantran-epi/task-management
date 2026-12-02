@@ -1004,3 +1004,20 @@ Fix: seed 1 CR tối thiểu trong `beforeEach`, dùng hằng `CR_ID` thay liter
 
 **Bài học:** test đỏ vì *fixture thiếu tiền đề* trông y hệt test đỏ vì *hành vi sai*. Trước khi sửa code, đọc
 stack: ở đây stack trỏ `taskRepo.ts:23` trong `beforeEach`-adjacent setup chứ không phải assertion.
+
+## SỬA LẠI: whitelist scopeType nhận luôn `team` — lỗi trong lần sửa đầu (code-reviewer FINDING-1)
+`isChatScopeType` dựng bằng `Object.keys(OWNER)`; `OWNER` **có** `team` ⇒ hàm nhận đúng thứ commit `18ec2165`
+nói phải chặn. Reviewer probe được hậu quả thật: drawer adopt thread team ⇒ `/clear` (không đi qua
+`assertConversationScope` vì nó không phải turn) xoá `chatMessages` của thread team; và mở với
+`?scopeType=team&scopeId=x` tạo row backup validator từ chối ⇒ **cả backup không nhập lại được**.
+
+Sửa: tách **shape** khỏi **admission**.
+- `isChatScopeType` = shape (union), `team` hợp lệ.
+- `isConversationScopeType` = shape && `OWNER[t] === 'conversation'`.
+- `parsePersistedScope` / `parseScopeFromHash` = hàm thuần, test được hành vi (FINDING-3).
+- `AIChatDrawer.currentScope` thu scope không được nhận về `global` — điểm duy nhất bootstrap + `/clear` +
+  send cùng đọc, thay vì chỉ chặn ở send path.
+- `restoreBackup:134` dùng `threadScopeParts` (FINDING-2); thêm `game` vào danh sách prefix của nó.
+
+**Bài học:** "dựng whitelist từ chính nguồn sự thật" chỉ đúng khi nguồn đó = tập được phép. `OWNER` là
+ánh xạ owner, không phải tập admission — dùng nó làm whitelist là biến mọi key hợp lệ thành key được phép.
