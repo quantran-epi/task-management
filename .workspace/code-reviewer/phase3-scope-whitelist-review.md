@@ -228,3 +228,28 @@ Copy mới (`AIChatDrawer.tsx:2249`) nói: "…mọi phạm vi — toàn cục, 
 ## Verdict vòng 4
 
 **Admission đóng ở mọi đường ghi tới được**, trừ việc test chưa khoá guard close-tab. 3 finding gốc (FINDING-1/2/3) đóng; 1 việc test LOW còn lại: seed leftover-tab cho ca close.
+
+---
+
+# Vòng 5 — `4b977f8d` (ca close-tab)
+
+Export `git archive 4b977f8d`. 4 suite = **26/26**. Mutation chạy lại cả 3:
+
+| Mutation | Kết quả |
+|---|---|
+| **M1** bỏ guard bootstrap | đỏ 2 |
+| **M2** bỏ guard `/clear` | đỏ 1 |
+| **M3** bỏ guard `doDelete` | **đỏ 1** — `closing a leftover team tab keeps the team messages (close-tab guard)` |
+
+M3 trước đây xanh 8/8; giờ đỏ đúng ca mới. ⇒ **admission đóng ở mọi đường ghi tới được, gồm close-tab, mỗi đường có mutation đỏ và test trong `tests/`.**
+
+## Chốt
+
+- FINDING-1 (whitelist nhận `team`) — đóng; shape/admission tách, 5 chỗ áp, mutation đỏ.
+- FINDING-2 (`restoreBackup` cast) — đóng; dùng `threadScopeParts`, `game` đã map.
+- FINDING-3 (test grep văn bản) — đóng; hàm thuần + test hành vi.
+- Nit `threadScopeParts` × 3 — coordinator đã làm (vòng 4 báo).
+- Chính sách clear-all "nuclear" — chốt là chủ ý; copy khớp code.
+- Việc test close-tab — đóng ở `4b977f8d`.
+
+Không còn finding mở trong phạm vi commit `18ec2165` và các bản sửa sau nó.
