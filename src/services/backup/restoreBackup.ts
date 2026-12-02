@@ -9,6 +9,7 @@ import type { TeamParticipant } from '../../types/teamChat';
 import { db as defaultDb, type TaskPlannerDatabase } from '../../db';
 import { generateId } from '../../utils/uuid';
 import { MAX_EMPLOYEES, MAX_LEADS } from '../../db/repositories/aiOfficeRepo';
+import { threadScopeParts } from '../../db/repositories/chatTabRepo';
 import { isSafeBackupSetting, blobToBase64, triggerDownload, APP_MARKER, CURRENT_SCHEMA_VERSION } from './exportBackup';
 import { validateBackupPayload } from './validateBackup';
 
@@ -128,11 +129,11 @@ function legacyTabRows(
     const scopedThreads = threadByScope.get(scopeKey) ?? [];
     if (scopedThreads.length === 0) {
       const threadId = generateId();
+      const parts = scopeKey === 'global' ? { scopeType: 'global' as const } : threadScopeParts(scopeKey);
       const thread: ChatThread = {
         id: threadId,
         scopeKey: `${scopeKey}:chat:${threadId}`,
-        scopeType: scopeKey === 'global' ? 'global' : (scopeKey.split(':')[0] as ChatThread['scopeType']),
-        ...(scopeKey.split(':')[1] ? { entityId: scopeKey.split(':')[1] } : {}),
+        ...parts,
         title: `${DEFAULT_CHAT_TITLE} #1`,
         createdAt: now,
         updatedAt: now,

@@ -18,7 +18,7 @@ import {
   type AIScopeParams,
   type AIDraftPayload,
 } from '../utils/aiPopout';
-import { isChatScopeType } from '../components/ai/runtime/turnOwner';
+import { isConversationScopeType, parseScopeFromHash } from '../components/ai/runtime/turnOwner';
 import { useAIChat } from '../context/AIChatContext';
 import {
   DEVICE_POLICY_SETTINGS_KEY,
@@ -52,21 +52,9 @@ export const AIPopoutView: React.FC<AIPopoutViewProps> = ({ db, standaloneChat =
   const devicePolicy: TelegramDevicePolicy | undefined = parsed.success ? parsed.data : undefined;
   const [activeScope, setActiveScope] = useState<ActiveScope>(() => {
     if (standaloneChat || typeof window === 'undefined') return { type: 'global' };
-    const hash = window.location.hash || '';
-    const matchType = hash.match(/[?&]scopeType=([^&]+)/);
-    const matchId = hash.match(/[?&]scopeId=([^&]+)/);
-    const matchTitle = hash.match(/[?&]scopeTitle=([^&]+)/);
-
-    if (matchType && matchType[1]) {
-      const raw = decodeURIComponent(matchType[1]);
-      // The hash is user-editable and survives bookmarking; `as ChatScopeType` let anything in
-      // (including `team`, which the drawer's send path refuses).
-      if (!isChatScopeType(raw)) return { type: 'global' };
-      const id = matchId && matchId[1] ? decodeURIComponent(matchId[1]) : undefined;
-      const title = matchTitle && matchTitle[1] ? decodeURIComponent(matchTitle[1]) : undefined;
-      return { type: raw, id, title };
-    }
-    return { type: 'global' };
+    // The hash is user-editable and survives bookmarking. `parseScopeFromHash` admits only the
+    // scopes this shell may own: `team` is valid but belongs to `teamRunCoordinator`.
+    return parseScopeFromHash(window.location.hash || '') ?? { type: 'global' };
   });
 
   const effectiveChat = resolveEffectiveChatConfig({ defaultModel: '' }, devicePolicy);
@@ -89,7 +77,7 @@ export const AIPopoutView: React.FC<AIPopoutViewProps> = ({ db, standaloneChat =
       setPendingDraft(payload.text);
       // Cross-window IPC payloads are as untrusted as the URL hash. A `team` scope arriving here
       // would be a coordinator-owned turn in a shell that refuses it only at send time.
-      if (payload.scope && isChatScopeType(payload.scope.type)) {
+      if (payload.scope && isConversationScopeType(payload.scope.type)) {
         setActiveScope({
           type: payload.scope.type,
           id: payload.scope.id,
@@ -111,7 +99,7 @@ export const AIPopoutView: React.FC<AIPopoutViewProps> = ({ db, standaloneChat =
         // Listen for scope changes emitted from main window
         listen<AIScopeParams>(AI_SCOPE_EVENT, (event) => {
           if (event.payload?.type) {
-            if (!isChatScopeType(event.payload.type)) return;
+            if (!isConversationScopeType(event.payload.type)) return;
             setActiveScope({
               type: event.payload.type,
               id: event.payload.id,

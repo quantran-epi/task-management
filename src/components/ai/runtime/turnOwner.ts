@@ -36,6 +36,57 @@ export function isChatScopeType(value: unknown): value is ChatScopeType {
   return typeof value === 'string' && SCOPE_TYPES.has(value);
 }
 
+/**
+ * Admission, not shape: a scope whose turn this shell may own. `isChatScopeType('team')` is true —
+ * the team transcript EXISTS and is a valid ChatScopeType — but the drawer must never create a tab
+ * for it, because `teamRunCoordinator` owns that transcript. Opening one here let `/clear` delete
+ * the team's visible messages and could persist a scope row the backup validator rejects.
+ */
+export function isConversationScopeType(value: unknown): value is ChatScopeType {
+  return isChatScopeType(value) && OWNER[value] === 'conversation';
+}
+
+export interface TrustedScope {
+  type: ChatScopeType;
+  id?: string | undefined;
+  title?: string | undefined;
+}
+
+/** The persisted `planner:ai_chat_scope` value. Any JSON can be in there; admission is ours. */
+export function parsePersistedScope(raw: string | null | undefined): TrustedScope | null {
+  if (!raw) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object') return null;
+  const candidate = parsed as Partial<TrustedScope>;
+  if (!isConversationScopeType(candidate.type)) return null;
+  return {
+    type: candidate.type,
+    id: typeof candidate.id === 'string' ? candidate.id : undefined,
+    title: typeof candidate.title === 'string' ? candidate.title : undefined,
+  };
+}
+
+/** `?scopeType=…&scopeId=…&scopeTitle=…` from the popout's URL hash. */
+export function parseScopeFromHash(hash: string): TrustedScope | null {
+  const pick = (name: string): string | undefined => {
+    const match = hash.match(new RegExp(`[?&]${name}=([^&]+)`));
+    if (!match?.[1]) return undefined;
+    try {
+      return decodeURIComponent(match[1]);
+    } catch {
+      return undefined; // malformed escape is as untrusted as the value itself
+    }
+  };
+  const type = pick('scopeType');
+  if (!isConversationScopeType(type)) return null;
+  return { type, id: pick('scopeId'), title: pick('scopeTitle') };
+}
+
 export const TURN_OWNER_MISMATCH = 'TURN_OWNER_MISMATCH';
 
 // ponytail: no drawer shell renders a coordinator-owned team turn, so there is no router here —

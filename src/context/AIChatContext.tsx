@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, useRef, useMemo, type ReactNode } from 'react';
 import type { ChatScopeType } from '../types/models';
-import { isChatScopeType } from '../components/ai/runtime/turnOwner';
+import { parsePersistedScope } from '../components/ai/runtime/turnOwner';
 
 export interface ActiveScope {
   type: ChatScopeType;
@@ -60,13 +60,7 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
   const [customScope, setCustomScopeState] = useState<ActiveScope | null>(() => {
     if (typeof window === 'undefined') return null;
     try {
-      const value = localStorage.getItem(AI_CHAT_SCOPE_KEY);
-      if (!value) return null;
-      const parsed = JSON.parse(value) as Partial<ActiveScope>;
-      // Whitelist, not a shape check: `type:'team'` rehydrating here would put a
-      // coordinator-owned scope into the drawer, whose send path refuses it only later.
-      if (!parsed || !isChatScopeType(parsed.type)) return null;
-      return { type: parsed.type, id: parsed.id, title: parsed.title };
+      return parsePersistedScope(localStorage.getItem(AI_CHAT_SCOPE_KEY));
     } catch {
       return null;
     }

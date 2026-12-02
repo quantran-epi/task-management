@@ -131,7 +131,7 @@ import {
 import type { ChatTab, ChatTabCheckpoint } from '../../types/models';
 import { turnStatusForPaint, type TabRuntimeErrorCode, type TabRuntimePatch, type TabRuntimeStatus } from './runtime/tabTypes';
 import { stageLabelFor } from './runtime/useChatTurn';
-import { assertConversationScope, TURN_OWNER_MISMATCH } from './runtime/turnOwner';
+import { assertConversationScope, isConversationScopeType, TURN_OWNER_MISMATCH } from './runtime/turnOwner';
 import { aiTurnManager, ACTIVE_AI_STATUSES } from '../../services/ai/aiTurnManager';
 import { cancelToolCall } from '../../services/sshService';
 
@@ -656,6 +656,12 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     ? { type: 'global' }
     : internalScope;
 
+  // A scope this shell may not own keeps its identity (the send path refuses it with a toast,
+  // which is the honest answer), but it must never take a DURABLE action: bootstrap, `/clear`
+  // and thread creation write on the coordinator's transcript or mint a scope row the backup
+  // validator rejects. `team` is a valid ChatScopeType, so this is admission, not shape.
+  const scopeAdmitted = isConversationScopeType(currentScope.type);
+
   const scopeKey = buildScopeKey(currentScope.type, currentScope.id);
   const scopeKeyRef = useRef(scopeKey);
   scopeKeyRef.current = scopeKey;
@@ -1146,16 +1152,17 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
   useEffect(() => {
     // Non-CR and CR scopes adopt their legacy thread through getOrCreateActiveChatTab,
     // which is transactional and therefore safe against a concurrent send creating the same first tab.
+    if (!scopeAdmitted) return; // never mint a tab over a coordinator-owned transcript
     if (durableTabs.length > 0) return;
     void ensureTurnTabRef.current().catch((err) =>
       logAiChatError('Failed to bootstrap first chat tab', err)
     );
-  }, [currentScope.id, currentScope.type, db, durableTabs.length, scopeKey]);
+  }, [currentScope.id, currentScope.type, db, durableTabs.length, scopeKey, scopeAdmitted]);
 
   // Ensure durable tabs are initialized in Dexie for the active scope
   const tabInitializationRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!open || tabInitializationRef.current === scopeKey) return;
+    if (!open || !scopeAdmitted || tabInitializationRef.current === scopeKey) return;
     tabInitializationRef.current = scopeKey;
     let cancelled = false;
 
@@ -1227,7 +1234,14 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     [db]
   );
 
-  const handleAddTab = useCallback(async () => {    try {
+  const handleAddTab = useCallback(async () => {
+    // Same durable-write refusal as bootstrap and `/clear`: the "+" button is always present, and
+    // in a coordinator-owned scope it would mint a tab over someone else's transcript.
+    if (!scopeAdmitted) {
+      appMessage.error('Phạm vi này do team coordinator sở hữu, không tạo tab chat được.');
+      return;
+    }
+    try {
       const ordinaryCount = durableTabs.filter((t) => t.type === 'chat').length;
       const title = `💬 Cuộc trò chuyện #${ordinaryCount + 1}`;
       // Read fresh at creation time so a settings save without remount is picked up.
@@ -1259,6 +1273,9 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
         tabRuntimes.get(tabId)?.status === 'processing';
 
       const doDelete = async () => {
+        // A tab in a scope this shell may not own can only be a leftover from before admission
+        // existed — deleting it also drops its messages and thread, i.e. the team's transcript.
+        if (!scopeAdmitted) return;
         // Lifecycle rule: closing a tab drops ONLY its view state. The Rust task keeps
         // running; the user can stop it from the global activity panel by tool call id.
         tabRuntimes.discard(tabId);
@@ -1283,7 +1300,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
         void doDelete();
       }
     },
-    [db, durableTabs, setTransientClarifyMessage, tabRuntimes]
+    [db, durableTabs, scopeAdmitted, setTransientClarifyMessage, tabRuntimes]
   );
 
   const handleReorderTabs = useCallback(
@@ -2178,6 +2195,14 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
       pendingConfirmation: null,
     });
 
+    // `/clear` is not a turn: it never reaches `assertConversationScope`, so a coordinator-owned
+    // scope would delete the TEAM's visible messages from here. Deleting is durable, so refuse
+    // with the same copy the send path uses instead of silently wiping another owner's rows.
+    if (!scopeAdmitted) {
+      appMessage.error('Phạm vi này do team coordinator sở hữu, không xoá từ khung chat được.');
+      return;
+    }
+
     let targetThreadId = activeTab?.threadId || activeTabThreadId || thread?.id;
     if (!targetThreadId) {
       try {
@@ -2221,7 +2246,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({
     modal.confirm({
       title: 'Xóa toàn bộ lịch sử AI?',
       content:
-        'Hành động này sẽ xóa vĩnh viễn tất cả các cuộc trò chuyện và tin nhắn AI trên mọi phạm vi (toàn cục, tác vụ, dự án). Không thể hoàn tác.',
+        'Hành động này sẽ xóa vĩnh viễn tất cả các cuộc trò chuyện và tin nhắn AI trên mọi phạm vi — toàn cục, tác vụ, dự án, và cả lịch sử hội thoại của Văn phòng AI (nhóm + trò chơi). Không thể hoàn tác.',
       okText: 'Xóa sạch tất cả',
       okType: 'danger',
       cancelText: 'Hủy',
