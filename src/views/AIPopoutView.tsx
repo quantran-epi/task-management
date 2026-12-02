@@ -18,7 +18,7 @@ import {
   type AIScopeParams,
   type AIDraftPayload,
 } from '../utils/aiPopout';
-import type { ChatScopeType } from '../types/models';
+import { isChatScopeType } from '../components/ai/runtime/turnOwner';
 import { useAIChat } from '../context/AIChatContext';
 import {
   DEVICE_POLICY_SETTINGS_KEY,
@@ -58,10 +58,13 @@ export const AIPopoutView: React.FC<AIPopoutViewProps> = ({ db, standaloneChat =
     const matchTitle = hash.match(/[?&]scopeTitle=([^&]+)/);
 
     if (matchType && matchType[1]) {
-      const type = decodeURIComponent(matchType[1]) as ChatScopeType;
+      const raw = decodeURIComponent(matchType[1]);
+      // The hash is user-editable and survives bookmarking; `as ChatScopeType` let anything in
+      // (including `team`, which the drawer's send path refuses).
+      if (!isChatScopeType(raw)) return { type: 'global' };
       const id = matchId && matchId[1] ? decodeURIComponent(matchId[1]) : undefined;
       const title = matchTitle && matchTitle[1] ? decodeURIComponent(matchTitle[1]) : undefined;
-      return { type, id, title };
+      return { type: raw, id, title };
     }
     return { type: 'global' };
   });
@@ -84,9 +87,11 @@ export const AIPopoutView: React.FC<AIPopoutViewProps> = ({ db, standaloneChat =
     const applyDraft = (payload: AIDraftPayload) => {
       if (typeof payload.text !== 'string' || !payload.text) return;
       setPendingDraft(payload.text);
-      if (payload.scope?.type) {
+      // Cross-window IPC payloads are as untrusted as the URL hash. A `team` scope arriving here
+      // would be a coordinator-owned turn in a shell that refuses it only at send time.
+      if (payload.scope && isChatScopeType(payload.scope.type)) {
         setActiveScope({
-          type: payload.scope.type as ChatScopeType,
+          type: payload.scope.type,
           id: payload.scope.id,
           title: payload.scope.title,
         });
@@ -106,8 +111,9 @@ export const AIPopoutView: React.FC<AIPopoutViewProps> = ({ db, standaloneChat =
         // Listen for scope changes emitted from main window
         listen<AIScopeParams>(AI_SCOPE_EVENT, (event) => {
           if (event.payload?.type) {
+            if (!isChatScopeType(event.payload.type)) return;
             setActiveScope({
-              type: event.payload.type as ChatScopeType,
+              type: event.payload.type,
               id: event.payload.id,
               title: event.payload.title,
             });

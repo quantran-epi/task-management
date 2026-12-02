@@ -25,6 +25,17 @@ export function turnOwnerForScope(type: ChatScopeType): TurnOwner {
   return OWNER[type];
 }
 
+/**
+ * Whitelist for the two places that read a scope TYPE from outside the app (the popout window's
+ * URL hash and the persisted `planner:ai_chat_scope`), both of which used to `as ChatScopeType` a
+ * string nobody validated. Derived from `OWNER` so it cannot drift from the union.
+ */
+const SCOPE_TYPES: ReadonlySet<string> = new Set(Object.keys(OWNER));
+
+export function isChatScopeType(value: unknown): value is ChatScopeType {
+  return typeof value === 'string' && SCOPE_TYPES.has(value);
+}
+
 export const TURN_OWNER_MISMATCH = 'TURN_OWNER_MISMATCH';
 
 // ponytail: no drawer shell renders a coordinator-owned team turn, so there is no router here —
