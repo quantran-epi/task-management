@@ -148,3 +148,47 @@ Probe tích hợp của vòng 2 **không** nằm trong repo (phiên reviewer ch�
 Nội dung: 3 ca (team không tạo tab; `/clear` team để nguyên; control global vẫn bị clear). Đầu file có hướng dẫn chạy và **mutation chính xác** nó bắt (`currentScope` bỏ guard). Khi worker chuyển vào `tests/ai/…`, giữ nguyên ca control — thiếu nó thì "team còn nguyên" cũng xanh trên một `/clear` chết.
 
 Cho tới khi nó nằm trong `tests/`, câu đúng là: **"admission đúng nhưng chỉ được pin bằng probe ngoài repo"** — không phải "đã có test".
+
+---
+
+# Vòng 3 — đổi sang giữ `currentScope` + chặn đúng hành vi bền vững
+
+Export `git archive HEAD` + 7 file WIP + `tests/ai/teamScopeAdmission.test.tsx` (bản coordinator copy). 3 suite (`turnOwner`, `teamScopeAdmission`, `turnOwnerGuard`): **20/20**. `tsc`/`eslint` coordinator đã chạy rc=0. Export đã xoá.
+
+## Mutation (tự chạy, export sạch)
+
+| Mutation | Kết quả |
+|---|---|
+| **M1** — bỏ guard ở effect bootstrap thứ nhất | **đỏ 2** (`creates no tab for team:t1`, `/clear … untouched`) |
+| **M2** — bỏ guard `/clear` | **đỏ 1** (`/clear … untouched`) |
+| Hướng cũ (thu `currentScope` về global) | đã bỏ — `turnOwnerGuard` đòi toast + giữ draft, đúng hơn |
+
+## Trả lời câu hỏi: còn đường ghi nào khác của scope team?
+
+Rà mọi call site ghi bền vững trong `AIChatDrawer` (grep `updateChatTab|createChatTab|setActiveTab|deleteChatTab|createOrGetThread|clearThreadMessages|clearAllChatHistory|getOrCreateActiveChatTab`). Chạy drawer ở scope team, đo DB sau 2s:
+
+```
+TABS= []                                   ← không tab, đúng
+THREADS= [{"s":"team:t1","st":"team"}]      ← chỉ row có sẵn, không bị sửa
+MSGS= 1                                     ← transcript team nguyên
+composer: disabled=false, readOnly=false    ← send bị chặn bằng toast (turnOwnerGuard, không disable)
+Không có nút "Thử lại" (không tab ⇒ không runtime), không có "+"/tab strip.
+```
+
+### Còn 2 đường, theo tôi là **chủ ý**, cần coordinator xác nhận đúng/sai:
+
+**A. `handleClearAllHistory` ("Xóa toàn bộ lịch sử AI") — xoá **cả** `chatThreads` của team.**
+`clearAllChatHistory` (`chatRepo.ts:244`) `clear()` 3 bảng `chatMessages`/`chatThreads`/`chatTabs`, **không lọc scope**. Probe runtime: modal "Xóa toàn bộ lịch sử AI?" vẫn mở được ở scope team (action trong toolbox host). Bấm xác nhận ⇒ thread `team:t1` biến mất; `clearThreadMessages` không phải đường duy nhất.
+
+Hiện chưa phải hồi quy của commit này — nó có từ trước, và bản thân copy của modal nói "trên mọi phạm vi". Nhưng nếu chấp nhận "scope team bất khả xâm phạm", đây là lỗ: người dùng ở team scope bấm 1 nút xoá luôn transcript team. Nếu chấp nhận "nút này là nuclear, xoá tất cả", thì ghi rõ trong copy/backlog — hiện copy đã nói vậy. **Cần chốt chính sách, không phải bug rõ ràng.**
+
+**B. `handleCloseTab` không guard** — hiện **không với tới** vì không có tab nào được tạo (bootstrap + add-tab đều chặn). Nếu sau này có đường render tab team (ví dụ mở lại scope khi tab cũ còn sót từ phiên trước bản sửa), `deleteChatTab` sẽ xoá `chatMessages` + `chatThreads` của thread team. Guard 1 dòng ở `handleCloseTab` (`if (!scopeAdmitted) return;`) là rẻ và khép chỗ này — tôi khuyến nghị thêm dù hiện chưa tới được.
+
+**C. `handleRetry`** — cần `runtimeTabId` có runtime; không tab ⇒ `activeTabId='default'`, `registry.peek` không có ⇒ return sớm. Không tới được. Không cần guard.
+
+### Không phải đường ghi
+`writeTabModel`, `handleRenameTab`, `handleSelectTab` đều `updateChatTab`/`setActiveTab` trên tab id cụ thể; không tab ⇒ không có đích. `createOrGetThread` chỉ gọi trong `handleClearContext` (đã guard) và `ensureTurnTab` (đã guard qua bootstrap + send).
+
+## Verdict
+
+**Hướng giữ `currentScope` + guard hành vi bền vững là đúng, hơn hướng thu-về-global.** 2 mutation trọng tâm đỏ đúng chỗ. Test tích hợp đã nằm trong `tests/ai/teamScopeAdmission.test.tsx` (gồm ca control) ⇒ lần này **pin được trong repo**. Còn: chốt chính sách cho `handleClearAllHistory` (A) và cân nhắc guard 1 dòng ở `handleCloseTab` (B).
