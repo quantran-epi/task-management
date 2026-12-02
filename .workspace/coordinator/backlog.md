@@ -903,3 +903,13 @@ phải vitest.
 - Self-review + vitest + mutation KHÔNG thay thế được mắt khác. Đã 3 lần trong 2 đêm tự đánh giá sai.
 - Nếu vì lý do nào đó vẫn push trước, phải nói rõ trong báo cáo "chưa qua review chéo" — không được
   trình bày như đã xong.
+
+## BACKLOG: Shift+Delete để bỏ dấu gián đoạn bằng bàn phím (2026-12-02)
+Hiện nút bỏ dấu `tabIndex={-1}` (đúng APG: tablist một tab-stop). Hệ quả: bàn phím thuần không tới được;
+đường thoát là gửi lượt mới — tiêu một lượt AI để xoá một nhãn cảnh báo, không ngang giá.
+
+Đề xuất của uiux-reviewer: thêm `Shift+Delete` trong `handleKeyDown` của tab (đã có chỗ, đã có guard
+`e.target !== e.currentTarget`) ⇒ vẫn 1 tab-stop, APG nguyên vẹn, bàn phím có đường thoát.
+
+**Không làm trong đợt đóng finding** vì: key binding mới = bề mặt rủi ro mới (xung đột roving tabindex /
+type-ahead), cần test mới + đo Chrome + bàn với sếp. Ghi đây để không quên.
