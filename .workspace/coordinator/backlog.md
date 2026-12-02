@@ -964,3 +964,13 @@ mọi breakpoint mà layout đổi hướng, không chỉ width desktop.
 **Ngoại lệ duy nhất đã làm và GIỮ:** `e8bc3d53` thêm `.ai-office-game__toasts { right: 8px }` trong block
 ≤900px. Không phải để hỗ trợ mobile — đó là để bù đúng lỗi bản sửa `9a7400d3` của tôi gây ra (dùng biến ray
 ở layout mà ray đã xuống dưới). Bỏ nó đi là đưa lỗi trở lại. 2 dòng, không mở rộng phạm vi.
+
+## PHASE 3 — ĐÓNG HẲN (2026-12-02, uiux-reviewer `7a0da2b7`)
+Reviewer dựng `git archive b0180522` (có `9a7400d3` + `e8bc3d53`), Chrome thật DSR 2:
+- Focus tab inactive bằng ArrowRight: light `solid 2px rgb(47,98,216)`, dark `rgb(106,155,255)`, offset 2px — ĐẠT
+- Click chuột tab: `:focus-visible false`, `outline: none` — ĐẠT
+- Toast 1280/1440/1680: right 885/1045/1285, stage kết thúc 892/1052/1292 ⇒ cách ray 7px — ĐẠT
+- Màn hẹp đo để tham khảo, KHÔNG mở finding (chốt `18e412dd`)
+
+**0 finding chặn.** Hai lỗi đóng trong đợt này — inline `outline` đè CSS rule, và toast đè ray 191px — đều do
+review chéo bằng phép đo tìm ra, không phải tự review.
