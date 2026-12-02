@@ -943,3 +943,11 @@ Fix: `outline: none` chuyển vào CSS, block đặt TRƯỚC rule `:focus-visib
 Đo 1280/1440/1680: toast đè 191px lên ray 321px, ray `z-index: 6` > toast `5` ⇒ bị che hẳn. Cùng loại số
 copy tay với `312px` cũ của camera. Đổi sang `calc(var(--ai-office-side-w) + 7px)`; đo lại -7px.
 **Còn 1 chỗ cùng bệnh CHƯA kiểm:** các số tuyệt đối khác trong `aiOfficeGame.css` (grep `right:\s*\d+px`).
+
+## SỬA TIẾP: toast đổi sang biến ray lại sai ở màn hẹp (HEAD e8bc3d53)
+Đo 6 độ rộng bằng Playwright sau 9a7400d3: 1280/1440/1680 cách ray 7px, NHƯNG dưới 900px
+`.ai-office-game` chuyển `flex-direction: column` ⇒ ray thành panel DƯỚI stage, offset 321px đẩy toast
+328px vào giữa scene (cùng lỗi "đọc không nổi", chỉ khác lý do). Thêm `right: 8px` trong block 900px sẵn có.
+
+**Bài học:** đổi một số tuyệt đối sang biến vẫn có thể sai nếu biến đó chỉ đúng ở MỘT layout trong hai. Phải đo
+mọi breakpoint mà layout đổi hướng, không chỉ width desktop.
