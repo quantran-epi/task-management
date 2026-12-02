@@ -974,3 +974,10 @@ Reviewer dựng `git archive b0180522` (có `9a7400d3` + `e8bc3d53`), Chrome th�
 
 **0 finding chặn.** Hai lỗi đóng trong đợt này — inline `outline` đè CSS rule, và toast đè ray 191px — đều do
 review chéo bằng phép đo tìm ra, không phải tự review.
+
+## Export verify còn thiếu `.github/` (2026-12-02)
+`npm run test:foundation` trên export `git archive HEAD -- src tests ...` đỏ giả ở `guardConfig.test.ts`:
+`ENOENT scandir '.github/workflows'`. Không phải regression. Thêm `.github` vào `git archive` ⇒ 4/4 pass.
+
+Đã cập nhật memory `export-verify-tauri-and-knowledge-symlink`: export chuẩn cần **`.github` + `src-tauri` +
+symlink `knowledge-server`**. Thiếu 1 trong 3 là lỗi giả.
