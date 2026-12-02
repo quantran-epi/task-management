@@ -951,3 +951,16 @@ copy tay với `312px` cũ của camera. Đổi sang `calc(var(--ai-office-side-
 
 **Bài học:** đổi một số tuyệt đối sang biến vẫn có thể sai nếu biến đó chỉ đúng ở MỘT layout trong hai. Phải đo
 mọi breakpoint mà layout đổi hướng, không chỉ width desktop.
+
+## PHẠM VI: TaskMate CHỈ desktop (sếp chốt 2026-12-02 00:27 qua Telegram)
+"Taskmate chỉ dùng màn hình desktop, ko cần fix cho màn hình nhỏ hay mobile."
+
+**Từ giờ:**
+- Bug/nghiệm thu chỉ đo ≥1280. Không mở finding cho ≤900, ≤480, 375.
+- Khung = 1280/1440/1680 (đúng bộ width camera/toast đã đo).
+- Các media query ≤900/≤480 đã có trong `aiOfficeGame.css` từ trước: **giữ nguyên, không sửa thêm, không xoá**
+  (xoá là thay đổi không ai yêu cầu, rủi ro không đáng).
+
+**Ngoại lệ duy nhất đã làm và GIỮ:** `e8bc3d53` thêm `.ai-office-game__toasts { right: 8px }` trong block
+≤900px. Không phải để hỗ trợ mobile — đó là để bù đúng lỗi bản sửa `9a7400d3` của tôi gây ra (dùng biến ray
+ở layout mà ray đã xuống dưới). Bỏ nó đi là đưa lỗi trở lại. 2 dòng, không mở rộng phạm vi.
