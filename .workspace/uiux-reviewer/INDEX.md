@@ -393,3 +393,15 @@ Chi tiết: `phase3-post-gate-4.md` · ảnh `post-gate/g-x16b-*`, `h-x17-*`.
 | Quan sát kèm: tab không có focus ring (`outline:'none'`, từ `6d60b069`) | **LOW pre-existing**, không phải đợt này |
 
 **Không còn finding chặn.**
+
+## Verify focus ring `3c36f88b` (2026-12-02)
+
+Chi tiết: `phase3-post-gate-5.md` · ảnh `post-gate/p-x21-*`, `q-x19*`, `i-x20b-*`.
+
+| mục | kết quả |
+|---|---|
+| Focus tab inactive bằng phím | **TRƯỢT** — inline `outline:'none'` (`ChatTabBar.tsx:238`) đè rule class; `:focus-visible true` nhưng computed `none` |
+| Focus nút bỏ dấu | **ĐẠT** — `solid 2px` accent light+dark |
+| Click chuột tab | **ĐẠT** — không viền |
+
+Fix: bỏ `outline:'none'` khỏi inline style tab, chuyển sang CSS (rule thường trước, `:focus-visible` sau).

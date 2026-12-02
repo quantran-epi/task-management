@@ -1,0 +1,15 @@
+{
+  "before": {
+    "fv": true,
+    "inline": "none",
+    "computed": "none 3px rgb(95, 98, 105)"
+  },
+  "afterImportant": {
+    "computed": "solid 2px rgb(255, 0, 0)"
+  },
+  "afterStripInline": {
+    "fv": true,
+    "computed": "solid 2px rgb(255, 0, 0)",
+    "offset": "2px"
+  }
+}

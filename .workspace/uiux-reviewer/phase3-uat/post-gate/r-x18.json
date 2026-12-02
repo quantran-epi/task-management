@@ -1,0 +1,152 @@
+{
+  "light": {
+    "keyboardTabInactive": {
+      "sel": "#chat-tab-tab-B",
+      "id": "chat-tab-tab-B",
+      "role": "tab",
+      "aria": "Hội thoại hai",
+      "focused": true,
+      "focusVisible": true,
+      "outlineStyle": "none",
+      "outlineWidth": "3px",
+      "outlineColor": "rgb(95, 98, 105)",
+      "outlineOffset": "2px",
+      "boxShadow": "none",
+      "accent": "#2f62d8"
+    },
+    "mouseClick": {
+      "clickedTabA": {
+        "sel": "#chat-tab-tab-A",
+        "id": "chat-tab-tab-A",
+        "role": "tab",
+        "aria": "Hội thoại chung — Bị gián đoạn",
+        "focused": true,
+        "focusVisible": false,
+        "outlineStyle": "none",
+        "outlineWidth": "3px",
+        "outlineColor": "rgb(25, 27, 31)",
+        "outlineOffset": "0px",
+        "boxShadow": "none",
+        "accent": "#2f62d8"
+      },
+      "prevTabB": {
+        "sel": "#chat-tab-tab-B",
+        "id": "chat-tab-tab-B",
+        "role": "tab",
+        "aria": "Hội thoại hai",
+        "focused": false,
+        "focusVisible": false,
+        "outlineStyle": "none",
+        "outlineWidth": "3px",
+        "outlineColor": "rgb(95, 98, 105)",
+        "outlineOffset": "0px",
+        "boxShadow": "none",
+        "accent": "#2f62d8"
+      }
+    },
+    "keyboardDismiss": {
+      "sel": "#chat-tab-tab-A button[aria-label^=\"Bỏ dấu gián đoạn\"]",
+      "id": null,
+      "role": null,
+      "aria": "Bỏ dấu gián đoạn của tab Hội thoại chung",
+      "focused": true,
+      "focusVisible": false,
+      "outlineStyle": "none",
+      "outlineWidth": "3px",
+      "outlineColor": "rgb(250, 173, 20)",
+      "outlineOffset": "0px",
+      "boxShadow": "none",
+      "accent": "#2f62d8"
+    },
+    "idleNoOutline": {
+      "sel": "#chat-tab-tab-A",
+      "id": "chat-tab-tab-A",
+      "role": "tab",
+      "aria": "Hội thoại chung — Bị gián đoạn",
+      "focused": false,
+      "focusVisible": false,
+      "outlineStyle": "none",
+      "outlineWidth": "3px",
+      "outlineColor": "rgb(25, 27, 31)",
+      "outlineOffset": "0px",
+      "boxShadow": "none",
+      "accent": "#2f62d8"
+    },
+    "errs": []
+  },
+  "dark": {
+    "keyboardTabInactive": {
+      "sel": "#chat-tab-tab-B",
+      "id": "chat-tab-tab-B",
+      "role": "tab",
+      "aria": "Hội thoại hai",
+      "focused": true,
+      "focusVisible": true,
+      "outlineStyle": "none",
+      "outlineWidth": "3px",
+      "outlineColor": "rgb(154, 168, 189)",
+      "outlineOffset": "2px",
+      "boxShadow": "none",
+      "accent": "#6a9bff"
+    },
+    "mouseClick": {
+      "clickedTabA": {
+        "sel": "#chat-tab-tab-A",
+        "id": "chat-tab-tab-A",
+        "role": "tab",
+        "aria": "Hội thoại chung — Bị gián đoạn",
+        "focused": true,
+        "focusVisible": false,
+        "outlineStyle": "none",
+        "outlineWidth": "3px",
+        "outlineColor": "rgb(230, 235, 245)",
+        "outlineOffset": "0px",
+        "boxShadow": "none",
+        "accent": "#6a9bff"
+      },
+      "prevTabB": {
+        "sel": "#chat-tab-tab-B",
+        "id": "chat-tab-tab-B",
+        "role": "tab",
+        "aria": "Hội thoại hai",
+        "focused": false,
+        "focusVisible": false,
+        "outlineStyle": "none",
+        "outlineWidth": "3px",
+        "outlineColor": "rgb(154, 168, 189)",
+        "outlineOffset": "0px",
+        "boxShadow": "none",
+        "accent": "#6a9bff"
+      }
+    },
+    "keyboardDismiss": {
+      "sel": "#chat-tab-tab-A button[aria-label^=\"Bỏ dấu gián đoạn\"]",
+      "id": null,
+      "role": null,
+      "aria": "Bỏ dấu gián đoạn của tab Hội thoại chung",
+      "focused": true,
+      "focusVisible": false,
+      "outlineStyle": "none",
+      "outlineWidth": "3px",
+      "outlineColor": "rgb(216, 150, 20)",
+      "outlineOffset": "0px",
+      "boxShadow": "none",
+      "accent": "#6a9bff"
+    },
+    "idleNoOutline": {
+      "sel": "#chat-tab-tab-A",
+      "id": "chat-tab-tab-A",
+      "role": "tab",
+      "aria": "Hội thoại chung — Bị gián đoạn",
+      "focused": false,
+      "focusVisible": false,
+      "outlineStyle": "none",
+      "outlineWidth": "3px",
+      "outlineColor": "rgb(230, 235, 245)",
+      "outlineOffset": "0px",
+      "boxShadow": "none",
+      "accent": "#6a9bff"
+    },
+    "errs": []
+  }
+}

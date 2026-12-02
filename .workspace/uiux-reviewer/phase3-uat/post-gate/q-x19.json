@@ -1,0 +1,30 @@
+{
+  "cascade": {
+    "inlineStyleAttr": "height: 32px; padding: 0px 8px 0px 10px; background-color: transparent; color: rgb(95, 98, 105); font-weight: 500; font-size: var(--font-size-small); display: flex; align-items: center; gap: var(--gap-5); cursor: pointer; border-top-left-radius: 8px; border-top-right-radius: 8px; border-top: 2px solid transparent; border-right: 1px solid transparent; border-left: 1px solid transparent; border-image: none; margin-bottom: 0px; max-width: 200px; min-width: 60px; flex: 1 1 140px; position: relative; z-index: 1; outline: none; opacity: 1; box-sizing: border-box; touch-action: none; transition: transform linear;",
+    "fv": true,
+    "outline": "none | 3px | rgb(95, 98, 105) | 2px",
+    "matchesRule": true,
+    "ruleSheets": [
+      {
+        "selector": ".ai-chat-tab-bar [role=\"tab\"]:focus-visible, .ai-chat-tab-bar [role=\"tab\"] button:focus-visible",
+        "css": ".ai-chat-tab-bar [role=\"tab\"]:focus-visible, .ai-chat-tab-bar [role=\"tab\"] button:focus-visible { outline: 2px solid var(--accent,#2f62d8); outline-offset: 2px; border-radius: 6px; }"
+      }
+    ]
+  },
+  "dismissKeyboardModality": {
+    "fv": true,
+    "focused": true,
+    "outline": "solid | 2px | rgb(47, 98, 216) | 2px",
+    "inlineStyleAttr": "display: inline-flex; align-items: center; justify-content: center; gap: var(--gap-2); flex-shrink: 0; padding: 0px; margin: 0px; line-height: 1; min-width: 24p"
+  },
+  "dismissAfterTabKey": {
+    "focused": true,
+    "fv": true,
+    "outline": "solid | 2px | rgb(47, 98, 216) | 2px"
+  },
+  "mouseClick": {
+    "focused": true,
+    "fv": false,
+    "outline": "none | 3px | rgb(25, 27, 31)"
+  }
+}
