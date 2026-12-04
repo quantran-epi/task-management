@@ -21,9 +21,13 @@ const BACKOFF_MIN = 2000;
 const BACKOFF_MAX = 30000;
 const FLUSH_INTERVAL_MS = 2000;
 const SEND_TIMEOUT_MS = 10000;
+const DOWNLOAD_TIMEOUT_MS = 30000;
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+// Telegram Bot API caps bot downloads at 20 MB; anything bigger cannot be fetched at all.
+const MAX_INCOMING_FILE_BYTES = 20 * 1024 * 1024;
 const PHOTO_EXTENSIONS = new Map([['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg']]);
 const QUARANTINE_DIR_NAME = 'quarantine';
+const INBOX_FILES_DIR_NAME = 'files';
 const HTML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const PLAIN_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
 
@@ -148,7 +152,7 @@ export async function resolveConfig({ env = process.env, home = homedir() } = {}
     throw new Error('Whitelist chat ID rỗng hoặc không hợp lệ. Cấp TELEGRAM_BRIDGE_ALLOWED_CHAT_IDS hoặc file cấu hình.');
   }
 
-  for (const path of [dir, join(dir, 'inbox'), join(dir, 'outbox'), join(dir, QUARANTINE_DIR_NAME)]) {
+  for (const path of [dir, join(dir, 'inbox'), join(dir, 'outbox'), join(dir, INBOX_FILES_DIR_NAME), join(dir, QUARANTINE_DIR_NAME)]) {
     await mkdir(path, { recursive: true, mode: 0o700 });
   }
   return { botToken, allowedChatIds, dir };
@@ -226,6 +230,7 @@ export function createTelegramBridge({
   photoRoots: allowedPhotoRoots = photoRoots({ dir, env }),
 } = {}) {
   const inboxDir = join(dir, 'inbox');
+  const inboxFilesDir = join(dir, INBOX_FILES_DIR_NAME);
   const outboxDir = join(dir, 'outbox');
   const quarantineDir = join(dir, QUARANTINE_DIR_NAME);
   const statePath = join(dir, 'state.json');
@@ -294,6 +299,74 @@ export function createTelegramBridge({
     throw new Error('State bridge không hợp lệ; không xử lý update để tránh replay.');
   }
 
+  /** Pick the single "main" attachment of a message: document/photo/video/audio/voice. */
+  function pickAttachment(message) {
+    const doc = message.document;
+    if (doc && typeof doc.file_id === 'string') {
+      return { fileId: doc.file_id, kind: 'document', name: doc.file_name, size: Number(doc.file_size) };
+    }
+    const photo = Array.isArray(message.photo) && message.photo.length > 0
+      ? message.photo.reduce((big, p) => (Number(p?.file_size) || 0) > (Number(big?.file_size) || 0) ? p : big)
+      : null;
+    if (photo && typeof photo.file_id === 'string') {
+      return { fileId: photo.file_id, kind: 'photo', name: `photo-${message.message_id}.jpg`, size: Number(photo.file_size) };
+    }
+    for (const [kind, ext] of [['video', 'mp4'], ['audio', 'mp3'], ['voice', 'ogg']]) {
+      const media = message[kind];
+      if (media && typeof media.file_id === 'string') {
+        return { fileId: media.file_id, kind, name: media.file_name ?? `${kind}-${message.message_id}.${ext}`, size: Number(media.file_size) };
+      }
+    }
+    return null;
+  }
+
+  /** Telegram-supplied paths must stay relative; never trust them as absolute or traversal. */
+  function safeAttachName(updateId, rawName) {
+    const base = basename(String(rawName ?? '')).replace(/[\u0000-\u001f<>:"/\\|?*]/g, '_').replace(/^\.+/, '');
+    const trimmed = base.slice(0, 120) || 'file';
+    return `${updateId}-${trimmed}`;
+  }
+
+  /** Download the attachment; returns saved path relative to the bridge dir, or undefined. */
+  async function downloadAttachment({ updateId, attachment }) {
+    if (!attachment) return undefined;
+    if (Number.isFinite(attachment.size) && attachment.size > MAX_INCOMING_FILE_BYTES) {
+      log(`File ${attachment.kind} vượt 20MB (Telegram bot không tải được), chỉ lưu metadata.`);
+      return undefined;
+    }
+    try {
+      const res = await fetchImpl(apiUrl('getFile', { file_id: attachment.fileId }), {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)]),
+      });
+      const body = res.ok ? await res.json().catch(() => null) : null;
+      const remotePath = typeof body?.result?.file_path === 'string' ? body.result.file_path : '';
+      if (!remotePath || isAbsolute(remotePath) || remotePath.split('/').includes('..')) {
+        log(`getFile không trả file_path hợp lệ cho ${attachment.kind}.`);
+        return undefined;
+      }
+      const name = safeAttachName(updateId, attachment.name ?? basename(remotePath));
+      const dest = join(inboxFilesDir, name);
+      const fileRes = await fetchImpl(
+        new URL(`https://api.telegram.org/file/bot${config.botToken}/${remotePath.split('/').map(encodeURIComponent).join('/')}`),
+        { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)]) },
+      );
+      if (!fileRes.ok) {
+        log(`Tải file ${attachment.kind} lỗi HTTP ${fileRes.status}.`);
+        return undefined;
+      }
+      const bytes = Buffer.from(await fileRes.arrayBuffer());
+      if (bytes.length === 0 || bytes.length > MAX_INCOMING_FILE_BYTES) {
+        log(`File ${attachment.kind} rỗng hoặc vượt 20MB sau khi tải.`);
+        return undefined;
+      }
+      await writeFile(dest, bytes, { mode: 0o600 });
+      return join(INBOX_FILES_DIR_NAME, name);
+    } catch {
+      if (!stopped) log(`Tải file ${attachment.kind} thất bại; tin vẫn được ghi kèm file.name.`);
+      return undefined;
+    }
+  }
+
   async function handleUpdates(updates, offset) {
     const seen = new Set();
     let nextOffset = offset;
@@ -304,20 +377,37 @@ export function createTelegramBridge({
       seen.add(id);
 
       const message = update.message;
-      if (!message || typeof message.text !== 'string' || message.text.trim() === '') continue;
+      if (!message) continue;
+      const attachment = pickAttachment(message);
+      const caption = typeof message.caption === 'string' ? message.caption.trim() : '';
+      const rawText = typeof message.text === 'string' ? message.text : '';
+      // Text-only is the old rule; now a caption or a bare file also counts as a message.
+      if (rawText.trim() === '' && !attachment) continue;
       if (message.from?.is_bot === true) continue;
       const chatId = Number(message.chat?.id);
       if (!config.allowedChatIds.has(chatId)) continue;
 
-      const { command, args } = parseCommand(message.text);
+      const text = rawText !== '' ? rawText : caption;
+      const { command, args } = parseCommand(text);
       const replyTo = readReplyContext(message.reply_to_message);
+      const storedFile = await downloadAttachment({ updateId: id, attachment });
       await writeJsonAtomic(join(inboxDir, `${id}.json`), {
         id,
         chatId,
-        text: message.text,
+        text,
         command,
         args,
         ...(replyTo ? { replyTo } : {}),
+        ...(attachment
+          ? {
+              file: {
+                kind: attachment.kind,
+                name: attachment.name ?? null,
+                ...(Number.isFinite(attachment.size) ? { size: attachment.size } : {}),
+                ...(storedFile ? { path: storedFile } : { downloaded: false }),
+              },
+            }
+          : {}),
         receivedAt: new Date().toISOString(),
       });
       nextOffset = Math.max(nextOffset, id + 1);

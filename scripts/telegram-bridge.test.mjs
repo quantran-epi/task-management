@@ -849,3 +849,95 @@ test('gọi flushOutbox đồng thời chỉ gửi mỗi file một lần', asyn
   assert.equal(calls.filter((call) => call.method === 'sendMessage').length, 1);
   assert.deepEqual(await readdir(join(dir, 'outbox')), []);
 });
+
+function fileUpdate(id, chatId, message) {
+  return { update_id: id, message: { chat: { id: chatId }, from: { id: chatId, is_bot: false }, ...message } };
+}
+
+function fileFetch({ updates, filePath = 'documents/abc.pdf', bytes = Buffer.from('%PDF-1.4') }) {
+  const calls = [];
+  let polls = 0;
+  const fetchImpl = async (url, init) => {
+    calls.push({ url: String(url), init: init ?? {} });
+    const u = String(url);
+    if (u.includes('/getUpdates')) {
+      polls += 1;
+      if (polls === 1) return jsonResponse({ result: [] }); // bootstrap: no backlog
+      if (polls === 2) return jsonResponse({ result: updates });
+      return jsonResponse({ ok: false }, 409);
+    }
+    if (u.includes('/getFile')) return jsonResponse({ result: { file_path: filePath } });
+    if (u.includes('/file/bot')) return new Response(bytes, { status: 200 });
+    throw new Error(`unexpected fetch ${u}`);
+  };
+  return { fetchImpl, calls };
+}
+
+test('tin có file: tải về files/, ghi metadata, caption thành text', async (t) => {
+  const dir = await makeTempDir(t);
+  const { fetchImpl } = fileFetch({
+    updates: [
+      { update_id: 1 },
+      fileUpdate(2, ALLOWED, {
+        caption: '@learn-and-earn xem file này',
+        document: { file_id: 'f1', file_name: 'báo cáo.pdf', file_size: 8 },
+      }),
+    ],
+  });
+  const bridge = createTelegramBridge({ fetchImpl, config: await makeConfig(dir), dir, sleep: async () => true, log: () => {} });
+  await bridge.run();
+
+  const [row] = await readInbox(dir);
+  assert.equal(row.text, '@learn-and-earn xem file này');
+  assert.equal(row.file.kind, 'document');
+  assert.equal(row.file.name, 'báo cáo.pdf');
+  assert.equal(row.file.size, 8);
+  assert.match(row.file.path, /^files\/2-/);
+  assert.deepEqual(await readFile(join(dir, row.file.path)), Buffer.from('%PDF-1.4'));
+});
+
+test('tin chỉ có file (không caption) vẫn vào inbox, text rỗng', async (t) => {
+  const dir = await makeTempDir(t);
+  const { fetchImpl } = fileFetch({
+    updates: [{ update_id: 1 }, fileUpdate(9, ALLOWED, { photo: [{ file_id: 'small', file_size: 10 }, { file_id: 'big', file_size: 99 }] })],
+  });
+  const bridge = createTelegramBridge({ fetchImpl, config: await makeConfig(dir), dir, sleep: async () => true, log: () => {} });
+  await bridge.run();
+
+  const [row] = await readInbox(dir);
+  assert.equal(row.text, '');
+  assert.equal(row.file.kind, 'photo');
+  assert.equal(row.file.size, 99);
+  assert.ok(row.file.path);
+});
+
+test('getFile trả path traversal → không tải, lưu downloaded:false', async (t) => {
+  const dir = await makeTempDir(t);
+  const calls = [];
+  const { fetchImpl } = fileFetch({
+    updates: [{ update_id: 1 }, fileUpdate(4, ALLOWED, { document: { file_id: 'f1', file_name: 'a.txt', file_size: 3 } })],
+    filePath: '../../etc/passwd',
+  });
+  const bridge = createTelegramBridge({ fetchImpl, config: await makeConfig(dir), dir, sleep: async () => true, log: (l) => calls.push(l) });
+  await bridge.run();
+
+  const [row] = await readInbox(dir);
+  assert.equal(row.file.downloaded, false);
+  assert.equal('path' in row.file, false);
+  assert.deepEqual(await readdir(join(dir, 'files')), []);
+  assert.match(calls.join('\n'), /file_path hợp lệ/);
+});
+
+test('file > 20MB: không gọi getFile, lưu metadata size', async (t) => {
+  const dir = await makeTempDir(t);
+  const { fetchImpl, calls } = fileFetch({
+    updates: [{ update_id: 1 }, fileUpdate(5, ALLOWED, { document: { file_id: 'f1', file_name: 'big.zip', file_size: 21 * 1024 * 1024 } })],
+  });
+  const bridge = createTelegramBridge({ fetchImpl, config: await makeConfig(dir), dir, sleep: async () => true, log: () => {} });
+  await bridge.run();
+
+  const [row] = await readInbox(dir);
+  assert.equal(row.file.downloaded, false);
+  assert.equal(row.file.size, 21 * 1024 * 1024);
+  assert.equal(calls.filter((c) => String(c.url).includes('/getFile')).length, 0);
+});

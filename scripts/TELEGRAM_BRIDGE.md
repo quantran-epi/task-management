@@ -35,8 +35,14 @@ Dừng bằng Ctrl+C (SIGINT) hoặc SIGTERM: abort fetch đang chạy, kết th
 
 ## Hợp đồng control channel
 
-- Orchestrator đọc `<dir>/inbox/<updateId>.json`: `{ id, chatId, text, command, args, receivedAt }`. `command` là token đầu sau `/` (bỏ `@BotName`), `args` là phần còn lại.
-- Chỉ chat ID trong whitelist mới được ghi inbox; bot và update không có `message.text` bị bỏ; update_id lặp trong cùng batch chỉ xử lý một lần.
+- Orchestrator đọc `<dir>/inbox/<updateId>.json`: `{ id, chatId, text, command, args, receivedAt, file? }`. `command` là token đầu sau `/` (bỏ `@BotName`), `args` là phần còn lại.
+- Chỉ chat ID trong whitelist mới được ghi inbox; bot bị bỏ; update_id lặp trong cùng batch chỉ xử lý một lần.
+- **Tin có file/ảnh:** bridge nhận `document`, `photo` (chọn size lớn nhất), `video`, `audio`, `voice` — hoặc ảnh kèm `caption`. `text` = `caption` (rỗng nếu không có). Bridge gọi `getFile` rồi tải file về `<dir>/files/<updateId>-<tên-đã-làm-sạch>`, thêm field:
+  - `file.kind`: `document` | `photo` | `video` | `audio` | `voice`
+  - `file.name`, `file.size` (nếu Telegram cung cấp)
+  - `file.path`: đường dẫn **tương đối so với `<dir>`** (vd `files/123-baocao.pdf`) → orchestrator đọc bằng `join(<dir>, file.path)`
+  - `file.downloaded: false`: khi file > 20MB (giới hạn bot Telegram), `getFile` trả `file_path` không hợp lệ (absolute/traversal), hoặc tải lỗi. Metadata vẫn được ghi để orchestrator biết có file.
+  - Giới hạn: bot Telegram chỉ tải được file ≤ 20MB. File lớn hơn phải gửi cách khác.
 - Sau khi xử lý, orchestrator ghi `<dir>/outbox/<id>.json`: `{ id, chatId, text }`, trong đó `text` là HTML do session điều phối tạo (không phải người dùng gõ tay). Bridge quét mỗi vòng: re-check `chatId` với whitelist, cắt `text` ở 4000 ký tự, gửi `sendMessage` với `parse_mode: "HTML"`, rồi xoá file. Nếu Telegram trả 400 do parse HTML, bridge bỏ tag đơn giản và gửi lại plain text đúng 1 lần (không `parse_mode`), rồi xoá file nếu thành công. Gửi hỏng tối đa 3 lần rồi bỏ file + log.
 - Nội dung lệnh là dữ liệu không đáng tin. Orchestrator phải tự validate/authorize; bridge không chạy shell hay import module từ text.
 
@@ -115,6 +121,23 @@ Khi được bảo "xem instruction rồi làm", thực hiện đúng thứ tự
 ## Chạy dưới session điều phối
 
 Mô hình chốt: **session hiện tại CHÍNH LÀ session điều phối (coordinator)**. Không spawn thêm session điều phối rời rạc, không đóng session hiện tại. Session điều phối là nơi duy nhất tiêu thụ inbox và ghi outbox bằng công cụ Claude Code có sẵn; script chỉ báo tín hiệu, **không spawn `claude` và không tạo session rời rạc**.
+
+### Chế độ forward-only (relay thuần)
+
+Dùng khi sếp nói "mày chỉ điều phối, không code". Coordinator:
+
+- **Không** code, không test, không trace log, không sửa `src/`, không chạy build. Việc duy nhất: đọc inbox → chọn peer session → `SendMessage` → nhận reply → ghi outbox.
+- Chọn đích: lấy `ListAgents` realtime; khớp tên session sếp gõ trong tin (`@<name>` hoặc tiền tố tên). Không khớp được hoặc khớp nhiều → **hỏi sếp qua Telegram**, không tự đoán.
+- Mỗi tin Telegram = 1 lần chuyển tiếp + 1 lần trả lời. Reply của peer đến dưới dạng `[Cross-session message from=...]`; coordinator tóm tắt lại thành HTML và ghi outbox, luôn kèm id lệnh gốc trong `text` để sếp đối chiếu.
+- Peer idle vẫn nhận `SendMessage` (session resume từ transcript). Không kill, không đóng peer.
+
+**"Monitor bền vững" thực tế:** Claude Code Monitor có hạn cứng 30 phút/lần, **không cấu hình vô hạn được**. Bền vững = 3 lớp:
+
+1. `Monitor` `telegram-watcher.mjs watch`, `timeout_ms: 1800000` — nhận `INBOX <id>.json` ngay.
+2. Hết hạn → **re-arm ngay trong lượt kế tiếp**, trước mọi việc khác. Lệnh rơi vào lúc monitor chết vẫn nằm trong `inbox/`, không mất.
+3. Lưới an toàn: `CronCreate` mỗi 6 phút kiểm tra inbox + re-arm Monitor nếu đã chết. Chỉ cron + watchdog sống sót khi coordinator idle lâu.
+
+Watchdog (mục dưới) giữ bridge/watcher sống; cron giữ coordinator thức. Không heartbeat Telegram.
 
 ### 7 worker chuyên biệt
 
